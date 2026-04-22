@@ -1,0 +1,35 @@
+import { LayoutPanelLeft } from 'lucide-react';
+
+export type MobileView = 'editor' | 'preview';
+
+interface MobileTopBarProps {
+  mobileView: MobileView;
+  onMobileViewChange: (view: MobileView) => void;
+}
+
+export function MobileTopBar({ mobileView, onMobileViewChange }: MobileTopBarProps) {
+  return (
+    <div className="md:hidden flex items-center justify-between px-4 py-2 border-b bg-card">
+      <div className="flex items-center gap-2">
+        <div className="bg-primary/10 text-primary p-1.5 rounded-md">
+          <LayoutPanelLeft className="w-5 h-5 font-bold" />
+        </div>
+        <h1 className="font-semibold text-base tracking-tight">FlowCanvas</h1>
+      </div>
+      <div className="flex bg-muted p-1 rounded-lg">
+        <button
+          onClick={() => onMobileViewChange('editor')}
+          className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mobileView === 'editor' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          Code
+        </button>
+        <button
+          onClick={() => onMobileViewChange('preview')}
+          className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mobileView === 'preview' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          Preview
+        </button>
+      </div>
+    </div>
+  );
+}
