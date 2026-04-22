@@ -1,20 +1,45 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# FlowCanvas
 
-# Run and deploy your AI Studio app
+FlowCanvas is a lightweight Mermaid editor with real-time preview.
 
-This contains everything you need to run your app locally.
+## Features
 
-View your app in AI Studio: https://ai.studio/apps/1c1442e0-b2f1-4bc1-b3ef-cc40eb2dd41b
+- Live Mermaid syntax editing
+- Instant rendered preview with syntax error feedback
+- Zoom, pan, and reset controls
+- SVG export
+- New/Open/Save Mermaid text files (`.mmd`, `.mermaid`, `.txt`)
+- Autosave and restore from local storage
+- Share diagram state through URL link copy
+- Responsive editor/preview layout for desktop and mobile
+- Built-in example diagrams
 
-## Run Locally
+## Prerequisites
 
-**Prerequisites:**  Node.js
+- Node.js 20+
+- npm
 
+## Local Development
 
 1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
+   `npm ci`
+2. Start the dev server:
    `npm run dev`
+3. Open `http://localhost:3000`
+
+No external API key is required for current MVP functionality.
+
+## Scripts
+
+- `npm run dev`: start Vite dev server on port 3000
+- `npm run lint`: TypeScript type-check (`tsc --noEmit`)
+- `npm run build`: production build
+- `npm run preview`: preview built output
+- `npm run test:e2e`: Playwright end-to-end tests
+- `npm run clean`: remove `dist/`
+
+## Development Plan
+
+The consolidated next-stage roadmap is tracked in:
+
+- `docs/next-stage-development-plan.md`

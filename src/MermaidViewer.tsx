@@ -1,36 +1,123 @@
-import React, { useEffect, useState } from 'react';
+import { type FC, useEffect, useRef, useState } from 'react';
 import mermaid from 'mermaid';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
-import { ZoomIn, ZoomOut, Maximize, Download } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, Download, FileImage } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+
+type MermaidTheme = 'default' | 'neutral' | 'dark' | 'forest' | 'base';
+type MermaidSecurityLevel = 'strict' | 'loose' | 'antiscript' | 'sandbox';
+
+export interface MermaidRenderConfig {
+  theme: MermaidTheme;
+  securityLevel: MermaidSecurityLevel;
+  fontFamily: string;
+  htmlLabels: boolean;
+}
 
 interface MermaidViewerProps {
   code: string;
+  config: MermaidRenderConfig;
 }
 
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'base',
-  themeVariables: {
-    fontFamily: 'inherit'
-  },
-  securityLevel: 'loose',
-});
+function buildMermaidConfig(config: MermaidRenderConfig) {
+  return {
+    startOnLoad: false,
+    theme: config.theme,
+    securityLevel: config.securityLevel,
+    themeVariables: {
+      fontFamily: config.fontFamily || 'inherit',
+    },
+    flowchart: {
+      htmlLabels: config.htmlLabels,
+    },
+  };
+}
 
 let idCounter = 0;
+const RESIZE_FIT_DEBOUNCE_MS = 120;
 
-const ViewerInner: React.FC<{ svgCode: string, error: string }> = ({ svgCode, error }) => {
-  const { zoomIn, zoomOut, resetTransform, centerView, fitToViewer } = useControls();
+function getSvgDimensions(svgCode: string) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(svgCode, 'image/svg+xml');
+  const svg = doc.documentElement;
+
+  const parseValue = (value: string | null) => {
+    if (!value) return Number.NaN;
+    return Number.parseFloat(value.replace('px', ''));
+  };
+
+  let width = parseValue(svg.getAttribute('width'));
+  let height = parseValue(svg.getAttribute('height'));
+
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    const viewBox = svg.getAttribute('viewBox');
+    if (viewBox) {
+      const parts = viewBox
+        .split(/[\s,]+/)
+        .map((part) => Number.parseFloat(part))
+        .filter((part) => Number.isFinite(part));
+
+      if (parts.length === 4) {
+        width = parts[2];
+        height = parts[3];
+      }
+    }
+  }
+
+  return {
+    width: Number.isFinite(width) && width > 0 ? Math.round(width) : 1200,
+    height: Number.isFinite(height) && height > 0 ? Math.round(height) : 800,
+  };
+}
+
+const ViewerInner: FC<{ svgCode: string, error: string }> = ({ svgCode, error }) => {
+  const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
+  const [isExportingPng, setIsExportingPng] = useState(false);
+  const diagramRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const resizeTimerRef = useRef<number | null>(null);
+
+  const fitToView = () => {
+    if (diagramRef.current) {
+      zoomToElement(diagramRef.current, undefined, 250);
+    } else {
+      centerView(1, 200);
+    }
+  };
 
   useEffect(() => {
-    // When a newly compiled SVG comes in, center it and fit to bounds after a tiny tick to ensure DOM is updated.
+    // Auto-fit rendered SVG into viewport after DOM updates.
     if (svgCode && !error) {
       const timer = setTimeout(() => {
-        centerView(1, 200); 
+        fitToView();
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [svgCode, error, centerView]);
+  }, [svgCode, error, zoomToElement, centerView]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || !svgCode || error) return;
+
+    const observer = new ResizeObserver(() => {
+      if (resizeTimerRef.current !== null) {
+        window.clearTimeout(resizeTimerRef.current);
+      }
+      resizeTimerRef.current = window.setTimeout(() => {
+        fitToView();
+      }, RESIZE_FIT_DEBOUNCE_MS);
+    });
+
+    observer.observe(viewport);
+
+    return () => {
+      observer.disconnect();
+      if (resizeTimerRef.current !== null) {
+        window.clearTimeout(resizeTimerRef.current);
+        resizeTimerRef.current = null;
+      }
+    };
+  }, [svgCode, error, zoomToElement, centerView]);
 
   const handleDownload = () => {
     if (!svgCode) return;
@@ -45,6 +132,62 @@ const ViewerInner: React.FC<{ svgCode: string, error: string }> = ({ svgCode, er
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadPng = async () => {
+    if (!svgCode || isExportingPng) return;
+    setIsExportingPng(true);
+
+    let svgUrl = '';
+    let pngUrl = '';
+
+    try {
+      const { width, height } = getSvgDimensions(svgCode);
+      const svgBlob = new Blob([svgCode], { type: 'image/svg+xml;charset=utf-8' });
+      svgUrl = URL.createObjectURL(svgBlob);
+
+      const image = new Image();
+      image.decoding = 'async';
+
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error('Failed to load SVG for PNG export.'));
+        image.src = svgUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+
+      if (!context) {
+        throw new Error('Failed to initialize canvas context for PNG export.');
+      }
+
+      context.clearRect(0, 0, width, height);
+      context.drawImage(image, 0, 0, width, height);
+
+      const pngBlob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Failed to generate PNG.'));
+        }, 'image/png');
+      });
+
+      pngUrl = URL.createObjectURL(pngBlob);
+      const link = document.createElement('a');
+      link.href = pngUrl;
+      link.download = `flowchart-${Date.now()}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (downloadError) {
+      console.error(downloadError);
+    } finally {
+      if (svgUrl) URL.revokeObjectURL(svgUrl);
+      if (pngUrl) URL.revokeObjectURL(pngUrl);
+      setIsExportingPng(false);
+    }
+  };
+
   return (
     <>
       <div className="absolute bottom-6 right-6 z-10 flex gap-2 shadow-sm rounded-md border bg-background/80 backdrop-blur pb-0 p-1">
@@ -54,19 +197,27 @@ const ViewerInner: React.FC<{ svgCode: string, error: string }> = ({ svgCode, er
         <Button variant="ghost" size="icon" onClick={() => zoomOut()} title="Zoom Out">
           <ZoomOut className="h-4 w-4 text-muted-foreground" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => centerView(1, 200)} title="Reset Zoom">
+        <Button variant="ghost" size="icon" onClick={fitToView} title="Fit to View">
             <Maximize className="h-4 w-4 text-muted-foreground" />
         </Button>
         <div className="w-px h-auto bg-border mx-1 my-2"></div>
         <Button variant="ghost" size="icon" onClick={handleDownload} title="Download SVG" disabled={!svgCode || !!error}>
           <Download className="h-4 w-4 text-muted-foreground" />
         </Button>
+        <Button variant="ghost" size="icon" onClick={handleDownloadPng} title="Download PNG" disabled={!svgCode || !!error || isExportingPng}>
+          <FileImage className="h-4 w-4 text-muted-foreground" />
+        </Button>
       </div>
       
-      <div className="absolute inset-0 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing">
-        <TransformComponent wrapperClass="w-full h-full" contentClass="w-max h-max p-12">
+      <div ref={viewportRef} className="absolute inset-0 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing">
+        <TransformComponent
+          wrapperClass="w-full h-full"
+          wrapperStyle={{ width: '100%', height: '100%' }}
+          contentClass="w-max h-max p-12"
+        >
             {svgCode && !error ? (
               <div
+                ref={diagramRef}
                 className="mermaid-wrapper transition-opacity duration-300 [&>svg]:max-w-none"
                 dangerouslySetInnerHTML={{ __html: svgCode }}
               />
@@ -86,7 +237,7 @@ const ViewerInner: React.FC<{ svgCode: string, error: string }> = ({ svgCode, er
   );
 };
 
-export const MermaidViewer: React.FC<MermaidViewerProps> = ({ code }) => {
+export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config }) => {
   const [svgCode, setSvgCode] = useState<string>('');
   const [error, setError] = useState<string>('');
   
@@ -108,6 +259,7 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({ code }) => {
 
     const renderChart = async () => {
       try {
+        mermaid.initialize(buildMermaidConfig(config));
         const id = `mermaid-svg-${Date.now()}-${idCounter++}`;
         const { svg } = await mermaid.render(id, code);
         
@@ -131,7 +283,7 @@ export const MermaidViewer: React.FC<MermaidViewerProps> = ({ code }) => {
       isCancelled = true;
       clearTimeout(timeout);
     }
-  }, [code]);
+  }, [code, config]);
 
   return (
     <div className="w-full h-full relative group bg-dot-pattern flex flex-col">
