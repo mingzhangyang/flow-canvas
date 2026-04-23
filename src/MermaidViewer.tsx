@@ -1,5 +1,4 @@
 import { type FC, useEffect, useRef, useState } from 'react';
-import mermaid from 'mermaid';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,6 +18,17 @@ interface MermaidViewerProps {
   config: MermaidRenderConfig;
   onCopyShareLink: () => void;
   shareStatus: string;
+}
+
+type MermaidApi = (typeof import('mermaid'))['default'];
+
+let mermaidLoader: Promise<MermaidApi> | null = null;
+
+async function loadMermaid() {
+  if (!mermaidLoader) {
+    mermaidLoader = import('mermaid').then((mod) => mod.default);
+  }
+  return mermaidLoader;
 }
 
 function buildMermaidConfig(config: MermaidRenderConfig) {
@@ -80,6 +90,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
 }) => {
   const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const [actionStatus, setActionStatus] = useState('');
   const diagramRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const resizeTimerRef = useRef<number | null>(null);
@@ -126,17 +137,28 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
     };
   }, [svgCode, error, zoomToElement, centerView]);
 
+  useEffect(() => {
+    if (!actionStatus) return;
+    const timer = setTimeout(() => setActionStatus(''), 2500);
+    return () => clearTimeout(timer);
+  }, [actionStatus]);
+
   const handleDownload = () => {
     if (!svgCode) return;
-    const blob = new Blob([svgCode], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `flowchart-${Date.now()}.svg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    try {
+      const blob = new Blob([svgCode], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `flowchart-${Date.now()}.svg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setActionStatus('SVG export started');
+    } catch {
+      setActionStatus('SVG export failed');
+    }
   };
 
   const handleDownloadPng = async () => {
@@ -186,8 +208,9 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-    } catch (downloadError) {
-      console.error(downloadError);
+      setActionStatus('PNG export started');
+    } catch {
+      setActionStatus('PNG export failed');
     } finally {
       if (svgUrl) URL.revokeObjectURL(svgUrl);
       if (pngUrl) URL.revokeObjectURL(pngUrl);
@@ -198,29 +221,34 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
   return (
     <>
       {shareStatus ? (
-        <div className="absolute bottom-20 right-6 z-20 text-xs text-muted-foreground bg-background/90 border shadow-sm px-2.5 py-1 rounded-md">
+        <div role="status" className="absolute bottom-20 right-6 z-20 text-xs text-muted-foreground bg-background/90 border shadow-sm px-2.5 py-1 rounded-md">
           {shareStatus}
+        </div>
+      ) : null}
+      {actionStatus ? (
+        <div role="status" className="absolute bottom-[7.5rem] right-6 z-20 text-xs text-muted-foreground bg-background/90 border shadow-sm px-2.5 py-1 rounded-md">
+          {actionStatus}
         </div>
       ) : null}
 
       <div className="absolute bottom-6 right-6 z-10 flex gap-2 shadow-sm rounded-md border bg-background/80 backdrop-blur pb-0 p-1">
-        <Button variant="ghost" size="icon" onClick={() => zoomIn()} title="Zoom In">
+        <Button variant="ghost" size="icon" onClick={() => zoomIn()} aria-label="Zoom in" title="Zoom In">
           <ZoomIn className="h-4 w-4 text-muted-foreground" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => zoomOut()} title="Zoom Out">
+        <Button variant="ghost" size="icon" onClick={() => zoomOut()} aria-label="Zoom out" title="Zoom Out">
           <ZoomOut className="h-4 w-4 text-muted-foreground" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={fitToView} title="Fit to View">
+        <Button variant="ghost" size="icon" onClick={fitToView} aria-label="Fit diagram to view" title="Fit to View">
             <Maximize className="h-4 w-4 text-muted-foreground" />
         </Button>
         <div className="w-px h-auto bg-border mx-1 my-2"></div>
-        <Button variant="ghost" size="icon" onClick={onCopyShareLink} title="Share">
+        <Button variant="ghost" size="icon" onClick={onCopyShareLink} aria-label="Copy share link" title="Share">
           <Link2 className="h-4 w-4 text-muted-foreground" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={handleDownload} title="Download SVG" disabled={!svgCode || !!error}>
+        <Button variant="ghost" size="icon" onClick={handleDownload} aria-label="Download as SVG" title="Download SVG" disabled={!svgCode || !!error}>
           <Download className="h-4 w-4 text-muted-foreground" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={handleDownloadPng} title="Download PNG" disabled={!svgCode || !!error || isExportingPng}>
+        <Button variant="ghost" size="icon" onClick={handleDownloadPng} aria-label="Download as PNG" title="Download PNG" disabled={!svgCode || !!error || isExportingPng}>
           <FileImage className="h-4 w-4 text-muted-foreground" />
         </Button>
       </div>
@@ -240,7 +268,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
             ) : error ? (
               <div className="w-full max-w-lg m-auto flex flex-col items-center justify-center text-red-500 font-mono text-sm text-center p-4 bg-red-50/50 rounded-lg border border-red-200">
                 <p className="font-semibold mb-2">Syntax Error</p>
-                <pre className="whitespace-pre-wrap text-xs text-left w-full overflow-hidden truncate">{error}</pre>
+                <pre className="whitespace-pre-wrap text-xs text-left w-full max-h-56 overflow-auto">{error}</pre>
               </div>
             ) : (
               <div className="w-full text-muted-foreground flex flex-col items-center justify-center gap-2 m-auto">
@@ -275,6 +303,7 @@ export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, onCopyShar
 
     const renderChart = async () => {
       try {
+        const mermaid = await loadMermaid();
         mermaid.initialize(buildMermaidConfig(config));
         const id = `mermaid-svg-${Date.now()}-${idCounter++}`;
         const { svg } = await mermaid.render(id, code);

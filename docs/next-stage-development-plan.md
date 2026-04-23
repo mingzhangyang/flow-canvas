@@ -1,5 +1,7 @@
 # FlowCanvas Next-Stage Development Plan
 
+> Note: this historical planning snapshot is superseded by `docs/implementation-plan.md`, which tracks execution status.
+
 ## Context
 This document consolidates the MVP evaluation into an execution plan for Stage 2 development.
 

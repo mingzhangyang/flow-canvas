@@ -21,9 +21,10 @@ interface EditorPanelProps {
   setMermaidConfig: Dispatch<SetStateAction<MermaidRenderConfig>>;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  onNewFile: () => void;
-  onOpenFile: () => void;
-  onSaveFile: () => void;
+  onNewFile: () => boolean;
+  onOpenFile: () => boolean;
+  onSaveFile: () => boolean;
+  onSaveAsFile: () => boolean;
   examples: readonly EditorExample[];
   onExampleChange: (name: string) => void;
   isDark: boolean;
@@ -31,6 +32,9 @@ interface EditorPanelProps {
   onCodeChange: (value: string) => void;
   isMobileMenuOpen: boolean;
   onMobileMenuOpenChange: (open: boolean) => void;
+  currentFileName: string;
+  isDirty: boolean;
+  lastSavedAt: number | null;
 }
 
 export function EditorPanel({
@@ -44,6 +48,7 @@ export function EditorPanel({
   onNewFile,
   onOpenFile,
   onSaveFile,
+  onSaveAsFile,
   examples,
   onExampleChange,
   isDark,
@@ -51,10 +56,18 @@ export function EditorPanel({
   onCodeChange,
   isMobileMenuOpen,
   onMobileMenuOpenChange,
+  currentFileName,
+  isDirty,
+  lastSavedAt,
 }: EditorPanelProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isExamplesOpen, setIsExamplesOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusedElementRef = useRef<HTMLElement | null>(null);
+  const lastSavedLabel = lastSavedAt
+    ? new Date(lastSavedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : 'Not saved';
 
   useEffect(() => {
     if (!isMenuOpen) {
@@ -92,6 +105,70 @@ export function EditorPanel({
     return () => window.removeEventListener('keydown', handleEscape);
   }, [isMenuOpen, isMobileMenuOpen, onMobileMenuOpenChange]);
 
+  useEffect(() => {
+    if (isMobileMenuOpen) {
+      previousFocusedElementRef.current = document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+      const focusTimer = window.setTimeout(() => {
+        const firstFocusable = mobileSheetRef.current?.querySelector<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        firstFocusable?.focus();
+      }, 0);
+
+      return () => window.clearTimeout(focusTimer);
+    }
+
+    previousFocusedElementRef.current?.focus();
+    previousFocusedElementRef.current = null;
+  }, [isMobileMenuOpen]);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) {
+      return;
+    }
+
+    const handleTabTrap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') {
+        return;
+      }
+
+      const focusableElements: HTMLElement[] = mobileSheetRef.current
+        ? Array.from(
+            mobileSheetRef.current.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          )
+        : [];
+
+      if (focusableElements.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      const activeElement = document.activeElement as HTMLElement | null;
+      const isInsideSheet = activeElement ? mobileSheetRef.current?.contains(activeElement) : false;
+
+      if (event.shiftKey) {
+        if (!isInsideSheet || activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        }
+        return;
+      }
+
+      if (!isInsideSheet || activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleTabTrap);
+    return () => window.removeEventListener('keydown', handleTabTrap);
+  }, [isMobileMenuOpen]);
+
   const closeDesktopMenu = () => {
     setIsMenuOpen(false);
     setIsExamplesOpen(false);
@@ -109,17 +186,21 @@ export function EditorPanel({
 
     return (
       <div className={groupClass}>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onNewFile(); onDone(); }}>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { if (onNewFile()) onDone(); }}>
         <FilePlus2 className="h-3.5 w-3.5" />
         New
       </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenFile(); onDone(); }}>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { if (onOpenFile()) onDone(); }}>
         <FolderOpen className="h-3.5 w-3.5" />
         Open
       </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onSaveFile(); onDone(); }}>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { if (onSaveFile()) onDone(); }}>
         <Save className="h-3.5 w-3.5" />
         Save
+      </Button>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { if (onSaveAsFile()) onDone(); }}>
+        <Save className="h-3.5 w-3.5" />
+        Save As...
       </Button>
         <Button variant="ghost" size="sm" className={rowClass} onClick={() => setIsExamplesOpen((prev) => !prev)}>
         <Sparkles className="h-3.5 w-3.5" />
@@ -177,13 +258,21 @@ export function EditorPanel({
           <div className="bg-primary/10 text-primary p-2 rounded-lg">
             <LayoutPanelLeft className="w-5 h-5 font-bold" />
           </div>
-          <h1 className="font-semibold text-lg tracking-tight">FlowCanvas</h1>
+          <div className="min-w-0">
+            <h1 className="font-semibold text-lg tracking-tight">FlowCanvas</h1>
+            <p className="truncate text-xs text-muted-foreground" aria-live="polite">
+              {currentFileName}
+              {isDirty ? ' - Unsaved changes' : ` - Saved ${lastSavedLabel}`}
+            </p>
+          </div>
         </div>
         <div className="relative" ref={menuRef}>
           <Button
             variant="outline"
             size="icon-sm"
             aria-label="Open menu"
+            aria-haspopup="menu"
+            aria-expanded={isMenuOpen}
             title="Menu"
             onClick={() => setIsMenuOpen((prev) => !prev)}
           >
@@ -209,11 +298,13 @@ export function EditorPanel({
           <Textarea
             value={code}
             onChange={(e) => onCodeChange(e.target.value)}
-            className="w-full h-full resize-none border-none rounded-none focus-visible:ring-0 font-mono text-base md:text-sm leading-relaxed p-4 bg-transparent code-editor-area whitespace-pre"
-            spellCheck={false}
-            placeholder="Enter Mermaid syntax here..."
-          />
-        </TabsContent>
+              className="w-full h-full resize-none border-none rounded-none focus-visible:ring-0 font-mono text-base md:text-sm leading-relaxed p-4 bg-transparent code-editor-area whitespace-pre"
+              spellCheck={false}
+              id="mermaid-editor"
+              aria-label="Mermaid code editor"
+              placeholder="Enter Mermaid syntax here..."
+            />
+          </TabsContent>
 
         <TabsContent value="config" className="flex-grow m-0 p-4 overflow-auto">
           <ConfigPanel mermaidConfig={mermaidConfig} setMermaidConfig={setMermaidConfig} />
@@ -229,9 +320,13 @@ export function EditorPanel({
         onClick={closeMobileMenu}
       />
       <div
+        ref={mobileSheetRef}
         className={`md:hidden fixed inset-x-0 bottom-0 z-40 rounded-t-2xl border bg-popover px-3 pt-3 shadow-2xl max-h-[80dvh] overflow-auto pb-[calc(env(safe-area-inset-bottom)+1rem)] transition-transform transition-opacity duration-250 ease-out ${
           isMobileMenuOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Editor actions"
       >
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted-foreground/30" />
         {renderMenuItems(closeMobileMenu, true)}

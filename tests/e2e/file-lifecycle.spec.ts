@@ -1,4 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+function toBase64Url(value: string) {
+  return Buffer.from(value, 'utf-8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+async function openActionsMenu(page: Page) {
+  await page.getByRole('button', { name: 'Open menu' }).first().click();
+}
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -18,7 +30,7 @@ test.beforeEach(async ({ page }) => {
 test('supports autosave/new/open/save/share flows', async ({ page }) => {
   await page.goto('/');
 
-  const editor = page.locator('textarea[placeholder="Enter Mermaid syntax here..."]').first();
+  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
   await expect(editor).toBeVisible();
 
   const source = 'graph TD\nA[Start] --> B[Done]';
@@ -30,10 +42,11 @@ test('supports autosave/new/open/save/share flows', async ({ page }) => {
   await page.reload();
   await expect(editor).toHaveValue(source);
 
+  await openActionsMenu(page);
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^flowcanvas-\d+\.mmd$/);
+  expect(download.suggestedFilename()).toBe('untitled.mmd');
 
   await page.locator('input[type="file"]').setInputFiles({
     name: 'import.mmd',
@@ -42,16 +55,132 @@ test('supports autosave/new/open/save/share flows', async ({ page }) => {
   });
   await expect(editor).toHaveValue('graph LR\nX --> Y');
 
-  await page.getByRole('button', { name: 'Share' }).click();
+  await openActionsMenu(page);
+  const saveOpenedFilePromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const openedFileDownload = await saveOpenedFilePromise;
+  expect(openedFileDownload.suggestedFilename()).toBe('import.mmd');
+
+  page.once('dialog', (dialog) => dialog.accept('custom-diagram'));
+  await openActionsMenu(page);
+  const saveAsDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save As...' }).click();
+  const saveAsDownload = await saveAsDownloadPromise;
+  expect(saveAsDownload.suggestedFilename()).toBe('custom-diagram.mmd');
+
+  await page.getByRole('button', { name: 'Copy share link' }).click();
   await expect(page.getByText('Share link copied').first()).toBeVisible();
 
   const copied = await page.evaluate(() => {
     const g = window as typeof window & { __copiedText?: string };
     return g.__copiedText || '';
   });
-  expect(copied).toContain('?code=');
+  expect(copied).toContain('?state=');
 
+  await editor.fill('graph LR\nX --> Z');
   page.once('dialog', (dialog) => dialog.accept());
+  await openActionsMenu(page);
   await page.getByRole('button', { name: 'New' }).click();
   await expect(editor).toHaveValue('');
+});
+
+test('does not overwrite autosaved draft when opening shared link', async ({ page }) => {
+  const localDraft = 'graph TD\nL --> R';
+  const sharedDraft = 'graph TD\nS --> T';
+  const stateParam = toBase64Url(JSON.stringify({
+    v: 2,
+    code: sharedDraft,
+    config: {
+      theme: 'dark',
+      securityLevel: 'strict',
+      fontFamily: 'inherit',
+      htmlLabels: true,
+    },
+  }));
+
+  await page.goto('/');
+  await page.evaluate((draft) => {
+    localStorage.setItem('flowcanvas.code.v1', draft);
+  }, localDraft);
+
+  await page.goto(`/?state=${stateParam}`);
+
+  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
+  await expect(editor).toHaveValue(sharedDraft);
+  await expect
+    .poll(async () => page.evaluate(() => localStorage.getItem('flowcanvas.code.v1')))
+    .toBe(localDraft);
+});
+
+test('supports keyboard shortcuts for save, save as, share, and new', async ({ page }) => {
+  await page.goto('/');
+
+  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
+  await editor.fill('graph TD\nA --> B');
+
+  const saveDownloadPromise = page.waitForEvent('download');
+  await page.keyboard.press('ControlOrMeta+KeyS');
+  const saveDownload = await saveDownloadPromise;
+  expect(saveDownload.suggestedFilename()).toBe('untitled.mmd');
+
+  page.once('dialog', (dialog) => dialog.accept('shortcut-saveas'));
+  const saveAsDownloadPromise = page.waitForEvent('download');
+  await page.keyboard.press('ControlOrMeta+Shift+KeyS');
+  const saveAsDownload = await saveAsDownloadPromise;
+  expect(saveAsDownload.suggestedFilename()).toBe('shortcut-saveas.mmd');
+
+  await page.keyboard.press('ControlOrMeta+Shift+KeyC');
+  await expect(page.getByText('Share link copied').first()).toBeVisible();
+
+  const copied = await page.evaluate(() => {
+    const g = window as typeof window & { __copiedText?: string };
+    return g.__copiedText || '';
+  });
+  expect(copied).toContain('?state=');
+
+  await editor.fill('graph TD\nA --> C');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.keyboard.press('ControlOrMeta+KeyN');
+  await expect(editor).toHaveValue('');
+});
+
+test('exports SVG and PNG from preview controls', async ({ page }) => {
+  await page.goto('/');
+
+  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
+  await editor.fill('graph TD\nA --> B\nB --> C');
+  await expect(page.locator('.mermaid-wrapper svg').first()).toBeVisible();
+
+  const svgDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download as SVG' }).click();
+  const svgDownload = await svgDownloadPromise;
+  expect(svgDownload.suggestedFilename()).toMatch(/^flowchart-\d+\.svg$/);
+
+  await page.getByRole('button', { name: 'Download as PNG' }).click();
+  await expect(page.getByText(/PNG export (started|failed)/).first()).toBeVisible();
+});
+
+test('supports mobile editor and menu interactions', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  const mobileViewSelector = page.getByRole('group', { name: 'Mobile view selector' });
+  await mobileViewSelector.getByRole('button', { name: 'Code' }).click();
+  const editor = page.locator('textarea[aria-label="Mermaid code editor"]:visible').first();
+  await expect(editor).toBeVisible();
+  await editor.fill('graph TD\nMobile --> Preview');
+
+  await openActionsMenu(page);
+  const mobileDialog = page.getByRole('dialog', { name: 'Editor actions' });
+  await expect(mobileDialog).toBeVisible();
+
+  await page.getByRole('button', { name: 'Close menu' }).click();
+  await expect(mobileDialog).toHaveClass(/translate-y-full/);
+  await expect(mobileDialog).toHaveClass(/pointer-events-none/);
+
+  await mobileViewSelector.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.locator('textarea[aria-label="Mermaid code editor"]:visible')).toHaveCount(0);
+
+  await mobileViewSelector.getByRole('button', { name: 'Code' }).click();
+  await expect(page.locator('textarea[aria-label="Mermaid code editor"]:visible').first()).toHaveValue('graph TD\nMobile --> Preview');
 });

@@ -7,12 +7,13 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Live Mermaid syntax editing
 - Instant rendered preview with syntax error feedback
 - Zoom, pan, and reset controls
-- SVG export
-- New/Open/Save Mermaid text files (`.mmd`, `.mermaid`, `.txt`)
+- SVG and PNG export
+- New/Open/Save/Save As Mermaid text files (`.mmd`, `.mermaid`, `.txt`)
 - Autosave and restore from local storage
-- Share diagram state through URL link copy
+- Share diagram state (code + render settings) through URL link copy
 - Responsive editor/preview layout for desktop and mobile
 - Built-in example diagrams
+- Keyboard shortcuts (`Cmd/Ctrl+S`, `Cmd/Ctrl+Shift+S`, `Cmd/Ctrl+O`, `Cmd/Ctrl+N`, `Cmd/Ctrl+Shift+C`)
 
 ## Prerequisites
 
@@ -34,12 +35,19 @@ No external API key is required for current MVP functionality.
 - `npm run dev`: start Vite dev server on port 3000
 - `npm run lint`: TypeScript type-check (`tsc --noEmit`)
 - `npm run build`: production build
+- `npm run build:check`: production build + entry bundle budget validation
 - `npm run preview`: preview built output
 - `npm run test:e2e`: Playwright end-to-end tests
 - `npm run clean`: remove `dist/`
 
+## End-to-End Testing Setup
+
+Install Playwright Chromium once before running E2E locally:
+
+`npx playwright install --with-deps chromium`
+
 ## Development Plan
 
-The consolidated next-stage roadmap is tracked in:
+Execution checklist and remaining backlog are tracked in:
 
-- `docs/next-stage-development-plan.md`
+- `docs/implementation-plan.md`

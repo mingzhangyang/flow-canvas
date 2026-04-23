@@ -19,15 +19,19 @@ export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu }: Mob
         <h1 className="font-semibold text-base tracking-tight">FlowCanvas</h1>
       </div>
       <div className="flex items-center gap-2">
-        <div className="flex bg-muted p-1 rounded-lg">
+        <div className="flex bg-muted p-1 rounded-lg" role="group" aria-label="Mobile view selector">
           <button
+            type="button"
             onClick={() => onMobileViewChange('editor')}
+            aria-pressed={mobileView === 'editor'}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mobileView === 'editor' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
           >
             Code
           </button>
           <button
+            type="button"
             onClick={() => onMobileViewChange('preview')}
+            aria-pressed={mobileView === 'preview'}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mobileView === 'preview' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
           >
             Preview
