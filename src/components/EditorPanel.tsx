@@ -1,5 +1,5 @@
 import { type ChangeEvent, type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { BookOpenText, FilePlus2, FolderOpen, LayoutPanelLeft, Link2, Menu, Moon, Save, Sparkles, Sun } from 'lucide-react';
+import { BookOpenText, ChevronRight, FilePlus2, FolderOpen, LayoutPanelLeft, Menu, Moon, Save, Sparkles, Sun } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -24,13 +24,13 @@ interface EditorPanelProps {
   onNewFile: () => void;
   onOpenFile: () => void;
   onSaveFile: () => void;
-  onCopyShareLink: () => void;
-  shareStatus: string;
   examples: readonly EditorExample[];
   onExampleChange: (name: string) => void;
   isDark: boolean;
   onToggleTheme: () => void;
   onCodeChange: (value: string) => void;
+  isMobileMenuOpen: boolean;
+  onMobileMenuOpenChange: (open: boolean) => void;
 }
 
 export function EditorPanel({
@@ -44,15 +44,16 @@ export function EditorPanel({
   onNewFile,
   onOpenFile,
   onSaveFile,
-  onCopyShareLink,
-  shareStatus,
   examples,
   onExampleChange,
   isDark,
   onToggleTheme,
   onCodeChange,
+  isMobileMenuOpen,
+  onMobileMenuOpenChange,
 }: EditorPanelProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isExamplesOpen, setIsExamplesOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -63,31 +64,137 @@ export function EditorPanel({
     const handlePointerDown = (event: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsMenuOpen(false);
-      }
-    };
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsMenuOpen(false);
+        setIsExamplesOpen(false);
       }
     };
 
     window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleEscape);
 
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleEscape);
     };
   }, [isMenuOpen]);
 
+  useEffect(() => {
+    if (!isMenuOpen && !isMobileMenuOpen) {
+      return;
+    }
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMenuOpen(false);
+        onMobileMenuOpenChange(false);
+        setIsExamplesOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isMenuOpen, isMobileMenuOpen, onMobileMenuOpenChange]);
+
+  const closeDesktopMenu = () => {
+    setIsMenuOpen(false);
+    setIsExamplesOpen(false);
+  };
+
+  const closeMobileMenu = () => {
+    onMobileMenuOpenChange(false);
+    setIsExamplesOpen(false);
+  };
+
+  const renderMenuItems = (onDone: () => void, mobile = false) => {
+    const rowClass = mobile ? 'justify-start min-h-11 px-3 text-sm' : 'justify-start';
+    const subRowClass = mobile ? 'w-full justify-start min-h-10 px-3 text-sm' : 'w-full justify-start';
+    const groupClass = mobile ? 'flex flex-col gap-2' : 'flex flex-col gap-1';
+
+    return (
+      <div className={groupClass}>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onNewFile(); onDone(); }}>
+        <FilePlus2 className="h-3.5 w-3.5" />
+        New
+      </Button>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenFile(); onDone(); }}>
+        <FolderOpen className="h-3.5 w-3.5" />
+        Open
+      </Button>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onSaveFile(); onDone(); }}>
+        <Save className="h-3.5 w-3.5" />
+        Save
+      </Button>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => setIsExamplesOpen((prev) => !prev)}>
+        <Sparkles className="h-3.5 w-3.5" />
+        Examples
+        <ChevronRight className={`ml-auto h-3.5 w-3.5 transition-transform ${isExamplesOpen ? 'rotate-90' : ''}`} />
+      </Button>
+        {isExamplesOpen ? (
+          <div className={`ml-3 pl-2 border-l ${mobile ? 'space-y-1' : ''}`}>
+            {examples.map((example) => (
+              <Button
+                key={example.name}
+                variant="ghost"
+                size="sm"
+                className={subRowClass}
+                onClick={() => {
+                  onExampleChange(example.name);
+                  onDone();
+                }}
+              >
+                {example.name}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onToggleTheme(); onDone(); }}>
+        {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+        {isDark ? 'Light Theme' : 'Dark Theme'}
+      </Button>
+        <a
+          href="https://mermaid.js.org/intro/"
+          target="_blank"
+          rel="noreferrer"
+          className={buttonVariants({ variant: 'ghost', size: 'sm', className: rowClass })}
+          onClick={onDone}
+        >
+          <BookOpenText className="h-3.5 w-3.5" />
+          Mermaid Docs
+        </a>
+      </div>
+    );
+  };
+
   return (
     <>
-      <div className="hidden md:flex items-center gap-3 px-4 py-3 border-b">
-        <div className="bg-primary/10 text-primary p-2 rounded-lg">
-          <LayoutPanelLeft className="w-5 h-5 font-bold" />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".mmd,.mermaid,.txt,text/plain"
+        className="hidden"
+        onChange={onFileChange}
+      />
+
+      <div className="hidden md:flex items-center justify-between gap-3 px-4 py-3 border-b">
+        <div className="flex items-center gap-3">
+          <div className="bg-primary/10 text-primary p-2 rounded-lg">
+            <LayoutPanelLeft className="w-5 h-5 font-bold" />
+          </div>
+          <h1 className="font-semibold text-lg tracking-tight">FlowCanvas</h1>
         </div>
-        <h1 className="font-semibold text-lg tracking-tight">FlowCanvas</h1>
+        <div className="relative" ref={menuRef}>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Open menu"
+            title="Menu"
+            onClick={() => setIsMenuOpen((prev) => !prev)}
+          >
+            <Menu className="h-4 w-4" />
+          </Button>
+          {isMenuOpen ? (
+            <div className="absolute top-full right-0 mt-2 w-64 rounded-lg border bg-popover p-2 shadow-lg z-20">
+              {renderMenuItems(closeDesktopMenu)}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as EditorTab)} className="flex-grow flex flex-col min-h-0">
@@ -113,83 +220,21 @@ export function EditorPanel({
         </TabsContent>
       </Tabs>
 
-      <div className="p-4 border-t flex flex-col gap-3 bg-muted/10 md:pb-4 pb-8">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".mmd,.mermaid,.txt,text/plain"
-          className="hidden"
-          onChange={onFileChange}
-        />
-
-        {shareStatus ? (
-          <div className="text-xs text-muted-foreground">{shareStatus}</div>
-        ) : null}
-
-        <div className="flex justify-end relative" ref={menuRef}>
-          <Button variant="outline" size="sm" onClick={() => setIsMenuOpen((prev) => !prev)}>
-            <Menu className="h-3.5 w-3.5" />
-            Menu
-          </Button>
-
-          {isMenuOpen ? (
-            <div className="absolute bottom-full right-0 mb-2 w-64 rounded-lg border bg-popover p-2 shadow-lg z-20">
-              <div className="flex flex-col gap-1">
-                <Button variant="ghost" size="sm" className="justify-start" onClick={() => { onNewFile(); setIsMenuOpen(false); }}>
-                  <FilePlus2 className="h-3.5 w-3.5" />
-                  New
-                </Button>
-                <Button variant="ghost" size="sm" className="justify-start" onClick={() => { onOpenFile(); setIsMenuOpen(false); }}>
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  Open
-                </Button>
-                <Button variant="ghost" size="sm" className="justify-start" onClick={() => { onSaveFile(); setIsMenuOpen(false); }}>
-                  <Save className="h-3.5 w-3.5" />
-                  Save
-                </Button>
-                <Button variant="ghost" size="sm" className="justify-start" onClick={() => { onCopyShareLink(); setIsMenuOpen(false); }}>
-                  <Link2 className="h-3.5 w-3.5" />
-                  Share
-                </Button>
-                <Button variant="ghost" size="sm" className="justify-start" onClick={() => { onToggleTheme(); setIsMenuOpen(false); }}>
-                  {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                  {isDark ? 'Light Theme' : 'Dark Theme'}
-                </Button>
-                <a
-                  href="https://mermaid.js.org/intro/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'justify-start' })}
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <BookOpenText className="h-3.5 w-3.5" />
-                  Mermaid Docs
-                </a>
-              </div>
-
-              <div className="my-2 h-px bg-border" />
-
-              <div className="text-xs text-muted-foreground px-2 pb-1">Examples</div>
-              <div className="max-h-44 overflow-auto pr-1">
-                {examples.map((example) => (
-                  <Button
-                    key={example.name}
-                    variant="ghost"
-                    size="sm"
-                    className="w-full justify-start"
-                    onClick={() => {
-                      onExampleChange(example.name);
-                      setIsMenuOpen(false);
-                    }}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    {example.name}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
+      <button
+        type="button"
+        aria-label="Close menu"
+        className={`md:hidden fixed inset-0 z-30 bg-black/35 transition-opacity duration-200 ${
+          isMobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+        onClick={closeMobileMenu}
+      />
+      <div
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 rounded-t-2xl border bg-popover px-3 pt-3 shadow-2xl max-h-[80dvh] overflow-auto pb-[calc(env(safe-area-inset-bottom)+1rem)] transition-transform transition-opacity duration-250 ease-out ${
+          isMobileMenuOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted-foreground/30" />
+        {renderMenuItems(closeMobileMenu, true)}
       </div>
     </>
   );

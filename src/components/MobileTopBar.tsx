@@ -1,13 +1,15 @@
-import { LayoutPanelLeft } from 'lucide-react';
+import { LayoutPanelLeft, Menu } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 export type MobileView = 'editor' | 'preview';
 
 interface MobileTopBarProps {
   mobileView: MobileView;
   onMobileViewChange: (view: MobileView) => void;
+  onOpenMenu: () => void;
 }
 
-export function MobileTopBar({ mobileView, onMobileViewChange }: MobileTopBarProps) {
+export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu }: MobileTopBarProps) {
   return (
     <div className="md:hidden flex items-center justify-between px-4 py-2 border-b bg-card">
       <div className="flex items-center gap-2">
@@ -16,19 +18,24 @@ export function MobileTopBar({ mobileView, onMobileViewChange }: MobileTopBarPro
         </div>
         <h1 className="font-semibold text-base tracking-tight">FlowCanvas</h1>
       </div>
-      <div className="flex bg-muted p-1 rounded-lg">
-        <button
-          onClick={() => onMobileViewChange('editor')}
-          className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mobileView === 'editor' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          Code
-        </button>
-        <button
-          onClick={() => onMobileViewChange('preview')}
-          className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mobileView === 'preview' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          Preview
-        </button>
+      <div className="flex items-center gap-2">
+        <div className="flex bg-muted p-1 rounded-lg">
+          <button
+            onClick={() => onMobileViewChange('editor')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mobileView === 'editor' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            Code
+          </button>
+          <button
+            onClick={() => onMobileViewChange('preview')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${mobileView === 'preview' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            Preview
+          </button>
+        </div>
+        <Button variant="outline" size="icon-sm" aria-label="Open menu" title="Menu" onClick={onOpenMenu}>
+          <Menu className="h-4 w-4" />
+        </Button>
       </div>
     </div>
   );

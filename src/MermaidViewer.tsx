@@ -1,7 +1,7 @@
 import { type FC, useEffect, useRef, useState } from 'react';
 import mermaid from 'mermaid';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
-import { ZoomIn, ZoomOut, Maximize, Download, FileImage } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 type MermaidTheme = 'default' | 'neutral' | 'dark' | 'forest' | 'base';
@@ -17,6 +17,8 @@ export interface MermaidRenderConfig {
 interface MermaidViewerProps {
   code: string;
   config: MermaidRenderConfig;
+  onCopyShareLink: () => void;
+  shareStatus: string;
 }
 
 function buildMermaidConfig(config: MermaidRenderConfig) {
@@ -70,7 +72,12 @@ function getSvgDimensions(svgCode: string) {
   };
 }
 
-const ViewerInner: FC<{ svgCode: string, error: string }> = ({ svgCode, error }) => {
+const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => void, shareStatus: string }> = ({
+  svgCode,
+  error,
+  onCopyShareLink,
+  shareStatus,
+}) => {
   const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
   const [isExportingPng, setIsExportingPng] = useState(false);
   const diagramRef = useRef<HTMLDivElement>(null);
@@ -190,6 +197,12 @@ const ViewerInner: FC<{ svgCode: string, error: string }> = ({ svgCode, error })
 
   return (
     <>
+      {shareStatus ? (
+        <div className="absolute bottom-20 right-6 z-20 text-xs text-muted-foreground bg-background/90 border shadow-sm px-2.5 py-1 rounded-md">
+          {shareStatus}
+        </div>
+      ) : null}
+
       <div className="absolute bottom-6 right-6 z-10 flex gap-2 shadow-sm rounded-md border bg-background/80 backdrop-blur pb-0 p-1">
         <Button variant="ghost" size="icon" onClick={() => zoomIn()} title="Zoom In">
           <ZoomIn className="h-4 w-4 text-muted-foreground" />
@@ -201,6 +214,9 @@ const ViewerInner: FC<{ svgCode: string, error: string }> = ({ svgCode, error })
             <Maximize className="h-4 w-4 text-muted-foreground" />
         </Button>
         <div className="w-px h-auto bg-border mx-1 my-2"></div>
+        <Button variant="ghost" size="icon" onClick={onCopyShareLink} title="Share">
+          <Link2 className="h-4 w-4 text-muted-foreground" />
+        </Button>
         <Button variant="ghost" size="icon" onClick={handleDownload} title="Download SVG" disabled={!svgCode || !!error}>
           <Download className="h-4 w-4 text-muted-foreground" />
         </Button>
@@ -237,7 +253,7 @@ const ViewerInner: FC<{ svgCode: string, error: string }> = ({ svgCode, error })
   );
 };
 
-export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config }) => {
+export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, onCopyShareLink, shareStatus }) => {
   const [svgCode, setSvgCode] = useState<string>('');
   const [error, setError] = useState<string>('');
   
@@ -301,7 +317,7 @@ export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config }) => {
         centerOnInit={true}
         limitToBounds={false}
       >
-        <ViewerInner svgCode={svgCode} error={error} />
+        <ViewerInner svgCode={svgCode} error={error} onCopyShareLink={onCopyShareLink} shareStatus={shareStatus} />
       </TransformWrapper>
     </div>
   );

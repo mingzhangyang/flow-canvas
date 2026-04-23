@@ -6,21 +6,31 @@ import { MobileTopBar, type MobileView } from './MobileTopBar';
 interface AppLayoutProps {
   mobileView: MobileView;
   onMobileViewChange: (view: MobileView) => void;
+  onOpenMobileMenu: () => void;
   editorPanel: ReactNode;
   code: string;
   mermaidConfig: MermaidRenderConfig;
+  onCopyShareLink: () => void;
+  shareStatus: string;
 }
 
 export function AppLayout({
   mobileView,
   onMobileViewChange,
+  onOpenMobileMenu,
   editorPanel,
   code,
   mermaidConfig,
+  onCopyShareLink,
+  shareStatus,
 }: AppLayoutProps) {
   return (
     <div className="flex flex-col h-[100dvh] overflow-hidden bg-background">
-      <MobileTopBar mobileView={mobileView} onMobileViewChange={onMobileViewChange} />
+      <MobileTopBar
+        mobileView={mobileView}
+        onMobileViewChange={onMobileViewChange}
+        onOpenMenu={onOpenMobileMenu}
+      />
 
       <div className="flex-grow flex overflow-hidden">
         <div className="hidden md:flex w-full h-full">
@@ -30,7 +40,12 @@ export function AppLayout({
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={65} className="bg-muted/10 relative min-h-0 overflow-hidden">
-              <MermaidViewer code={code} config={mermaidConfig} />
+              <MermaidViewer
+                code={code}
+                config={mermaidConfig}
+                onCopyShareLink={onCopyShareLink}
+                shareStatus={shareStatus}
+              />
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>
@@ -42,7 +57,12 @@ export function AppLayout({
             </div>
           ) : (
             <div className="w-full h-full bg-muted/10 relative min-h-0 overflow-hidden">
-              <MermaidViewer code={code} config={mermaidConfig} />
+              <MermaidViewer
+                code={code}
+                config={mermaidConfig}
+                onCopyShareLink={onCopyShareLink}
+                shareStatus={shareStatus}
+              />
             </div>
           )}
         </div>

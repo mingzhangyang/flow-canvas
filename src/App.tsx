@@ -12,6 +12,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<EditorTab>('code');
   const [isDark, setIsDark] = useState(false);
   const [mobileView, setMobileView] = useState<MobileView>('preview');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [mermaidConfig, setMermaidConfig] = useState<MermaidRenderConfig>(getInitialMermaidConfig);
   const {
     fileInputRef,
@@ -49,6 +50,19 @@ export default function App() {
     if (example) setCode(example.code);
   };
 
+  const handleOpenMobileMenu = () => {
+    if (mobileView !== 'editor') {
+      setMobileView('editor');
+    }
+    setIsMobileMenuOpen(true);
+  };
+
+  useEffect(() => {
+    if (mobileView !== 'editor') {
+      setIsMobileMenuOpen(false);
+    }
+  }, [mobileView]);
+
   const editorPanel = (
     <EditorPanel
       code={code}
@@ -61,13 +75,13 @@ export default function App() {
       onNewFile={handleNewFile}
       onOpenFile={handleOpenFile}
       onSaveFile={handleSaveFile}
-      onCopyShareLink={handleCopyShareLink}
-      shareStatus={shareStatus}
       examples={EXAMPLES}
       onExampleChange={handleExampleChange}
       isDark={isDark}
       onToggleTheme={toggleTheme}
       onCodeChange={setCode}
+      isMobileMenuOpen={isMobileMenuOpen}
+      onMobileMenuOpenChange={setIsMobileMenuOpen}
     />
   );
 
@@ -75,9 +89,12 @@ export default function App() {
     <AppLayout
       mobileView={mobileView}
       onMobileViewChange={setMobileView}
+      onOpenMobileMenu={handleOpenMobileMenu}
       editorPanel={editorPanel}
       code={code}
       mermaidConfig={mermaidConfig}
+      onCopyShareLink={handleCopyShareLink}
+      shareStatus={shareStatus}
     />
   );
 }
