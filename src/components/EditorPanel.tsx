@@ -1,12 +1,14 @@
 import { type ChangeEvent, type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { BookOpenText, ChevronRight, FilePlus2, FolderOpen, LayoutPanelLeft, Menu, Moon, Save, Sparkles, Sun } from 'lucide-react';
+import { BookOpenText, ChevronRight, FilePlus2, FolderOpen, LayoutPanelLeft, Library, Menu, Moon, Save, Share2, Sparkles, Sun } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { type MermaidRenderConfig } from '../MermaidViewer';
 import { ConfigPanel } from './ConfigPanel';
+import { GalleryPanel } from './GalleryPanel';
+import { type GalleryDiagramDetail } from '../api/gallery';
 
-export type EditorTab = 'code' | 'config';
+export type EditorTab = 'code' | 'config' | 'gallery';
 
 interface EditorExample {
   name: string;
@@ -30,6 +32,11 @@ interface EditorPanelProps {
   isDark: boolean;
   onToggleTheme: () => void;
   onCodeChange: (value: string) => void;
+  onPublishToGallery: () => Promise<void>;
+  onLoadFromGallery: (diagram: GalleryDiagramDetail) => boolean;
+  onGalleryStatusChange: (message: string) => void;
+  galleryStatus: string;
+  isPublishingToGallery: boolean;
   isMobileMenuOpen: boolean;
   onMobileMenuOpenChange: (open: boolean) => void;
   currentFileName: string;
@@ -54,6 +61,11 @@ export function EditorPanel({
   isDark,
   onToggleTheme,
   onCodeChange,
+  onPublishToGallery,
+  onLoadFromGallery,
+  onGalleryStatusChange,
+  galleryStatus,
+  isPublishingToGallery,
   isMobileMenuOpen,
   onMobileMenuOpenChange,
   currentFileName,
@@ -202,6 +214,31 @@ export function EditorPanel({
         <Save className="h-3.5 w-3.5" />
         Save As...
       </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={rowClass}
+          disabled={isPublishingToGallery}
+          onClick={async () => {
+            await onPublishToGallery();
+            onDone();
+          }}
+        >
+          <Share2 className="h-3.5 w-3.5" />
+          {isPublishingToGallery ? 'Publishing...' : 'Publish to Gallery'}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={rowClass}
+          onClick={() => {
+            setActiveTab('gallery');
+            onDone();
+          }}
+        >
+          <Library className="h-3.5 w-3.5" />
+          Open Gallery
+        </Button>
         <Button variant="ghost" size="sm" className={rowClass} onClick={() => setIsExamplesOpen((prev) => !prev)}>
         <Sparkles className="h-3.5 w-3.5" />
         Examples
@@ -291,7 +328,9 @@ export function EditorPanel({
           <TabsList className="h-8 bg-transparent p-0 gap-4">
             <TabsTrigger value="code" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 h-8 font-medium">Editor</TabsTrigger>
             <TabsTrigger value="config" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 h-8 text-muted-foreground data-[state=active]:text-foreground font-medium">Config</TabsTrigger>
+            <TabsTrigger value="gallery" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 h-8 text-muted-foreground data-[state=active]:text-foreground font-medium">Gallery</TabsTrigger>
           </TabsList>
+          {galleryStatus ? <p className="text-[11px] text-muted-foreground">{galleryStatus}</p> : null}
         </div>
 
         <TabsContent value="code" className="flex-grow m-0 p-0 h-full">
@@ -308,6 +347,10 @@ export function EditorPanel({
 
         <TabsContent value="config" className="flex-grow m-0 p-4 overflow-auto">
           <ConfigPanel mermaidConfig={mermaidConfig} setMermaidConfig={setMermaidConfig} />
+        </TabsContent>
+
+        <TabsContent value="gallery" className="flex-grow m-0 p-4 overflow-auto">
+          <GalleryPanel onLoadDiagram={onLoadFromGallery} onStatusChange={onGalleryStatusChange} />
         </TabsContent>
       </Tabs>
 

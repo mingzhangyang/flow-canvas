@@ -6,6 +6,8 @@ import { type MobileView } from './components/MobileTopBar';
 import { AppLayout } from './components/AppLayout';
 import { getInitialAppState, getInitialDarkMode, persistCode, persistDarkMode, persistMermaidConfig } from './utils/persistence';
 import { DEFAULT_DIAGRAM_FILE_NAME, useEditorFileActions } from './hooks/useEditorFileActions';
+import { DEFAULT_MERMAID_CONFIG, isMermaidSecurityLevel, isMermaidTheme } from './config/mermaid-config';
+import { getGalleryDiagram, publishDiagramToGallery, type GalleryDiagramDetail } from './api/gallery';
 
 function isSameMermaidConfig(a: MermaidRenderConfig, b: MermaidRenderConfig) {
   return (
@@ -14,6 +16,33 @@ function isSameMermaidConfig(a: MermaidRenderConfig, b: MermaidRenderConfig) {
     && a.fontFamily === b.fontFamily
     && a.htmlLabels === b.htmlLabels
   );
+}
+
+function toSafeMermaidConfig(config: unknown): MermaidRenderConfig {
+  const value = (config && typeof config === 'object') ? config as Partial<MermaidRenderConfig> : {};
+
+  return {
+    theme: isMermaidTheme(value.theme) ? value.theme : DEFAULT_MERMAID_CONFIG.theme,
+    securityLevel: isMermaidSecurityLevel(value.securityLevel) ? value.securityLevel : DEFAULT_MERMAID_CONFIG.securityLevel,
+    fontFamily: typeof value.fontFamily === 'string' && value.fontFamily.trim()
+      ? value.fontFamily
+      : DEFAULT_MERMAID_CONFIG.fontFamily,
+    htmlLabels: typeof value.htmlLabels === 'boolean' ? value.htmlLabels : DEFAULT_MERMAID_CONFIG.htmlLabels,
+  };
+}
+
+function titleToFileName(title: string) {
+  const normalized = title
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, '-')
+    .toLowerCase();
+
+  if (!normalized) {
+    return DEFAULT_DIAGRAM_FILE_NAME;
+  }
+
+  return `${normalized.slice(0, 60)}.mmd`;
 }
 
 export default function App() {
@@ -27,6 +56,8 @@ export default function App() {
   const [isDirty, setIsDirty] = useState(false);
   const [currentFileName, setCurrentFileName] = useState(DEFAULT_DIAGRAM_FILE_NAME);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [galleryStatus, setGalleryStatus] = useState('');
+  const [isPublishingToGallery, setIsPublishingToGallery] = useState(false);
   const initialShareCodeRef = useRef(initialAppState.isFromShareLink ? initialAppState.code : null);
   const initialShareConfigRef = useRef(initialAppState.isFromShareLink ? { ...initialAppState.mermaidConfig } : null);
   const canPersistSharedCodeRef = useRef(!initialAppState.isFromShareLink);
@@ -92,6 +123,12 @@ export default function App() {
     persistDarkMode(isDark);
   }, [isDark]);
 
+  useEffect(() => {
+    if (!galleryStatus) return;
+    const timer = setTimeout(() => setGalleryStatus(''), 3500);
+    return () => clearTimeout(timer);
+  }, [galleryStatus]);
+
   const toggleTheme = () => {
     setIsDark((prev) => !prev);
   };
@@ -129,6 +166,74 @@ export default function App() {
       setMobileView('editor');
     }
     setIsMobileMenuOpen(true);
+  };
+
+  const applyLoadedGalleryDiagram = (diagram: GalleryDiagramDetail) => {
+    setCode(diagram.code);
+    setMermaidConfig(toSafeMermaidConfig(diagram.config));
+    setCurrentFileName(titleToFileName(diagram.title));
+    setLastSavedAt(null);
+    setIsDirty(false);
+    setActiveTab('code');
+    setMobileView('editor');
+  };
+
+  const handleLoadFromGallery = (diagram: GalleryDiagramDetail) => {
+    if (isDirty && !confirmDiscardChanges('loading a gallery diagram')) {
+      return false;
+    }
+    applyLoadedGalleryDiagram(diagram);
+    return true;
+  };
+
+  const handlePublishToGallery = async () => {
+    if (!code.trim()) {
+      setGalleryStatus('Cannot publish an empty diagram');
+      return;
+    }
+
+    const defaultTitle = currentFileName.replace(/\.[^.]+$/, '') || 'Untitled Diagram';
+    const titleInput = window.prompt('Gallery title:', defaultTitle);
+    if (titleInput === null) return;
+
+    const descriptionInput = window.prompt('Description (optional):', '') ?? '';
+    const tagsInput = window.prompt('Tags (comma separated, optional):', '') ?? '';
+
+    const title = titleInput.trim() || defaultTitle;
+    const description = descriptionInput.trim();
+    const tags = tagsInput
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    setIsPublishingToGallery(true);
+    try {
+      const result = await publishDiagramToGallery({
+        title,
+        description,
+        tags,
+        code,
+        config: mermaidConfig,
+      });
+
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(result.shareUrl);
+          setGalleryStatus('Published to gallery. Link copied');
+        } else {
+          throw new Error('Clipboard unavailable');
+        }
+      } catch {
+        window.prompt('Diagram published. Copy this link:', result.shareUrl);
+        setGalleryStatus('Published to gallery');
+      }
+
+      setActiveTab('gallery');
+    } catch (err: any) {
+      setGalleryStatus(err?.message || 'Failed to publish');
+    } finally {
+      setIsPublishingToGallery(false);
+    }
   };
 
   useEffect(() => {
@@ -176,6 +281,39 @@ export default function App() {
     }
   }, [mobileView]);
 
+  useEffect(() => {
+    const detailMatch = window.location.pathname.match(/^\/d\/([a-z0-9_-]{6,64})$/i);
+    if (!detailMatch) {
+      if (window.location.pathname === '/gallery') {
+        setActiveTab('gallery');
+        setMobileView('editor');
+      }
+      return;
+    }
+
+    const diagramId = detailMatch[1];
+    let cancelled = false;
+    setGalleryStatus('Loading shared diagram...');
+
+    const loadSharedDiagram = async () => {
+      try {
+        const diagram = await getGalleryDiagram(diagramId);
+        if (cancelled) return;
+        applyLoadedGalleryDiagram(diagram);
+        setGalleryStatus(`Loaded "${diagram.title}"`);
+      } catch (err: any) {
+        if (cancelled) return;
+        setGalleryStatus(err?.message || 'Failed to load shared diagram');
+      }
+    };
+
+    void loadSharedDiagram();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const editorPanel = (
     <EditorPanel
       code={code}
@@ -194,6 +332,11 @@ export default function App() {
       isDark={isDark}
       onToggleTheme={toggleTheme}
       onCodeChange={handleCodeChange}
+      onPublishToGallery={handlePublishToGallery}
+      onLoadFromGallery={handleLoadFromGallery}
+      onGalleryStatusChange={setGalleryStatus}
+      galleryStatus={galleryStatus}
+      isPublishingToGallery={isPublishingToGallery}
       isMobileMenuOpen={isMobileMenuOpen}
       onMobileMenuOpenChange={setIsMobileMenuOpen}
       currentFileName={currentFileName}

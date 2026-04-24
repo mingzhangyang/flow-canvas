@@ -11,6 +11,8 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - New/Open/Save/Save As Mermaid text files (`.mmd`, `.mermaid`, `.txt`)
 - Autosave and restore from local storage
 - Share diagram state (code + render settings) through URL link copy
+- Publish diagrams to a public D1-backed gallery (no login)
+- Browse gallery, search, load into editor, and copy permanent `/d/:id` links
 - Responsive editor/preview layout for desktop and mobile
 - Built-in example diagrams
 - Keyboard shortcuts (`Cmd/Ctrl+S`, `Cmd/Ctrl+Shift+S`, `Cmd/Ctrl+O`, `Cmd/Ctrl+N`, `Cmd/Ctrl+Shift+C`)
@@ -39,6 +41,42 @@ No external API key is required for current MVP functionality.
 - `npm run preview`: preview built output
 - `npm run test:e2e`: Playwright end-to-end tests
 - `npm run clean`: remove `dist/`
+
+## Cloudflare Worker + D1 Deployment
+
+This project now includes:
+
+- Worker API entry: `src/worker.ts`
+- D1 migration: `migrations/0001_diagrams.sql`
+- Wrangler config: `wrangler.jsonc`
+
+### 1. Create D1 database
+
+```bash
+npx wrangler d1 create flow-canvas
+```
+
+Copy the returned `database_id` and replace `REPLACE_WITH_YOUR_D1_DATABASE_ID` in `wrangler.jsonc`.
+
+### 2. Apply migrations
+
+```bash
+npx wrangler d1 migrations apply flow-canvas --local
+npx wrangler d1 migrations apply flow-canvas --remote
+```
+
+### 3. Build and deploy
+
+```bash
+npm run build
+npx wrangler deploy
+```
+
+The worker serves:
+
+- SPA assets from `dist/`
+- API under `/api/*`
+- Permanent diagram links at `/d/:id` (handled by SPA + API fetch)
 
 ## End-to-End Testing Setup
 

@@ -173,5 +173,8 @@ export function buildShareUrl(code: string, config: MermaidRenderConfig) {
     config,
   };
   const encodedState = toBase64Url(JSON.stringify(payload));
-  return `${window.location.origin}${window.location.pathname}?state=${encodedState}`;
+  const path = (window.location.pathname.startsWith('/d/') || window.location.pathname === '/gallery')
+    ? '/'
+    : window.location.pathname;
+  return `${window.location.origin}${path}?state=${encodedState}`;
 }
