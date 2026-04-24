@@ -1,5 +1,5 @@
 import { type ChangeEvent, type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { BookOpenText, ChevronRight, FilePlus2, FolderOpen, Library, Menu, Moon, Save, Share2, Sparkles, Sun } from 'lucide-react';
+import { BookOpenText, ChevronRight, FilePlus2, FileText, FolderOpen, Info, Library, Menu, Moon, Save, Scale, Share2, Sparkles, Sun } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -33,6 +33,8 @@ interface EditorPanelProps {
   onToggleTheme: () => void;
   onCodeChange: (value: string) => void;
   onPublishToGallery: () => Promise<void>;
+  onOpenGalleryPage: () => void;
+  onOpenInfoPage: (path: '/about' | '/privacy' | '/terms') => void;
   onLoadFromGallery: (diagram: GalleryDiagramDetail) => boolean;
   onGalleryStatusChange: (message: string) => void;
   galleryStatus: string;
@@ -62,6 +64,8 @@ export function EditorPanel({
   onToggleTheme,
   onCodeChange,
   onPublishToGallery,
+  onOpenGalleryPage,
+  onOpenInfoPage,
   onLoadFromGallery,
   onGalleryStatusChange,
   galleryStatus,
@@ -232,7 +236,7 @@ export function EditorPanel({
           size="sm"
           className={rowClass}
           onClick={() => {
-            setActiveTab('gallery');
+            onOpenGalleryPage();
             onDone();
           }}
         >
@@ -266,6 +270,18 @@ export function EditorPanel({
         {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
         {isDark ? 'Light Theme' : 'Dark Theme'}
       </Button>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenInfoPage('/about'); onDone(); }}>
+          <Info className="h-3.5 w-3.5" />
+          About
+        </Button>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenInfoPage('/privacy'); onDone(); }}>
+          <FileText className="h-3.5 w-3.5" />
+          Privacy Policy
+        </Button>
+        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenInfoPage('/terms'); onDone(); }}>
+          <Scale className="h-3.5 w-3.5" />
+          Terms
+        </Button>
         <a
           href="https://mermaid.js.org/intro/"
           target="_blank"

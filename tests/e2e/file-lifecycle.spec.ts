@@ -174,7 +174,7 @@ test('supports mobile editor and menu interactions', async ({ page }) => {
   const mobileDialog = page.getByRole('dialog', { name: 'Editor actions' });
   await expect(mobileDialog).toBeVisible();
 
-  await page.getByRole('button', { name: 'Close menu' }).click();
+  await page.keyboard.press('Escape');
   await expect(mobileDialog).toHaveClass(/translate-y-full/);
   await expect(mobileDialog).toHaveClass(/pointer-events-none/);
 
@@ -183,4 +183,61 @@ test('supports mobile editor and menu interactions', async ({ page }) => {
 
   await mobileViewSelector.getByRole('button', { name: 'Code' }).click();
   await expect(page.locator('textarea[aria-label="Mermaid code editor"]:visible').first()).toHaveValue('graph TD\nMobile --> Preview');
+});
+
+test('renders gallery as a dedicated page', async ({ page }) => {
+  await page.route('**/api/gallery?*', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [],
+        page: 1,
+        limit: 24,
+        hasMore: false,
+      }),
+    });
+  });
+  await page.route('**/api/gallery', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [],
+        page: 1,
+        limit: 24,
+        hasMore: false,
+      }),
+    });
+  });
+
+  await page.goto('/gallery');
+
+  await expect(page).toHaveURL(/\/gallery$/);
+  await expect(page.getByText('Browse reusable Mermaid diagrams.')).toBeVisible();
+  await expect(page.locator('textarea[aria-label="Mermaid code editor"]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Editor' }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('textarea[aria-label="Mermaid code editor"]').first()).toBeVisible();
+});
+
+test('renders about, privacy, and terms pages', async ({ page }) => {
+  const pages = [
+    { path: '/about', text: 'A focused workspace for Mermaid diagrams.' },
+    { path: '/privacy', text: 'Privacy Policy' },
+    { path: '/terms', text: 'Terms of Use' },
+  ];
+
+  for (const infoPage of pages) {
+    await page.goto(infoPage.path);
+
+    await expect(page).toHaveURL(new RegExp(`${infoPage.path}$`));
+    await expect(page.getByText(infoPage.text).first()).toBeVisible();
+    await expect(page.locator('textarea[aria-label="Mermaid code editor"]')).toHaveCount(0);
+  }
+
+  await page.getByRole('button', { name: 'Editor' }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('textarea[aria-label="Mermaid code editor"]').first()).toBeVisible();
 });

@@ -4,10 +4,22 @@ import { EXAMPLES } from './examples';
 import { EditorPanel, type EditorTab } from './components/EditorPanel';
 import { type MobileView } from './components/MobileTopBar';
 import { AppLayout } from './components/AppLayout';
+import { GalleryPage } from './components/GalleryPage';
+import { InfoPage, type InfoPageKind } from './components/InfoPage';
 import { getInitialAppState, getInitialDarkMode, persistCode, persistDarkMode, persistMermaidConfig } from './utils/persistence';
 import { DEFAULT_DIAGRAM_FILE_NAME, useEditorFileActions } from './hooks/useEditorFileActions';
 import { DEFAULT_MERMAID_CONFIG, isMermaidSecurityLevel, isMermaidTheme } from './config/mermaid-config';
 import { getGalleryDiagram, publishDiagramToGallery, type GalleryDiagramDetail } from './api/gallery';
+
+type AppRoute = 'editor' | 'gallery' | InfoPageKind;
+
+function getRouteFromPath(pathname: string): AppRoute {
+  if (pathname === '/gallery') return 'gallery';
+  if (pathname === '/about') return 'about';
+  if (pathname === '/privacy') return 'privacy';
+  if (pathname === '/terms') return 'terms';
+  return 'editor';
+}
 
 function isSameMermaidConfig(a: MermaidRenderConfig, b: MermaidRenderConfig) {
   return (
@@ -47,6 +59,7 @@ function titleToFileName(title: string) {
 
 export default function App() {
   const [initialAppState] = useState(() => getInitialAppState(EXAMPLES[0].code));
+  const [route, setRoute] = useState<AppRoute>(() => getRouteFromPath(window.location.pathname));
   const [code, setCode] = useState(initialAppState.code);
   const [activeTab, setActiveTab] = useState<EditorTab>('code');
   const [isDark, setIsDark] = useState(() => getInitialDarkMode());
@@ -133,6 +146,17 @@ export default function App() {
     setIsDark((prev) => !prev);
   };
 
+  const navigateToPath = (path: '/' | '/gallery' | '/about' | '/privacy' | '/terms') => {
+    if (window.location.pathname !== path) {
+      window.history.pushState(null, '', path);
+    }
+    setRoute(getRouteFromPath(path));
+    setIsMobileMenuOpen(false);
+  };
+
+  const navigateToEditor = () => navigateToPath('/');
+  const navigateToGallery = () => navigateToPath('/gallery');
+
   const handleExampleChange = (name: string) => {
     if (!confirmDiscardChanges(`loading the "${name}" example`)) {
       return;
@@ -183,6 +207,7 @@ export default function App() {
       return false;
     }
     applyLoadedGalleryDiagram(diagram);
+    navigateToEditor();
     return true;
   };
 
@@ -228,7 +253,7 @@ export default function App() {
         setGalleryStatus('Published to gallery');
       }
 
-      setActiveTab('gallery');
+      navigateToGallery();
     } catch (err: any) {
       setGalleryStatus(err?.message || 'Failed to publish');
     } finally {
@@ -282,15 +307,19 @@ export default function App() {
   }, [mobileView]);
 
   useEffect(() => {
-    const detailMatch = window.location.pathname.match(/^\/d\/([a-z0-9_-]{6,64})$/i);
-    if (!detailMatch) {
-      if (window.location.pathname === '/gallery') {
-        setActiveTab('gallery');
-        setMobileView('editor');
-      }
-      return;
-    }
+    const handlePopState = () => {
+      setRoute(getRouteFromPath(window.location.pathname));
+    };
 
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    const detailMatch = window.location.pathname.match(/^\/d\/([a-z0-9_-]{6,64})$/i);
+    if (!detailMatch) return;
+
+    setRoute('editor');
     const diagramId = detailMatch[1];
     let cancelled = false;
     setGalleryStatus('Loading shared diagram...');
@@ -333,6 +362,8 @@ export default function App() {
       onToggleTheme={toggleTheme}
       onCodeChange={handleCodeChange}
       onPublishToGallery={handlePublishToGallery}
+      onOpenGalleryPage={navigateToGallery}
+      onOpenInfoPage={navigateToPath}
       onLoadFromGallery={handleLoadFromGallery}
       onGalleryStatusChange={setGalleryStatus}
       galleryStatus={galleryStatus}
@@ -344,6 +375,30 @@ export default function App() {
       lastSavedAt={lastSavedAt}
     />
   );
+
+  if (route === 'gallery') {
+    return (
+      <GalleryPage
+        isDark={isDark}
+        status={galleryStatus}
+        onToggleTheme={toggleTheme}
+        onNavigate={navigateToPath}
+        onLoadDiagram={handleLoadFromGallery}
+        onStatusChange={setGalleryStatus}
+      />
+    );
+  }
+
+  if (route === 'about' || route === 'privacy' || route === 'terms') {
+    return (
+      <InfoPage
+        kind={route}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        onNavigate={navigateToPath}
+      />
+    );
+  }
 
   return (
     <AppLayout

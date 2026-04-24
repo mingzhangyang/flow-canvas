@@ -12,7 +12,8 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Autosave and restore from local storage
 - Share diagram state (code + render settings) through URL link copy
 - Publish diagrams to a public D1-backed gallery (no login)
-- Browse gallery, search, load into editor, and copy permanent `/d/:id` links
+- Dedicated `/gallery` page to browse, search, load into editor, and copy permanent `/d/:id` links
+- Static `/about`, `/privacy`, and `/terms` pages for product and policy information
 - Responsive editor/preview layout for desktop and mobile
 - Built-in example diagrams
 - Keyboard shortcuts (`Cmd/Ctrl+S`, `Cmd/Ctrl+Shift+S`, `Cmd/Ctrl+O`, `Cmd/Ctrl+N`, `Cmd/Ctrl+Shift+C`)

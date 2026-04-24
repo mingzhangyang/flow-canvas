@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { Copy, Download, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getGalleryDiagram, listGalleryDiagrams, type GalleryDiagramDetail, type GalleryDiagramSummary } from '../api/gallery';
@@ -6,6 +6,7 @@ import { getGalleryDiagram, listGalleryDiagrams, type GalleryDiagramDetail, type
 interface GalleryPanelProps {
   onLoadDiagram: (diagram: GalleryDiagramDetail) => boolean;
   onStatusChange: (message: string) => void;
+  variant?: 'panel' | 'page';
 }
 
 function formatTimestamp(timestamp: number) {
@@ -18,29 +19,37 @@ function formatTimestamp(timestamp: number) {
   });
 }
 
-export function GalleryPanel({ onLoadDiagram, onStatusChange }: GalleryPanelProps) {
+export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' }: GalleryPanelProps) {
   const [items, setItems] = useState<GalleryDiagramSummary[]>([]);
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [loadingDiagramId, setLoadingDiagramId] = useState('');
 
+  const isPage = variant === 'page';
   const hasItems = items.length > 0;
   const trimmedQuery = query.trim();
+  const listLimit = isPage ? 24 : 40;
 
   const emptyMessage = useMemo(() => {
     if (trimmedQuery) {
       return 'No diagrams match your search.';
     }
-    return 'Gallery is empty. Publish your first diagram from the menu.';
-  }, [trimmedQuery]);
+    return isPage
+      ? 'Gallery is empty. Publish a diagram from the editor to start building the collection.'
+      : 'Gallery is empty. Publish your first diagram from the menu.';
+  }, [isPage, trimmedQuery]);
 
-  const loadList = async () => {
+  const loadList = async (targetPage = 1, append = false) => {
     setIsLoading(true);
     setError('');
     try {
-      const payload = await listGalleryDiagrams({ q: trimmedQuery || undefined, limit: 40 });
-      setItems(payload.items);
+      const payload = await listGalleryDiagrams({ q: trimmedQuery || undefined, limit: listLimit, page: targetPage });
+      setItems((prev) => append ? [...prev, ...payload.items] : payload.items);
+      setPage(payload.page);
+      setHasMore(payload.hasMore);
     } catch (err: any) {
       setError(err?.message || 'Failed to load gallery.');
     } finally {
@@ -51,6 +60,11 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange }: GalleryPanelProp
   useEffect(() => {
     void loadList();
   }, []);
+
+  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void loadList(1, false);
+  };
 
   const handleCopyShareLink = async (id: string) => {
     const link = `${window.location.origin}/d/${id}`;
@@ -85,25 +99,31 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange }: GalleryPanelProp
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-3 pb-1">
-      <section className="fc-surface p-3">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className={`mx-auto w-full space-y-3 pb-1 ${isPage ? 'max-w-7xl' : 'max-w-3xl'}`}>
+      <section className={`${isPage ? 'fc-surface p-4 sm:p-5' : 'fc-surface p-3'}`}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={handleSearchSubmit}>
           <div className="relative min-w-[16rem] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search by title or description"
-              className="h-9 w-full rounded-lg border border-input bg-background pl-8 pr-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className={`${isPage ? 'h-10' : 'h-9'} w-full rounded-lg border border-input bg-background pl-8 pr-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`}
             />
           </div>
-          <Button size="sm" variant="outline" className="border-primary/30 bg-primary/5 hover:bg-primary/10" onClick={() => void loadList()}>
+          <Button type="submit" size={isPage ? 'default' : 'sm'} variant="outline" className="border-primary/30 bg-primary/5 hover:bg-primary/10">
+            <Search className="h-3.5 w-3.5" />
+            Search
+          </Button>
+          <Button type="button" size={isPage ? 'default' : 'sm'} variant="outline" className="border-primary/30 bg-primary/5 hover:bg-primary/10" onClick={() => void loadList(1, false)}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
-        </div>
+        </form>
         <p className="mt-2 text-xs text-muted-foreground">
-          Public gallery stored in D1. Click any card to load it into the editor.
+          {isPage
+            ? 'Use Load to open a gallery diagram in the editor, or copy a permanent link for sharing.'
+            : 'Public gallery stored in D1. Click Load to open a diagram in the editor.'}
         </p>
       </section>
 
@@ -116,16 +136,17 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange }: GalleryPanelProp
       {isLoading ? (
         <section className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">Loading gallery...</section>
       ) : hasItems ? (
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => (
-            <article key={item.id} className="fc-surface fc-brand-wash p-3">
+        <>
+          <section className={`grid gap-3 ${isPage ? 'sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
+            {items.map((item) => (
+              <article key={item.id} className={`fc-surface fc-brand-wash flex flex-col ${isPage ? 'p-4' : 'p-3'}`}>
               <div className="flex items-start justify-between gap-2">
-                <h3 className="min-w-0 break-words text-sm font-semibold tracking-tight">{item.title}</h3>
+                <h3 className={`min-w-0 break-words font-semibold tracking-tight ${isPage ? 'text-base' : 'text-sm'}`}>{item.title}</h3>
                 <span className="fc-chip bg-muted text-muted-foreground">{item.id}</span>
               </div>
-              <p className="mt-1 min-h-8 break-words text-xs text-muted-foreground">{item.description || 'No description'}</p>
+              <p className={`mt-1 break-words text-muted-foreground ${isPage ? 'min-h-10 text-sm' : 'min-h-8 text-xs'}`}>{item.description || 'No description'}</p>
 
-              <pre className="mt-2 max-h-28 overflow-auto rounded-md border bg-background/70 p-2 text-[11px] text-muted-foreground">
+              <pre className={`mt-2 overflow-auto rounded-md border bg-background/70 p-2 text-[11px] text-muted-foreground ${isPage ? 'max-h-36 flex-1' : 'max-h-28'}`}>
                 {item.previewCode}
               </pre>
 
@@ -158,9 +179,19 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange }: GalleryPanelProp
                   Copy Link
                 </Button>
               </div>
-            </article>
-          ))}
-        </section>
+              </article>
+            ))}
+          </section>
+
+          {hasMore ? (
+            <div className="flex justify-center pt-2">
+              <Button variant="outline" disabled={isLoading} onClick={() => void loadList(page + 1, true)}>
+                <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                {isLoading ? 'Loading...' : 'Load More'}
+              </Button>
+            </div>
+          ) : null}
+        </>
       ) : (
         <section className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">
           {emptyMessage}
