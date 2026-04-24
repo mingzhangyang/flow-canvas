@@ -1,4 +1,4 @@
-import { LayoutPanelLeft, Menu } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export type MobileView = 'editor' | 'preview';
@@ -13,9 +13,7 @@ export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu }: Mob
   return (
     <div className="md:hidden flex items-center justify-between gap-2 border-b bg-background/90 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/70">
       <div className="flex items-center gap-2">
-        <div className="rounded-md border border-primary/20 bg-primary/10 p-1.5 text-primary">
-          <LayoutPanelLeft className="w-5 h-5 font-bold" />
-        </div>
+        <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 rounded-md border border-primary/20 object-cover" />
         <h1 className="font-semibold text-base tracking-tight">FlowCanvas</h1>
       </div>
       <div className="flex items-center gap-2">

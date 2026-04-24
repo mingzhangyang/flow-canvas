@@ -3,6 +3,7 @@
 	"name": "flow-canvas",
 	"main": "src/worker.ts",
 	"compatibility_date": "2026-04-24",
+	"workers_dev": false,
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS",

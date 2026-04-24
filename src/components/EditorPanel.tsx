@@ -1,5 +1,5 @@
 import { type ChangeEvent, type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { BookOpenText, ChevronRight, FilePlus2, FolderOpen, LayoutPanelLeft, Library, Menu, Moon, Save, Share2, Sparkles, Sun } from 'lucide-react';
+import { BookOpenText, ChevronRight, FilePlus2, FolderOpen, Library, Menu, Moon, Save, Share2, Sparkles, Sun } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -292,9 +292,7 @@ export function EditorPanel({
 
       <div className="hidden md:flex items-center justify-between gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/70">
         <div className="flex items-center gap-3">
-          <div className="rounded-lg border border-primary/20 bg-primary/10 p-2 text-primary">
-            <LayoutPanelLeft className="w-5 h-5 font-bold" />
-          </div>
+          <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-lg border border-primary/20 object-cover" />
           <div className="min-w-0">
             <h1 className="font-semibold text-lg tracking-tight">FlowCanvas</h1>
             <p className="truncate text-xs text-muted-foreground" aria-live="polite">
