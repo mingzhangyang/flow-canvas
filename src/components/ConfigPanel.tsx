@@ -2,6 +2,7 @@ import { type Dispatch, type SetStateAction } from 'react';
 import { Palette, Shield, Type } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 import { type MermaidRenderConfig } from '../MermaidViewer';
 import {
   CONFIG_PRESETS,
@@ -33,42 +34,78 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
     && mermaidConfig.htmlLabels === DEFAULT_MERMAID_CONFIG.htmlLabels
   );
 
+  const activePresetLabel = CONFIG_PRESETS.find((preset) => preset.id === activePresetId)?.label;
+  const themeLabel = selectedTheme?.label ?? mermaidConfig.theme;
+  const securityLabel = selectedSecurityLevel?.label ?? mermaidConfig.securityLevel;
+
   return (
-    <div className="mx-auto w-full max-w-md space-y-4">
-      <section className="rounded-xl border bg-muted/20 p-3">
-        <p className="text-sm font-medium">Render Settings</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Tune Mermaid rendering for safety, readability, and export style.
-        </p>
+    <div className="mx-auto w-full max-w-md space-y-4 pb-1">
+      <section className="fc-surface fc-brand-wash p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold tracking-tight">Render Settings</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Tune Mermaid rendering for safety, readability, and export style.
+            </p>
+          </div>
+          <span
+            className={cn(
+              'fc-pill shrink-0',
+              activePresetLabel
+                ? 'bg-primary/12 text-primary'
+                : 'bg-muted text-muted-foreground',
+            )}
+          >
+            {activePresetLabel ? `${activePresetLabel} preset` : 'Custom'}
+          </span>
+        </div>
+
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {CONFIG_PRESETS.map((preset) => (
-            <Button
-              key={preset.id}
-              variant={activePresetId === preset.id ? 'secondary' : 'outline'}
-              size="sm"
-              className="h-auto min-h-14 items-start justify-start py-2 text-left"
-              onClick={() => setMermaidConfig({ ...preset.config })}
-            >
-              <span className="block leading-tight">
-                <span className="block text-xs font-medium">{preset.label}</span>
-                <span className="block text-[11px] text-muted-foreground">{preset.description}</span>
-              </span>
-            </Button>
-          ))}
+          {CONFIG_PRESETS.map((preset) => {
+            const isActive = activePresetId === preset.id;
+
+            return (
+              <Button
+                key={preset.id}
+                variant="outline"
+                size="sm"
+                className={cn(
+                  'h-auto min-h-24 min-w-0 items-start justify-start py-2 text-left whitespace-normal border transition-all',
+                  isActive
+                    ? 'border-primary/35 bg-primary/10 shadow-sm'
+                    : 'border-border bg-background/80 hover:border-primary/25 hover:bg-primary/5',
+                )}
+                onClick={() => setMermaidConfig({ ...preset.config })}
+              >
+                <span className="block w-full leading-tight">
+                  <span className="block break-words text-xs font-semibold">{preset.label}</span>
+                  <span className="mt-0.5 block break-words text-[11px] text-muted-foreground">{preset.description}</span>
+                  <span className="mt-2 flex flex-wrap gap-1">
+                    <span className="fc-chip bg-primary/14 text-primary">
+                      {preset.config.theme}
+                    </span>
+                    <span className="fc-chip bg-muted text-muted-foreground">
+                      {preset.config.securityLevel}
+                    </span>
+                  </span>
+                </span>
+              </Button>
+            );
+          })}
         </div>
       </section>
 
-      <section className="space-y-4 rounded-xl border bg-card p-4">
-        <div className="space-y-1.5">
+      <section className="fc-surface space-y-3 p-4">
+        <div className="fc-control-block">
           <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <Palette className="h-3.5 w-3.5" />
+            <Palette className="h-3.5 w-3.5 text-primary" />
             Theme
           </label>
           <Select
             value={mermaidConfig.theme}
             onValueChange={(val) => setMermaidConfig((prev) => ({ ...prev, theme: val as MermaidRenderConfig['theme'] }))}
           >
-            <SelectTrigger className="w-full h-9 text-sm">
+            <SelectTrigger className="mt-2 h-9 w-full bg-background/85 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -77,19 +114,19 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">{selectedTheme?.description}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{selectedTheme?.description}</p>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="fc-control-block">
           <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <Shield className="h-3.5 w-3.5" />
+            <Shield className="h-3.5 w-3.5 text-primary" />
             Security Level
           </label>
           <Select
             value={mermaidConfig.securityLevel}
             onValueChange={(val) => setMermaidConfig((prev) => ({ ...prev, securityLevel: val as MermaidRenderConfig['securityLevel'] }))}
           >
-            <SelectTrigger className="w-full h-9 text-sm">
+            <SelectTrigger className="mt-2 h-9 w-full bg-background/85 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -98,27 +135,32 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">{selectedSecurityLevel?.description}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{selectedSecurityLevel?.description}</p>
         </div>
 
-        <div className="space-y-2">
+        <div className="fc-control-block">
           <label htmlFor="font-family" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <Type className="h-3.5 w-3.5" />
+            <Type className="h-3.5 w-3.5 text-primary" />
             Font Family
           </label>
           <input
             id="font-family"
             value={mermaidConfig.fontFamily}
             onChange={(e) => setMermaidConfig((prev) => ({ ...prev, fontFamily: e.target.value || 'inherit' }))}
-            className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="mt-2 h-9 w-full rounded-lg border border-input bg-background/85 px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             placeholder="inherit"
           />
-          <div className="flex flex-wrap gap-1.5">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {FONT_FAMILY_PRESETS.map((preset) => (
               <Button
                 key={preset.value}
                 variant={mermaidConfig.fontFamily === preset.value ? 'secondary' : 'outline'}
                 size="xs"
+                className={cn(
+                  mermaidConfig.fontFamily === preset.value
+                    ? 'border-primary/35 bg-primary/12 text-primary hover:bg-primary/16'
+                    : 'bg-background/85 hover:bg-primary/5',
+                )}
                 onClick={() => setMermaidConfig((prev) => ({ ...prev, fontFamily: preset.value }))}
               >
                 {preset.label}
@@ -127,33 +169,50 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-3 py-2 text-sm">
+        <label
+          className={cn(
+            'flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+            mermaidConfig.htmlLabels
+              ? 'border-primary/35 bg-primary/10'
+              : 'bg-muted/20 hover:bg-primary/5',
+          )}
+        >
           <input
             type="checkbox"
             checked={mermaidConfig.htmlLabels}
             onChange={(e) => setMermaidConfig((prev) => ({ ...prev, htmlLabels: e.target.checked }))}
-            className="mt-0.5 h-4 w-4 rounded border-input"
+            className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
           />
-          <span>
+          <span className="min-w-0">
             <span className="block text-sm font-medium">Use HTML labels</span>
-            <span className="block text-xs text-muted-foreground">
+            <span className="mt-0.5 block text-xs text-muted-foreground">
               Enables richer label formatting in flowchart nodes.
             </span>
+          </span>
+          <span
+            className={cn(
+              'fc-chip ml-auto shrink-0 font-semibold',
+              mermaidConfig.htmlLabels
+                ? 'bg-primary/18 text-primary'
+                : 'bg-muted text-muted-foreground',
+            )}
+          >
+            {mermaidConfig.htmlLabels ? 'Enabled' : 'Disabled'}
           </span>
         </label>
       </section>
 
-      <section className="rounded-xl border border-dashed bg-muted/20 p-3">
+      <section className="fc-surface-soft fc-brand-wash rounded-xl border-dashed p-3">
         <p className="text-xs font-medium text-muted-foreground">Current config</p>
         <code className="mt-1 block break-all text-[11px] text-muted-foreground">
-          {`theme=${mermaidConfig.theme}; security=${mermaidConfig.securityLevel}; font=${mermaidConfig.fontFamily}; htmlLabels=${String(mermaidConfig.htmlLabels)}`}
+          {`theme=${themeLabel}; security=${securityLabel}; font=${mermaidConfig.fontFamily}; htmlLabels=${String(mermaidConfig.htmlLabels)}`}
         </code>
       </section>
 
       <Button
         variant="outline"
         size="sm"
-        className="w-full"
+        className="w-full border-primary/30 bg-primary/5 hover:bg-primary/10"
         onClick={() => setMermaidConfig({ ...DEFAULT_MERMAID_CONFIG })}
         disabled={isDefaultConfig}
       >

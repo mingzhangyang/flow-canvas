@@ -221,35 +221,85 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
   return (
     <>
       {shareStatus ? (
-        <div role="status" className="absolute bottom-20 right-6 z-20 text-xs text-muted-foreground bg-background/90 border shadow-sm px-2.5 py-1 rounded-md">
+        <div
+          role="status"
+          className="fc-pill absolute bottom-20 right-6 z-20 border bg-background/90 text-xs text-muted-foreground shadow-sm backdrop-blur"
+        >
           {shareStatus}
         </div>
       ) : null}
       {actionStatus ? (
-        <div role="status" className="absolute bottom-[7.5rem] right-6 z-20 text-xs text-muted-foreground bg-background/90 border shadow-sm px-2.5 py-1 rounded-md">
+        <div
+          role="status"
+          className="fc-pill absolute bottom-[7.5rem] right-6 z-20 border bg-background/90 text-xs text-muted-foreground shadow-sm backdrop-blur"
+        >
           {actionStatus}
         </div>
       ) : null}
 
-      <div className="absolute bottom-6 right-6 z-10 flex gap-2 shadow-sm rounded-md border bg-background/80 backdrop-blur pb-0 p-1">
-        <Button variant="ghost" size="icon" onClick={() => zoomIn()} aria-label="Zoom in" title="Zoom In">
-          <ZoomIn className="h-4 w-4 text-muted-foreground" />
+      <div className="fc-surface absolute bottom-6 right-6 z-10 flex items-center gap-1 rounded-xl bg-background/85 p-1.5 backdrop-blur">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          onClick={() => zoomIn()}
+          aria-label="Zoom in"
+          title="Zoom In"
+        >
+          <ZoomIn className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => zoomOut()} aria-label="Zoom out" title="Zoom Out">
-          <ZoomOut className="h-4 w-4 text-muted-foreground" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          onClick={() => zoomOut()}
+          aria-label="Zoom out"
+          title="Zoom Out"
+        >
+          <ZoomOut className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={fitToView} aria-label="Fit diagram to view" title="Fit to View">
-            <Maximize className="h-4 w-4 text-muted-foreground" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          onClick={fitToView}
+          aria-label="Fit diagram to view"
+          title="Fit to View"
+        >
+            <Maximize className="h-4 w-4" />
         </Button>
-        <div className="w-px h-auto bg-border mx-1 my-2"></div>
-        <Button variant="ghost" size="icon" onClick={onCopyShareLink} aria-label="Copy share link" title="Share">
-          <Link2 className="h-4 w-4 text-muted-foreground" />
+        <div className="mx-1 my-1 h-6 w-px bg-border" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          onClick={onCopyShareLink}
+          aria-label="Copy share link"
+          title="Share"
+        >
+          <Link2 className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={handleDownload} aria-label="Download as SVG" title="Download SVG" disabled={!svgCode || !!error}>
-          <Download className="h-4 w-4 text-muted-foreground" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          onClick={handleDownload}
+          aria-label="Download as SVG"
+          title="Download SVG"
+          disabled={!svgCode || !!error}
+        >
+          <Download className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={handleDownloadPng} aria-label="Download as PNG" title="Download PNG" disabled={!svgCode || !!error || isExportingPng}>
-          <FileImage className="h-4 w-4 text-muted-foreground" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          onClick={handleDownloadPng}
+          aria-label="Download as PNG"
+          title="Download PNG"
+          disabled={!svgCode || !!error || isExportingPng}
+        >
+          <FileImage className="h-4 w-4" />
         </Button>
       </div>
       
@@ -266,13 +316,14 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
                 dangerouslySetInnerHTML={{ __html: svgCode }}
               />
             ) : error ? (
-              <div className="w-full max-w-lg m-auto flex flex-col items-center justify-center text-red-500 font-mono text-sm text-center p-4 bg-red-50/50 rounded-lg border border-red-200">
+              <div className="fc-surface-soft m-auto flex w-full max-w-lg flex-col items-center justify-center border-destructive/30 bg-destructive/10 p-4 text-center font-mono text-sm text-destructive">
                 <p className="font-semibold mb-2">Syntax Error</p>
                 <pre className="whitespace-pre-wrap text-xs text-left w-full max-h-56 overflow-auto">{error}</pre>
               </div>
             ) : (
-              <div className="w-full text-muted-foreground flex flex-col items-center justify-center gap-2 m-auto">
-                  <p>Type your syntax to generate a diagram</p>
+              <div className="fc-surface-soft fc-brand-wash m-auto flex w-full max-w-md flex-col items-center justify-center gap-1.5 border-dashed p-4 text-center text-muted-foreground">
+                  <p className="text-sm font-medium text-foreground">Ready to render</p>
+                  <p className="text-xs">Type your Mermaid syntax to generate a diagram.</p>
               </div>
             )}
         </TransformComponent>
@@ -331,9 +382,9 @@ export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, onCopyShar
   }, [code, config]);
 
   return (
-    <div className="w-full h-full relative group bg-dot-pattern flex flex-col">
+    <div className="relative flex h-full w-full flex-col bg-dot-pattern">
       <div 
-         className={`absolute top-4 right-4 z-50 flex items-center justify-center text-muted-foreground bg-background/90 border shadow-sm px-3 py-1.5 rounded-full transition-opacity duration-300 ${isGenerating && !error ? 'opacity-100' : 'opacity-0'}`}
+         className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center border bg-background/90 text-muted-foreground shadow-sm backdrop-blur transition-opacity duration-300 ${isGenerating && !error ? 'opacity-100' : 'opacity-0'}`}
       >
           <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin mr-2" />
           <p className="text-xs font-medium">Computing...</p>

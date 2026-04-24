@@ -253,9 +253,9 @@ export function EditorPanel({
         onChange={onFileChange}
       />
 
-      <div className="hidden md:flex items-center justify-between gap-3 px-4 py-3 border-b">
+      <div className="hidden md:flex items-center justify-between gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/70">
         <div className="flex items-center gap-3">
-          <div className="bg-primary/10 text-primary p-2 rounded-lg">
+          <div className="rounded-lg border border-primary/20 bg-primary/10 p-2 text-primary">
             <LayoutPanelLeft className="w-5 h-5 font-bold" />
           </div>
           <div className="min-w-0">
@@ -279,7 +279,7 @@ export function EditorPanel({
             <Menu className="h-4 w-4" />
           </Button>
           {isMenuOpen ? (
-            <div className="absolute top-full right-0 mt-2 w-64 rounded-lg border bg-popover p-2 shadow-lg z-20">
+            <div className="absolute top-full right-0 z-20 mt-2 w-64 rounded-xl border bg-popover p-2 shadow-lg ring-1 ring-foreground/8">
               {renderMenuItems(closeDesktopMenu)}
             </div>
           ) : null}
@@ -287,7 +287,7 @@ export function EditorPanel({
       </div>
 
       <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as EditorTab)} className="flex-grow flex flex-col min-h-0">
-        <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20">
+        <div className="flex items-center justify-between border-b bg-background/70 px-4 py-2">
           <TabsList className="h-8 bg-transparent p-0 gap-4">
             <TabsTrigger value="code" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 h-8 font-medium">Editor</TabsTrigger>
             <TabsTrigger value="config" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 h-8 text-muted-foreground data-[state=active]:text-foreground font-medium">Config</TabsTrigger>
@@ -321,7 +321,7 @@ export function EditorPanel({
       />
       <div
         ref={mobileSheetRef}
-        className={`md:hidden fixed inset-x-0 bottom-0 z-40 rounded-t-2xl border bg-popover px-3 pt-3 shadow-2xl max-h-[80dvh] overflow-auto pb-[calc(env(safe-area-inset-bottom)+1rem)] transition-transform transition-opacity duration-250 ease-out ${
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-2xl border bg-popover/95 px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl backdrop-blur supports-[backdrop-filter]:bg-popover/80 transition-transform transition-opacity duration-250 ease-out ${
           isMobileMenuOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
         role="dialog"
