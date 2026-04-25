@@ -244,9 +244,6 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
         aria-label="Viewer controls"
       >
         <div className="flex items-center gap-1 rounded-[1.35rem] bg-muted/42 p-1 shadow-inner">
-          <span className="hidden px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground lg:inline">
-            View
-          </span>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -289,7 +286,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
             title="Share"
           >
             <Link2 className="h-4 w-4" />
-            <span className="hidden text-xs font-bold sm:inline">Share</span>
+            Share
           </Button>
           <Button
             variant="ghost"
@@ -301,7 +298,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
             disabled={!svgCode || !!error}
           >
             <Download className="h-4 w-4" />
-            <span className="hidden text-xs font-bold md:inline">SVG</span>
+            SVG
           </Button>
           <Button
             variant="ghost"
@@ -313,7 +310,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
             disabled={!svgCode || !!error || isExportingPng}
           >
             <FileImage className="h-4 w-4" />
-            <span className="hidden text-xs font-bold md:inline">{isExportingPng ? 'PNG...' : 'PNG'}</span>
+            {isExportingPng ? 'PNG...' : 'PNG'}
           </Button>
         </div>
       </div>

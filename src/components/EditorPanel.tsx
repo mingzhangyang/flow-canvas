@@ -207,35 +207,32 @@ export function EditorPanel({
     const rowClass = mobile
       ? 'w-full justify-start min-h-11 rounded-xl px-3 text-sm hover:bg-primary/10'
       : 'w-full justify-start rounded-xl hover:bg-primary/10';
-    const tileClass = mobile
-      ? 'h-auto min-h-16 flex-col items-start justify-between rounded-2xl border border-border/65 bg-background/58 p-3 text-left shadow-sm hover:border-primary/35 hover:bg-primary/10'
-      : 'h-auto min-h-16 flex-col items-start justify-between rounded-2xl border border-border/65 bg-background/58 p-3 text-left shadow-sm hover:border-primary/35 hover:bg-primary/10';
+    const tileClass = 'h-auto min-h-16 flex-col items-start justify-between rounded-2xl border border-border/65 bg-background/58 p-3 text-left shadow-sm hover:border-primary/35 hover:bg-primary/10';
     const subRowClass = mobile ? 'w-full justify-start min-h-10 px-3 text-sm' : 'w-full justify-start';
-    const groupClass = mobile ? 'flex flex-col gap-4' : 'flex flex-col gap-4';
     const sectionClass = 'space-y-2';
     const sectionLabelClass = 'px-1 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground/70';
     const iconClass = 'h-4 w-4 text-primary';
 
     return (
-      <div className={groupClass}>
+      <div className="flex flex-col gap-4">
         <section className={sectionClass} aria-label="File actions">
           <p className={sectionLabelClass}>File</p>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="ghost" size="sm" className={tileClass} onClick={() => { if (onNewFile()) onDone(); }}>
               <FilePlus2 className={iconClass} />
-              <span>New</span>
+              New
             </Button>
             <Button variant="ghost" size="sm" className={tileClass} onClick={() => { if (onOpenFile()) onDone(); }}>
               <FolderOpen className={iconClass} />
-              <span>Open</span>
+              Open
             </Button>
             <Button variant="ghost" size="sm" className={tileClass} onClick={() => { if (onSaveFile()) onDone(); }}>
               <Save className={iconClass} />
-              <span>Save</span>
+              Save
             </Button>
             <Button variant="ghost" size="sm" className={tileClass} onClick={() => { if (onSaveAsFile()) onDone(); }}>
               <Save className={iconClass} />
-              <span>Save As...</span>
+              Save As...
             </Button>
           </div>
         </section>
