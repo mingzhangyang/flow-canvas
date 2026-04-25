@@ -1,6 +1,6 @@
 import { type ChangeEvent, type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { BookOpenText, ChevronRight, FilePlus2, FileText, FolderOpen, Info, Library, Menu, Moon, Save, Scale, Share2, Sparkles, Sun } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { ChevronRight, FilePlus2, FolderOpen, Info, Library, Menu, Moon, Save, Share2, Sparkles, Sun } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { type MermaidRenderConfig } from '../MermaidViewer';
@@ -204,114 +204,105 @@ export function EditorPanel({
   };
 
   const renderMenuItems = (onDone: () => void, mobile = false) => {
-    const rowClass = mobile ? 'justify-start min-h-11 px-3 text-sm' : 'justify-start';
+    const rowClass = mobile
+      ? 'w-full justify-start min-h-11 rounded-xl px-3 text-sm hover:bg-primary/10'
+      : 'w-full justify-start rounded-xl hover:bg-primary/10';
+    const tileClass = mobile
+      ? 'h-auto min-h-16 flex-col items-start justify-between rounded-2xl border border-border/65 bg-background/58 p-3 text-left shadow-sm hover:border-primary/35 hover:bg-primary/10'
+      : 'h-auto min-h-16 flex-col items-start justify-between rounded-2xl border border-border/65 bg-background/58 p-3 text-left shadow-sm hover:border-primary/35 hover:bg-primary/10';
     const subRowClass = mobile ? 'w-full justify-start min-h-10 px-3 text-sm' : 'w-full justify-start';
-    const groupClass = mobile ? 'flex flex-col gap-2' : 'flex flex-col gap-1';
+    const groupClass = mobile ? 'flex flex-col gap-4' : 'flex flex-col gap-4';
+    const sectionClass = 'space-y-2';
+    const sectionLabelClass = 'px-1 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground/70';
+    const iconClass = 'h-4 w-4 text-primary';
 
     return (
       <div className={groupClass}>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { if (onNewFile()) onDone(); }}>
-        <FilePlus2 className="h-3.5 w-3.5" />
-        New
-      </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { if (onOpenFile()) onDone(); }}>
-        <FolderOpen className="h-3.5 w-3.5" />
-        Open
-      </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { if (onSaveFile()) onDone(); }}>
-        <Save className="h-3.5 w-3.5" />
-        Save
-      </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { if (onSaveAsFile()) onDone(); }}>
-        <Save className="h-3.5 w-3.5" />
-        Save As...
-      </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={rowClass}
-          disabled={isPublishingToGallery}
-          onClick={async () => {
-            await onPublishToGallery();
-            onDone();
-          }}
-        >
-          <Share2 className="h-3.5 w-3.5" />
-          {isPublishingToGallery ? 'Publishing...' : 'Publish to Gallery'}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={rowClass}
-          onClick={() => {
-            setActiveTab('local');
-            onDone();
-          }}
-        >
-          <Library className="h-3.5 w-3.5" />
-          Open Local Library
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={rowClass}
-          onClick={() => {
-            onOpenGalleryPage();
-            onDone();
-          }}
-        >
-          <Library className="h-3.5 w-3.5" />
-          Open Public Gallery
-        </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => setIsExamplesOpen((prev) => !prev)}>
-        <Sparkles className="h-3.5 w-3.5" />
-        Examples
-        <ChevronRight className={`ml-auto h-3.5 w-3.5 transition-transform ${isExamplesOpen ? 'rotate-90' : ''}`} />
-      </Button>
-        {isExamplesOpen ? (
-          <div className={`ml-3 pl-2 border-l ${mobile ? 'space-y-1' : ''}`}>
-            {examples.map((example) => (
-              <Button
-                key={example.name}
-                variant="ghost"
-                size="sm"
-                className={subRowClass}
-                onClick={() => {
-                  onExampleChange(example.name);
-                  onDone();
-                }}
-              >
-                {example.name}
-              </Button>
-            ))}
+        <section className={sectionClass} aria-label="File actions">
+          <p className={sectionLabelClass}>File</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="ghost" size="sm" className={tileClass} onClick={() => { if (onNewFile()) onDone(); }}>
+              <FilePlus2 className={iconClass} />
+              <span>New</span>
+            </Button>
+            <Button variant="ghost" size="sm" className={tileClass} onClick={() => { if (onOpenFile()) onDone(); }}>
+              <FolderOpen className={iconClass} />
+              <span>Open</span>
+            </Button>
+            <Button variant="ghost" size="sm" className={tileClass} onClick={() => { if (onSaveFile()) onDone(); }}>
+              <Save className={iconClass} />
+              <span>Save</span>
+            </Button>
+            <Button variant="ghost" size="sm" className={tileClass} onClick={() => { if (onSaveAsFile()) onDone(); }}>
+              <Save className={iconClass} />
+              <span>Save As...</span>
+            </Button>
           </div>
-        ) : null}
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onToggleTheme(); onDone(); }}>
-        {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-        {isDark ? 'Light Theme' : 'Dark Theme'}
-      </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenInfoPage('/about'); onDone(); }}>
-          <Info className="h-3.5 w-3.5" />
-          About
-        </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenInfoPage('/privacy'); onDone(); }}>
-          <FileText className="h-3.5 w-3.5" />
-          Privacy Policy
-        </Button>
-        <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenInfoPage('/terms'); onDone(); }}>
-          <Scale className="h-3.5 w-3.5" />
-          Terms
-        </Button>
-        <a
-          href="https://mermaid.js.org/intro/"
-          target="_blank"
-          rel="noreferrer"
-          className={buttonVariants({ variant: 'ghost', size: 'sm', className: rowClass })}
-          onClick={onDone}
-        >
-          <BookOpenText className="h-3.5 w-3.5" />
-          Mermaid Docs
-        </a>
+        </section>
+
+        <section className={sectionClass} aria-label="Gallery actions">
+          <p className={sectionLabelClass}>Gallery</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={rowClass}
+            onClick={() => {
+              onOpenGalleryPage();
+              onDone();
+            }}
+          >
+            <Library className="h-4 w-4 text-primary" />
+            Public Gallery
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={rowClass}
+            disabled={isPublishingToGallery}
+            onClick={async () => {
+              await onPublishToGallery();
+              onDone();
+            }}
+          >
+            <Share2 className="h-4 w-4 text-primary" />
+            {isPublishingToGallery ? 'Publishing...' : 'Publish Diagram'}
+          </Button>
+        </section>
+
+        <section className={sectionClass} aria-label="Tools">
+          <p className={sectionLabelClass}>Tools</p>
+          <Button variant="ghost" size="sm" className={rowClass} onClick={() => setIsExamplesOpen((prev) => !prev)}>
+            <Sparkles className="h-4 w-4 text-primary" />
+            Examples
+            <ChevronRight className={`ml-auto h-3.5 w-3.5 transition-transform ${isExamplesOpen ? 'rotate-90' : ''}`} />
+          </Button>
+          {isExamplesOpen ? (
+            <div className={`ml-3 border-l border-border/70 pl-2 ${mobile ? 'space-y-1' : ''}`}>
+              {examples.map((example) => (
+                <Button
+                  key={example.name}
+                  variant="ghost"
+                  size="sm"
+                  className={subRowClass}
+                  onClick={() => {
+                    onExampleChange(example.name);
+                    onDone();
+                  }}
+                >
+                  {example.name}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onToggleTheme(); onDone(); }}>
+            {isDark ? <Sun className="h-4 w-4 text-primary" /> : <Moon className="h-4 w-4 text-primary" />}
+            {isDark ? 'Light Theme' : 'Dark Theme'}
+          </Button>
+          <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onOpenInfoPage('/about'); onDone(); }}>
+            <Info className="h-4 w-4 text-primary" />
+            About
+          </Button>
+        </section>
       </div>
     );
   };
@@ -350,7 +341,7 @@ export function EditorPanel({
             <Menu className="h-4 w-4" />
           </Button>
           {isMenuOpen ? (
-            <div className="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border bg-popover p-2 shadow-lg ring-1 ring-foreground/8">
+            <div className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-3xl border border-border/70 bg-popover/92 p-3 shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82">
               {renderMenuItems(closeDesktopMenu)}
             </div>
           ) : null}
@@ -405,7 +396,7 @@ export function EditorPanel({
       />
       <div
         ref={mobileSheetRef}
-        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-3xl border bg-popover/92 px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl shadow-foreground/20 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82 transition-transform transition-opacity duration-250 ease-out ${
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-[2rem] border border-border/70 bg-popover/94 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl shadow-foreground/20 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/84 transition-transform transition-opacity duration-250 ease-out ${
           isMobileMenuOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
         role="dialog"

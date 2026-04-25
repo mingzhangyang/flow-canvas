@@ -220,87 +220,102 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
 
   return (
     <>
-      {shareStatus ? (
-        <div
-          role="status"
-          className="fc-pill absolute bottom-20 right-6 z-20 text-xs text-muted-foreground"
-        >
-          {shareStatus}
-        </div>
-      ) : null}
-      {actionStatus ? (
-        <div
-          role="status"
-          className="fc-pill absolute bottom-[7.5rem] right-6 z-20 text-xs text-muted-foreground"
-        >
-          {actionStatus}
-        </div>
-      ) : null}
+      <div className="pointer-events-none absolute bottom-24 right-5 z-20 flex flex-col items-end gap-2">
+        {actionStatus ? (
+          <div
+            role="status"
+            className="fc-pill pointer-events-auto text-xs text-muted-foreground shadow-lg shadow-foreground/8"
+          >
+            {actionStatus}
+          </div>
+        ) : null}
+        {shareStatus ? (
+          <div
+            role="status"
+            className="fc-pill pointer-events-auto text-xs text-muted-foreground shadow-lg shadow-foreground/8"
+          >
+            {shareStatus}
+          </div>
+        ) : null}
+      </div>
 
-      <div className="fc-surface absolute bottom-6 right-6 z-10 flex items-center gap-1 rounded-2xl bg-background/78 p-1.5 backdrop-blur-xl">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
-          onClick={() => zoomIn()}
-          aria-label="Zoom in"
-          title="Zoom In"
-        >
-          <ZoomIn className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
-          onClick={() => zoomOut()}
-          aria-label="Zoom out"
-          title="Zoom Out"
-        >
-          <ZoomOut className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
-          onClick={fitToView}
-          aria-label="Fit diagram to view"
-          title="Fit to View"
-        >
+      <div
+        className="absolute bottom-5 right-5 z-10 flex max-w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-[1.75rem] border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
+        aria-label="Viewer controls"
+      >
+        <div className="flex items-center gap-1 rounded-[1.35rem] bg-muted/42 p-1 shadow-inner">
+          <span className="hidden px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground lg:inline">
+            View
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+            onClick={() => zoomOut()}
+            aria-label="Zoom out"
+            title="Zoom Out"
+          >
+            <ZoomOut className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+            onClick={() => zoomIn()}
+            aria-label="Zoom in"
+            title="Zoom In"
+          >
+            <ZoomIn className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+            onClick={fitToView}
+            aria-label="Fit diagram to view"
+            title="Fit to View"
+          >
             <Maximize className="h-4 w-4" />
-        </Button>
-        <div className="mx-1 my-1 h-6 w-px bg-border" />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
-          onClick={onCopyShareLink}
-          aria-label="Copy share link"
-          title="Share"
-        >
-          <Link2 className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
-          onClick={handleDownload}
-          aria-label="Download as SVG"
-          title="Download SVG"
-          disabled={!svgCode || !!error}
-        >
-          <Download className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
-          onClick={handleDownloadPng}
-          aria-label="Download as PNG"
-          title="Download PNG"
-          disabled={!svgCode || !!error || isExportingPng}
-        >
-          <FileImage className="h-4 w-4" />
-        </Button>
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-1 rounded-[1.35rem] bg-primary/8 p-1 shadow-inner">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-2xl px-2.5 text-primary hover:bg-primary/14 hover:text-primary"
+            onClick={onCopyShareLink}
+            aria-label="Copy share link"
+            title="Share"
+          >
+            <Link2 className="h-4 w-4" />
+            <span className="hidden text-xs font-bold sm:inline">Share</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+            onClick={handleDownload}
+            aria-label="Download as SVG"
+            title="Download SVG"
+            disabled={!svgCode || !!error}
+          >
+            <Download className="h-4 w-4" />
+            <span className="hidden text-xs font-bold md:inline">SVG</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+            onClick={handleDownloadPng}
+            aria-label="Download as PNG"
+            title="Download PNG"
+            disabled={!svgCode || !!error || isExportingPng}
+          >
+            <FileImage className="h-4 w-4" />
+            <span className="hidden text-xs font-bold md:inline">{isExportingPng ? 'PNG...' : 'PNG'}</span>
+          </Button>
+        </div>
       </div>
       
       <div ref={viewportRef} className="absolute inset-0 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing">
