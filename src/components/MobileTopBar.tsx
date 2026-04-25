@@ -11,18 +11,18 @@ interface MobileTopBarProps {
 
 export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu }: MobileTopBarProps) {
   return (
-    <div className="md:hidden flex items-center justify-between gap-2 border-b bg-background/90 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+    <div className="relative z-20 md:hidden flex items-center justify-between gap-2 border-b border-border/60 bg-background/68 px-4 py-2 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
       <div className="flex items-center gap-2">
-        <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 rounded-md border border-primary/20 object-cover" />
-        <h1 className="font-semibold text-base tracking-tight">FlowCanvas</h1>
+        <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 rounded-xl border border-primary/25 object-cover shadow-md shadow-primary/15" />
+        <h1 className="bg-gradient-to-r from-foreground to-primary bg-clip-text font-semibold text-base tracking-tight text-transparent">FlowCanvas</h1>
       </div>
       <div className="flex items-center gap-2">
-        <div className="flex rounded-lg border bg-muted/30 p-1" role="group" aria-label="Mobile view selector">
+        <div className="flex rounded-full border border-border/70 bg-muted/45 p-1 shadow-inner" role="group" aria-label="Mobile view selector">
           <button
             type="button"
             onClick={() => onMobileViewChange('editor')}
             aria-pressed={mobileView === 'editor'}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${mobileView === 'editor' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:bg-primary/5 hover:text-foreground'}`}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${mobileView === 'editor' ? 'bg-background/90 shadow-sm text-foreground' : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'}`}
           >
             Code
           </button>
@@ -30,7 +30,7 @@ export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu }: Mob
             type="button"
             onClick={() => onMobileViewChange('preview')}
             aria-pressed={mobileView === 'preview'}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${mobileView === 'preview' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:bg-primary/5 hover:text-foreground'}`}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${mobileView === 'preview' ? 'bg-background/90 shadow-sm text-foreground' : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'}`}
           >
             Preview
           </button>

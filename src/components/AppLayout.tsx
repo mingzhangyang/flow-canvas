@@ -25,21 +25,22 @@ export function AppLayout({
   shareStatus,
 }: AppLayoutProps) {
   return (
-    <div className="flex flex-col h-[100dvh] overflow-hidden bg-background">
+    <div className="fc-app-glow relative flex h-[100dvh] flex-col overflow-hidden bg-background">
+      <div className="pointer-events-none absolute inset-0 bg-dot-pattern opacity-35" />
       <MobileTopBar
         mobileView={mobileView}
         onMobileViewChange={onMobileViewChange}
         onOpenMenu={onOpenMobileMenu}
       />
 
-      <div className="flex-grow flex overflow-hidden">
+      <div className="relative z-10 flex flex-grow overflow-hidden p-2 md:p-3">
         <div className="hidden md:flex w-full h-full">
           <ResizablePanelGroup direction="horizontal">
-            <ResizablePanel defaultSize={35} minSize={20} className="bg-card flex flex-col z-10 border-r">
+            <ResizablePanel defaultSize={35} minSize={20} className="fc-surface flex flex-col z-10 overflow-hidden">
               {editorPanel}
             </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={65} className="bg-muted/10 relative min-h-0 overflow-hidden">
+            <ResizableHandle className="mx-2 rounded-full bg-transparent transition-colors hover:bg-primary/15" withHandle />
+            <ResizablePanel defaultSize={65} className="fc-surface relative min-h-0 overflow-hidden">
               <MermaidViewer
                 code={code}
                 config={mermaidConfig}
@@ -52,11 +53,11 @@ export function AppLayout({
 
         <div className="flex md:hidden w-full h-full">
           {mobileView === 'editor' ? (
-            <div className="w-full h-full flex flex-col bg-card">
+            <div className="fc-surface w-full h-full flex flex-col overflow-hidden">
               {editorPanel}
             </div>
           ) : (
-            <div className="w-full h-full bg-muted/10 relative min-h-0 overflow-hidden">
+            <div className="fc-surface w-full h-full relative min-h-0 overflow-hidden">
               <MermaidViewer
                 code={code}
                 config={mermaidConfig}

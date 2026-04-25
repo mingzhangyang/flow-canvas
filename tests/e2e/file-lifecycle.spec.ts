@@ -185,6 +185,39 @@ test('supports mobile editor and menu interactions', async ({ page }) => {
   await expect(page.locator('textarea[aria-label="Mermaid code editor"]:visible').first()).toHaveValue('graph TD\nMobile --> Preview');
 });
 
+test('supports local IndexedDB library save, load, and delete', async ({ page }) => {
+  const dialogAnswers = ['Local Diagram', 'Private browser copy', 'local,test'];
+  page.on('dialog', async (dialog) => {
+    await dialog.accept(dialogAnswers.shift() ?? '');
+  });
+
+  await page.goto('/');
+
+  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
+  const original = 'graph TD\nLocal --> Library';
+  await editor.fill(original);
+
+  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('button', { name: 'Save Local' }).click();
+
+  await expect(page.getByText('Local Diagram').first()).toBeVisible();
+  await expect(page.getByText('#local').first()).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Editor' }).click();
+  await editor.fill('graph TD\nChanged --> Draft');
+
+  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await page.getByRole('tab', { name: 'Editor' }).click();
+
+  await expect(editor).toHaveValue(original);
+
+  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+
+  await expect(page.getByText('Local library is empty.')).toBeVisible();
+});
+
 test('renders gallery as a dedicated page', async ({ page }) => {
   await page.route('**/api/gallery?*', async (route) => {
     await route.fulfill({
@@ -215,7 +248,7 @@ test('renders gallery as a dedicated page', async ({ page }) => {
   await expect(page.getByText('Browse reusable Mermaid diagrams.')).toBeVisible();
   await expect(page.locator('textarea[aria-label="Mermaid code editor"]')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Editor' }).click();
+  await page.locator('header').getByRole('button', { name: 'Editor' }).click();
 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('textarea[aria-label="Mermaid code editor"]').first()).toBeVisible();
@@ -236,7 +269,7 @@ test('renders about, privacy, and terms pages', async ({ page }) => {
     await expect(page.locator('textarea[aria-label="Mermaid code editor"]')).toHaveCount(0);
   }
 
-  await page.getByRole('button', { name: 'Editor' }).click();
+  await page.locator('header').getByRole('button', { name: 'Editor' }).click();
 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('textarea[aria-label="Mermaid code editor"]').first()).toBeVisible();

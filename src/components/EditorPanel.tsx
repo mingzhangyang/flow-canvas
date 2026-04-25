@@ -5,10 +5,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { type MermaidRenderConfig } from '../MermaidViewer';
 import { ConfigPanel } from './ConfigPanel';
-import { GalleryPanel } from './GalleryPanel';
-import { type GalleryDiagramDetail } from '../api/gallery';
+import { LocalGalleryPanel } from './LocalGalleryPanel';
+import { type LocalDiagram } from '../utils/local-gallery';
 
-export type EditorTab = 'code' | 'config' | 'gallery';
+export type EditorTab = 'code' | 'config' | 'local';
 
 interface EditorExample {
   name: string;
@@ -35,13 +35,17 @@ interface EditorPanelProps {
   onPublishToGallery: () => Promise<void>;
   onOpenGalleryPage: () => void;
   onOpenInfoPage: (path: '/about' | '/privacy' | '/terms') => void;
-  onLoadFromGallery: (diagram: GalleryDiagramDetail) => boolean;
+  onLoadFromLocalLibrary: (diagram: LocalDiagram) => boolean;
+  onSaveToLocalLibrary: () => Promise<LocalDiagram | null>;
+  onSaveCopyToLocalLibrary: () => Promise<LocalDiagram | null>;
+  onLocalDiagramDeleted: (id: string) => void;
   onGalleryStatusChange: (message: string) => void;
   galleryStatus: string;
   isPublishingToGallery: boolean;
   isMobileMenuOpen: boolean;
   onMobileMenuOpenChange: (open: boolean) => void;
   currentFileName: string;
+  currentLocalDiagramId: string | null;
   isDirty: boolean;
   lastSavedAt: number | null;
 }
@@ -66,13 +70,17 @@ export function EditorPanel({
   onPublishToGallery,
   onOpenGalleryPage,
   onOpenInfoPage,
-  onLoadFromGallery,
+  onLoadFromLocalLibrary,
+  onSaveToLocalLibrary,
+  onSaveCopyToLocalLibrary,
+  onLocalDiagramDeleted,
   onGalleryStatusChange,
   galleryStatus,
   isPublishingToGallery,
   isMobileMenuOpen,
   onMobileMenuOpenChange,
   currentFileName,
+  currentLocalDiagramId,
   isDirty,
   lastSavedAt,
 }: EditorPanelProps) {
@@ -236,12 +244,24 @@ export function EditorPanel({
           size="sm"
           className={rowClass}
           onClick={() => {
+            setActiveTab('local');
+            onDone();
+          }}
+        >
+          <Library className="h-3.5 w-3.5" />
+          Open Local Library
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={rowClass}
+          onClick={() => {
             onOpenGalleryPage();
             onDone();
           }}
         >
           <Library className="h-3.5 w-3.5" />
-          Open Gallery
+          Open Public Gallery
         </Button>
         <Button variant="ghost" size="sm" className={rowClass} onClick={() => setIsExamplesOpen((prev) => !prev)}>
         <Sparkles className="h-3.5 w-3.5" />
@@ -306,11 +326,11 @@ export function EditorPanel({
         onChange={onFileChange}
       />
 
-      <div className="hidden md:flex items-center justify-between gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+      <div className="relative z-30 hidden md:flex items-center justify-between gap-3 border-b border-border/60 bg-background/62 px-4 py-3 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
         <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-lg border border-primary/20 object-cover" />
+          <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-xl border border-primary/25 object-cover shadow-md shadow-primary/15" />
           <div className="min-w-0">
-            <h1 className="font-semibold text-lg tracking-tight">FlowCanvas</h1>
+            <h1 className="bg-gradient-to-r from-foreground to-primary bg-clip-text font-semibold text-lg tracking-tight text-transparent">FlowCanvas</h1>
             <p className="truncate text-xs text-muted-foreground" aria-live="polite">
               {currentFileName}
               {isDirty ? ' - Unsaved changes' : ` - Saved ${lastSavedLabel}`}
@@ -330,7 +350,7 @@ export function EditorPanel({
             <Menu className="h-4 w-4" />
           </Button>
           {isMenuOpen ? (
-            <div className="absolute top-full right-0 z-20 mt-2 w-64 rounded-xl border bg-popover p-2 shadow-lg ring-1 ring-foreground/8">
+            <div className="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border bg-popover p-2 shadow-lg ring-1 ring-foreground/8">
               {renderMenuItems(closeDesktopMenu)}
             </div>
           ) : null}
@@ -338,11 +358,11 @@ export function EditorPanel({
       </div>
 
       <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as EditorTab)} className="flex-grow flex flex-col min-h-0">
-        <div className="flex items-center justify-between border-b bg-background/70 px-4 py-2">
-          <TabsList className="h-8 bg-transparent p-0 gap-4">
-            <TabsTrigger value="code" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 h-8 font-medium">Editor</TabsTrigger>
-            <TabsTrigger value="config" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 h-8 text-muted-foreground data-[state=active]:text-foreground font-medium">Config</TabsTrigger>
-            <TabsTrigger value="gallery" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 h-8 text-muted-foreground data-[state=active]:text-foreground font-medium">Gallery</TabsTrigger>
+        <div className="relative z-10 flex items-center justify-between border-b border-border/60 bg-background/42 px-4 py-2 backdrop-blur-xl">
+          <TabsList className="h-9 gap-1 rounded-full border border-border/70 bg-muted/40 p-1 shadow-inner">
+            <TabsTrigger value="code" className="h-7 rounded-full px-3 font-semibold data-active:bg-background/85 data-active:shadow-sm">Editor</TabsTrigger>
+            <TabsTrigger value="config" className="h-7 rounded-full px-3 font-semibold text-muted-foreground data-active:bg-background/85 data-active:text-foreground data-active:shadow-sm">Config</TabsTrigger>
+            <TabsTrigger value="local" className="h-7 rounded-full px-3 font-semibold text-muted-foreground data-active:bg-background/85 data-active:text-foreground data-active:shadow-sm">Local</TabsTrigger>
           </TabsList>
           {galleryStatus ? <p className="text-[11px] text-muted-foreground">{galleryStatus}</p> : null}
         </div>
@@ -351,7 +371,7 @@ export function EditorPanel({
           <Textarea
             value={code}
             onChange={(e) => onCodeChange(e.target.value)}
-              className="w-full h-full resize-none border-none rounded-none focus-visible:ring-0 font-mono text-base md:text-sm leading-relaxed p-4 bg-transparent code-editor-area whitespace-pre"
+              className="code-editor-area h-full w-full resize-none rounded-none border-none bg-background/20 p-5 font-mono text-base leading-relaxed shadow-inner focus-visible:ring-0 md:text-sm whitespace-pre"
               spellCheck={false}
               id="mermaid-editor"
               aria-label="Mermaid code editor"
@@ -363,22 +383,29 @@ export function EditorPanel({
           <ConfigPanel mermaidConfig={mermaidConfig} setMermaidConfig={setMermaidConfig} />
         </TabsContent>
 
-        <TabsContent value="gallery" className="flex-grow m-0 p-4 overflow-auto">
-          <GalleryPanel onLoadDiagram={onLoadFromGallery} onStatusChange={onGalleryStatusChange} />
+        <TabsContent value="local" className="flex-grow m-0 p-4 overflow-auto">
+          <LocalGalleryPanel
+            currentLocalDiagramId={currentLocalDiagramId}
+            onLoadDiagram={onLoadFromLocalLibrary}
+            onSaveCurrent={onSaveToLocalLibrary}
+            onDuplicateCurrent={onSaveCopyToLocalLibrary}
+            onLocalDiagramDeleted={onLocalDiagramDeleted}
+            onStatusChange={onGalleryStatusChange}
+          />
         </TabsContent>
       </Tabs>
 
       <button
         type="button"
         aria-label="Close menu"
-        className={`md:hidden fixed inset-0 z-30 bg-black/35 transition-opacity duration-200 ${
+        className={`md:hidden fixed inset-0 z-30 bg-foreground/40 backdrop-blur-sm transition-opacity duration-200 ${
           isMobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
         onClick={closeMobileMenu}
       />
       <div
         ref={mobileSheetRef}
-        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-2xl border bg-popover/95 px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl backdrop-blur supports-[backdrop-filter]:bg-popover/80 transition-transform transition-opacity duration-250 ease-out ${
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-3xl border bg-popover/92 px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl shadow-foreground/20 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82 transition-transform transition-opacity duration-250 ease-out ${
           isMobileMenuOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
         role="dialog"

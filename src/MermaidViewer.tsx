@@ -223,7 +223,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
       {shareStatus ? (
         <div
           role="status"
-          className="fc-pill absolute bottom-20 right-6 z-20 border bg-background/90 text-xs text-muted-foreground shadow-sm backdrop-blur"
+          className="fc-pill absolute bottom-20 right-6 z-20 text-xs text-muted-foreground"
         >
           {shareStatus}
         </div>
@@ -231,17 +231,17 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
       {actionStatus ? (
         <div
           role="status"
-          className="fc-pill absolute bottom-[7.5rem] right-6 z-20 border bg-background/90 text-xs text-muted-foreground shadow-sm backdrop-blur"
+          className="fc-pill absolute bottom-[7.5rem] right-6 z-20 text-xs text-muted-foreground"
         >
           {actionStatus}
         </div>
       ) : null}
 
-      <div className="fc-surface absolute bottom-6 right-6 z-10 flex items-center gap-1 rounded-xl bg-background/85 p-1.5 backdrop-blur">
+      <div className="fc-surface absolute bottom-6 right-6 z-10 flex items-center gap-1 rounded-2xl bg-background/78 p-1.5 backdrop-blur-xl">
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
           onClick={() => zoomIn()}
           aria-label="Zoom in"
           title="Zoom In"
@@ -251,7 +251,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
           onClick={() => zoomOut()}
           aria-label="Zoom out"
           title="Zoom Out"
@@ -261,7 +261,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
           onClick={fitToView}
           aria-label="Fit diagram to view"
           title="Fit to View"
@@ -272,7 +272,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
           onClick={onCopyShareLink}
           aria-label="Copy share link"
           title="Share"
@@ -282,7 +282,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
           onClick={handleDownload}
           aria-label="Download as SVG"
           title="Download SVG"
@@ -293,7 +293,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          className="text-muted-foreground hover:bg-primary/12 hover:text-foreground"
           onClick={handleDownloadPng}
           aria-label="Download as PNG"
           title="Download PNG"
@@ -316,13 +316,13 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
                 dangerouslySetInnerHTML={{ __html: svgCode }}
               />
             ) : error ? (
-              <div className="fc-surface-soft m-auto flex w-full max-w-lg flex-col items-center justify-center border-destructive/30 bg-destructive/10 p-4 text-center font-mono text-sm text-destructive">
+              <div className="fc-surface-soft m-auto flex w-full max-w-lg flex-col items-center justify-center border-destructive/30 bg-destructive/10 p-5 text-center font-mono text-sm text-destructive">
                 <p className="font-semibold mb-2">Syntax Error</p>
                 <pre className="whitespace-pre-wrap text-xs text-left w-full max-h-56 overflow-auto">{error}</pre>
               </div>
             ) : (
-              <div className="fc-surface-soft fc-brand-wash m-auto flex w-full max-w-md flex-col items-center justify-center gap-1.5 border-dashed p-4 text-center text-muted-foreground">
-                  <p className="text-sm font-medium text-foreground">Ready to render</p>
+              <div className="fc-surface-soft fc-brand-wash m-auto flex w-full max-w-md flex-col items-center justify-center gap-1.5 border-dashed p-6 text-center text-muted-foreground">
+                  <p className="text-sm font-semibold text-foreground">Ready to render</p>
                   <p className="text-xs">Type your Mermaid syntax to generate a diagram.</p>
               </div>
             )}
@@ -382,9 +382,10 @@ export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, onCopyShar
   }, [code, config]);
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-dot-pattern">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-dot-pattern">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_28%_18%,color-mix(in_oklch,var(--primary)_16%,transparent),transparent_26rem),radial-gradient(circle_at_82%_72%,color-mix(in_oklch,var(--accent)_18%,transparent),transparent_24rem)] opacity-80" />
       <div 
-         className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center border bg-background/90 text-muted-foreground shadow-sm backdrop-blur transition-opacity duration-300 ${isGenerating && !error ? 'opacity-100' : 'opacity-0'}`}
+         className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center text-muted-foreground transition-opacity duration-300 ${isGenerating && !error ? 'opacity-100' : 'opacity-0'}`}
       >
           <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin mr-2" />
           <p className="text-xs font-medium">Computing...</p>

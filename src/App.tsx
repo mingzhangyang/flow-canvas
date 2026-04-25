@@ -10,6 +10,7 @@ import { getInitialAppState, getInitialDarkMode, persistCode, persistDarkMode, p
 import { DEFAULT_DIAGRAM_FILE_NAME, useEditorFileActions } from './hooks/useEditorFileActions';
 import { DEFAULT_MERMAID_CONFIG, isMermaidSecurityLevel, isMermaidTheme } from './config/mermaid-config';
 import { getGalleryDiagram, publishDiagramToGallery, type GalleryDiagramDetail } from './api/gallery';
+import { getLocalDiagram, saveLocalDiagram, type LocalDiagram } from './utils/local-gallery';
 
 type AppRoute = 'editor' | 'gallery' | InfoPageKind;
 
@@ -68,6 +69,7 @@ export default function App() {
   const [mermaidConfig, setMermaidConfig] = useState<MermaidRenderConfig>(initialAppState.mermaidConfig);
   const [isDirty, setIsDirty] = useState(false);
   const [currentFileName, setCurrentFileName] = useState(DEFAULT_DIAGRAM_FILE_NAME);
+  const [currentLocalDiagramId, setCurrentLocalDiagramId] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [galleryStatus, setGalleryStatus] = useState('');
   const [isPublishingToGallery, setIsPublishingToGallery] = useState(false);
@@ -99,6 +101,7 @@ export default function App() {
     confirmDiscardChanges,
     markReset: (fileName) => {
       setCurrentFileName(fileName);
+      setCurrentLocalDiagramId(null);
       setLastSavedAt(null);
       setIsDirty(false);
     },
@@ -165,6 +168,7 @@ export default function App() {
     if (example) {
       setCode(example.code);
       setCurrentFileName(DEFAULT_DIAGRAM_FILE_NAME);
+      setCurrentLocalDiagramId(null);
       setLastSavedAt(null);
       setIsDirty(false);
     }
@@ -196,6 +200,7 @@ export default function App() {
     setCode(diagram.code);
     setMermaidConfig(toSafeMermaidConfig(diagram.config));
     setCurrentFileName(titleToFileName(diagram.title));
+    setCurrentLocalDiagramId(null);
     setLastSavedAt(null);
     setIsDirty(false);
     setActiveTab('code');
@@ -209,6 +214,86 @@ export default function App() {
     applyLoadedGalleryDiagram(diagram);
     navigateToEditor();
     return true;
+  };
+
+  const applyLoadedLocalDiagram = (diagram: LocalDiagram) => {
+    setCode(diagram.code);
+    setMermaidConfig(toSafeMermaidConfig(diagram.config));
+    setCurrentFileName(titleToFileName(diagram.title));
+    setCurrentLocalDiagramId(diagram.id);
+    setLastSavedAt(diagram.updatedAt);
+    setIsDirty(false);
+    setActiveTab('code');
+    setMobileView('editor');
+  };
+
+  const handleLoadFromLocalLibrary = (diagram: LocalDiagram) => {
+    if (isDirty && !confirmDiscardChanges('loading a local diagram')) {
+      return false;
+    }
+    applyLoadedLocalDiagram(diagram);
+    return true;
+  };
+
+  const getDefaultLocalTitle = () => currentFileName.replace(/\.[^.]+$/, '') || 'Untitled Diagram';
+
+  const handleSaveToLocalLibrary = async (forceCopy = false) => {
+    if (!code.trim()) {
+      setGalleryStatus('Cannot save an empty diagram');
+      return null;
+    }
+
+    const shouldUpdateCurrent = Boolean(currentLocalDiagramId && !forceCopy);
+    let title = getDefaultLocalTitle();
+    let description = '';
+    let tags: string[] = [];
+
+    if (shouldUpdateCurrent && currentLocalDiagramId) {
+      try {
+        const existing = await getLocalDiagram(currentLocalDiagramId);
+        title = existing.title;
+        description = existing.description;
+        tags = existing.tags;
+      } catch {
+        // Fall back to current filename if the referenced local item was deleted.
+      }
+    } else {
+      const titleInput = window.prompt('Local diagram title:', title);
+      if (titleInput === null) return null;
+
+      const descriptionInput = window.prompt('Description (optional):', '') ?? '';
+      const tagsInput = window.prompt('Tags (comma separated, optional):', '') ?? '';
+
+      title = titleInput.trim() || title;
+      description = descriptionInput.trim();
+      tags = tagsInput
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+
+    const saved = await saveLocalDiagram({
+      id: shouldUpdateCurrent ? currentLocalDiagramId ?? undefined : undefined,
+      title,
+      description,
+      tags,
+      code,
+      config: mermaidConfig,
+    });
+
+    setCurrentLocalDiagramId(saved.id);
+    setCurrentFileName(titleToFileName(saved.title));
+    setLastSavedAt(saved.updatedAt);
+    setIsDirty(false);
+    return saved;
+  };
+
+  const handleLocalDiagramDeleted = (id: string) => {
+    if (currentLocalDiagramId === id) {
+      setCurrentLocalDiagramId(null);
+      setLastSavedAt(null);
+      setIsDirty(true);
+    }
   };
 
   const handlePublishToGallery = async () => {
@@ -364,13 +449,17 @@ export default function App() {
       onPublishToGallery={handlePublishToGallery}
       onOpenGalleryPage={navigateToGallery}
       onOpenInfoPage={navigateToPath}
-      onLoadFromGallery={handleLoadFromGallery}
+      onLoadFromLocalLibrary={handleLoadFromLocalLibrary}
+      onSaveToLocalLibrary={() => handleSaveToLocalLibrary(false)}
+      onSaveCopyToLocalLibrary={() => handleSaveToLocalLibrary(true)}
+      onLocalDiagramDeleted={handleLocalDiagramDeleted}
       onGalleryStatusChange={setGalleryStatus}
       galleryStatus={galleryStatus}
       isPublishingToGallery={isPublishingToGallery}
       isMobileMenuOpen={isMobileMenuOpen}
       onMobileMenuOpenChange={setIsMobileMenuOpen}
       currentFileName={currentFileName}
+      currentLocalDiagramId={currentLocalDiagramId}
       isDirty={isDirty}
       lastSavedAt={lastSavedAt}
     />

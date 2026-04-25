@@ -10,6 +10,7 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - SVG and PNG export
 - New/Open/Save/Save As Mermaid text files (`.mmd`, `.mermaid`, `.txt`)
 - Autosave and restore from local storage
+- Private local diagram library stored in browser IndexedDB
 - Share diagram state (code + render settings) through URL link copy
 - Publish diagrams to a public D1-backed gallery (no login)
 - Dedicated `/gallery` page to browse, search, load into editor, and copy permanent `/d/:id` links

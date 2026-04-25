@@ -139,7 +139,7 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
         <>
           <section className={`grid gap-3 ${isPage ? 'sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
             {items.map((item) => (
-              <article key={item.id} className={`fc-surface fc-brand-wash flex flex-col ${isPage ? 'p-4' : 'p-3'}`}>
+              <article key={item.id} className={`fc-surface fc-brand-wash flex flex-col transition-transform duration-200 hover:-translate-y-1 ${isPage ? 'p-4' : 'p-3'}`}>
               <div className="flex items-start justify-between gap-2">
                 <h3 className={`min-w-0 break-words font-semibold tracking-tight ${isPage ? 'text-base' : 'text-sm'}`}>{item.title}</h3>
                 <span className="fc-chip bg-muted text-muted-foreground">{item.id}</span>
