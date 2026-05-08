@@ -82,14 +82,23 @@ function getSvgDimensions(svgCode: string) {
   };
 }
 
-const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => void, shareStatus: string, code: string, config: MermaidRenderConfig }> = ({
+interface ViewerInnerProps {
+  svgCode: string;
+  error: string;
+  onCopyShareLink: () => void;
+  shareStatus: string;
+  code: string;
+  config: MermaidRenderConfig;
+}
+
+const ViewerInner: FC<ViewerInnerProps> = ({
   svgCode,
   error,
   onCopyShareLink,
   shareStatus,
   code,
   config,
-}) => {
+}: ViewerInnerProps) => {
   const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [actionStatus, setActionStatus] = useState('');
@@ -171,8 +180,8 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
     let pngUrl = '';
 
     try {
-      // Re-render without htmlLabels to avoid <foreignObject> tainting the canvas.
-      // SVG with <foreignObject> makes canvas.toBlob() throw a SecurityError.
+      // Re-render without htmlLabels: SVG foreignObject elements taint the canvas,
+      // causing canvas.toBlob() to throw a SecurityError.
       const mermaid = await loadMermaid();
       mermaid.initialize(buildMermaidConfig({ ...config, htmlLabels: false }));
       const id = `mermaid-png-${Date.now()}-${idCounter++}`;
@@ -353,7 +362,7 @@ const ViewerInner: FC<{ svgCode: string, error: string, onCopyShareLink: () => v
   );
 };
 
-export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, onCopyShareLink, shareStatus }) => {
+export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, onCopyShareLink, shareStatus }: MermaidViewerProps) => {
   const [svgCode, setSvgCode] = useState<string>('');
   const [error, setError] = useState<string>('');
   
