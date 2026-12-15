@@ -61,6 +61,8 @@ function titleToFileName(title: string) {
 export default function App() {
   const [workspace, setWorkspace] = useState(() => getInitialAppState(EXAMPLES[0].code));
   const workspaceRef = useRef(workspace);
+  // Content edits create new snapshots without replacing the document lineage.
+  const documentLineageRef = useRef(0);
   const { draft, sharePath, pendingSharedId, storageWarning, loadError } = workspace;
   const { code, mermaidConfig, isDirty, currentFileName, currentLocalDiagramId, lastSavedAt } = draft;
   const [route, setRoute] = useState<AppRoute>(() => getRouteFromPath(window.location.pathname));
@@ -72,12 +74,14 @@ export default function App() {
   const [isPublishingToGallery, setIsPublishingToGallery] = useState(false);
   // Update the ref synchronously so asynchronous work can reject stale completions.
   // Storage writes happen outside React state updaters, including under StrictMode.
-  const installWorkspace = (next: DraftWorkspace) => {
+  const installWorkspace = (next: DraftWorkspace, preserveLineage = false) => {
+    if (!preserveLineage) documentLineageRef.current += 1;
     workspaceRef.current = next;
     setWorkspace(next);
   };
 
-  const commitDraft = (patch: Partial<DraftSnapshot>, base = workspaceRef.current) => {
+  const commitDraft = (patch: Partial<DraftSnapshot>, replacesDocument = false) => {
+    const base = workspaceRef.current;
     const nextDraft = { ...base.draft, ...patch };
     const saved = persistDraft(nextDraft, base.sharePath);
     installWorkspace({
@@ -87,7 +91,7 @@ export default function App() {
       loadError: null,
       storageWarning: saved ? null : 'Autosave failed. Your current draft is not fully backed up; save a file or local library copy.',
       volatile: !saved,
-    });
+    }, !replacesDocument);
   };
 
   const confirmDiscardChanges = (action: string) => {
@@ -133,7 +137,7 @@ export default function App() {
       localDiagramRevision: null,
       lastSavedAt: null,
       isDirty: false,
-    }),
+    }, true),
     markSaved: (fileName) => commitDraft({
       currentFileName: fileName,
       lastSavedAt: Date.now(),
@@ -200,7 +204,7 @@ export default function App() {
         localDiagramRevision: null,
         lastSavedAt: null,
         isDirty: false,
-      });
+      }, true);
     }
   };
 
@@ -257,7 +261,7 @@ export default function App() {
       localDiagramRevision: diagram.updatedAt,
       lastSavedAt: diagram.updatedAt,
       isDirty: false,
-    });
+    }, true);
     setActiveTab('code');
     setMobileView('editor');
     return true;
@@ -265,7 +269,12 @@ export default function App() {
 
   const handleSaveToLocalLibrary = async (forceCopy = false) => {
     const originalWorkspace = workspaceRef.current;
+    const originalLineage = documentLineageRef.current;
     const { code, mermaidConfig, currentLocalDiagramId, localDiagramRevision, currentFileName } = originalWorkspace.draft;
+    const isSameLinkedDocument = () => !forceCopy && currentLocalDiagramId !== null
+      && documentLineageRef.current === originalLineage
+      && workspaceRef.current.draft.currentLocalDiagramId === currentLocalDiagramId
+      && workspaceRef.current.draft.localDiagramRevision === localDiagramRevision;
     if (!code.trim()) {
       setGalleryStatus('Cannot save an empty diagram');
       return null;
@@ -295,14 +304,14 @@ export default function App() {
         });
       }
     } catch (error) {
-      if (error instanceof LocalDiagramConflictError && workspaceRef.current === originalWorkspace) {
+      if (error instanceof LocalDiagramConflictError && isSameLinkedDocument()) {
         // Retain the working copy, but do not let a stale ID overwrite or resurrect a library item.
         commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
       }
       throw error;
     }
 
-    // A completed save must not attach its identity to a different or newer draft.
+    // Only an unchanged snapshot may adopt the saved content metadata.
     if (workspaceRef.current === originalWorkspace) {
       commitDraft({
         currentLocalDiagramId: saved.id,
@@ -311,6 +320,10 @@ export default function App() {
         lastSavedAt: saved.updatedAt,
         isDirty: false,
       });
+    } else if (isSameLinkedDocument()) {
+      // The library committed this document's previous snapshot. Advance only
+      // its revision; keep later edits, filename, export timestamp and dirty state.
+      commitDraft({ localDiagramRevision: saved.updatedAt });
     }
     return saved;
   };

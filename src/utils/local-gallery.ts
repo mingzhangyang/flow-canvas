@@ -194,7 +194,7 @@ export async function saveLocalDiagram(input: SaveLocalDiagramInput) {
     // Read, compare and write under one readwrite transaction. A concurrent
     // update/delete cannot slip between the revision check and the write.
     try {
-      if (input.id !== undefined) {
+      if ('expectedUpdatedAt' in input) {
         const request = store.get(input.id);
         request.onsuccess = () => {
           const existing = request.result as LocalDiagram | undefined;

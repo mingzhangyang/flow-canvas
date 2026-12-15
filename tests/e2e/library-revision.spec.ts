@@ -95,3 +95,90 @@ test('a recovered snapshot without a library revision fails closed', async ({ pa
   await expect(item(page)).toContainText(original);
   expect(await draft(page)).toMatchObject({ code: newer, currentLocalDiagramId: null, localDiagramRevision: null, isDirty: true });
 });
+
+const latest = 'flowchart TD\nA[Latest] --> D';
+
+// Pause the next library open before its transaction starts. The click captures
+// the old draft synchronously, while the editor remains usable until release.
+async function delayNextLibrarySave(page: Page) {
+  await page.evaluate(() => {
+    const open = IDBFactory.prototype.open;
+    const success = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'onsuccess')!;
+    IDBFactory.prototype.open = function (name, version) {
+      const request = open.call(this, name, version);
+      if (name === 'flowcanvas.local-gallery.v1') {
+        IDBFactory.prototype.open = open;
+        Object.defineProperty(request, 'onsuccess', {
+          configurable: true,
+          set(handler: IDBRequest['onsuccess']) {
+            success.set!.call(request, (event: Event) => {
+              (window as typeof window & { releaseLibrarySave?: () => void }).releaseLibrarySave =
+                () => handler?.call(request, event);
+            });
+          },
+        });
+      }
+      return request;
+    };
+  });
+  await page.getByRole('button', { name: 'Update Local', exact: true }).click();
+  await expect.poll(() => page.evaluate(() =>
+    typeof (window as typeof window & { releaseLibrarySave?: () => void }).releaseLibrarySave,
+  )).toBe('function');
+}
+
+async function releaseLibrarySave(page: Page) {
+  await page.evaluate(() => {
+    const state = window as typeof window & { releaseLibrarySave?: () => void };
+    const release = state.releaseLibrarySave;
+    delete state.releaseLibrarySave;
+    release?.();
+  });
+}
+
+test('an in-flight update advances the revision without marking newer edits saved', async ({ page }) => {
+  await createLocal(page);
+  const before = await draft(page);
+  await page.getByRole('tab', { name: 'Editor' }).click();
+  await editor(page).fill(newer);
+  await localTab(page).click();
+  await expect(item(page)).toBeVisible();
+  await delayNextLibrarySave(page);
+  await page.getByRole('tab', { name: 'Editor' }).click();
+  await editor(page).fill(latest);
+  const edited = await draft(page);
+  await releaseLibrarySave(page);
+  await expect.poll(async () => (await draft(page)).localDiagramRevision).toBeGreaterThan(before.localDiagramRevision);
+  const after = await draft(page);
+  expect(after).toEqual({ ...edited, localDiagramRevision: after.localDiagramRevision });
+  expect(after).toMatchObject({ code: latest, currentLocalDiagramId: before.currentLocalDiagramId, isDirty: true });
+  await localTab(page).click();
+  await expect(item(page)).toContainText(newer);
+  await page.getByRole('button', { name: 'Update Local', exact: true }).click();
+  await expect(item(page)).toContainText(latest);
+  await expect.poll(async () => (await draft(page)).localDiagramRevision).toBeGreaterThan(after.localDiagramRevision);
+  expect(await draft(page)).toMatchObject({ currentLocalDiagramId: before.currentLocalDiagramId, isDirty: false });
+});
+
+test('reloading the same library ID and revision replaces the pending save lineage', async ({ page }) => {
+  await createLocal(page);
+  const before = await draft(page);
+  await page.getByRole('tab', { name: 'Editor' }).click();
+  await editor(page).fill(newer);
+  await localTab(page).click();
+  await expect(item(page)).toBeVisible();
+  await delayNextLibrarySave(page);
+  await item(page).getByRole('button', { name: 'Load', exact: true }).click();
+  await expect(editor(page)).toHaveValue(original);
+  const reloaded = await draft(page);
+  expect(reloaded).toMatchObject({ currentLocalDiagramId: before.currentLocalDiagramId, localDiagramRevision: before.localDiagramRevision });
+  await expect(page.getByText('Loaded "Revision test" from local library', { exact: true })).toBeVisible();
+  await releaseLibrarySave(page);
+  await expect(page.getByText('Saved "Revision test" locally', { exact: true })).toBeVisible();
+  expect(await draft(page)).toEqual(reloaded);
+  await localTab(page).click();
+  await expect(item(page)).toContainText(newer);
+  await page.getByRole('button', { name: 'Update Local', exact: true }).click();
+  await expect(page.getByText(/unknown revision/)).toBeVisible();
+  expect(await draft(page)).toMatchObject({ code: original, currentLocalDiagramId: null, isDirty: true });
+});
