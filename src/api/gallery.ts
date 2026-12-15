@@ -1,5 +1,5 @@
 import { type MermaidRenderConfig } from '../MermaidViewer';
-import { normalizeRenderConfig } from '../config/mermaid-config';
+import { normalizeRenderConfig, isPublicConfig } from '../config/mermaid-config';
 
 export interface GalleryDiagramSummary {
   id: string;
@@ -38,12 +38,17 @@ interface GalleryDetailResponse {
   item: GalleryDiagramDetail;
 }
 
-async function expectOk<T>(response: Response): Promise<T> {
+async function expectOk<T>(response: Response, publishing = false): Promise<T> {
   if (!response.ok) {
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get('Retry-After')) || 60;
+      throw new Error(`Too many requests. Try again in ${seconds} seconds.`);
+    }
+    if (response.status >= 500 && publishing) throw new Error('Gallery service unavailable. Please try again later.');
     let message = `Request failed (${response.status})`;
     try {
       const payload = await response.json() as { error?: string };
-      if (payload?.error) {
+      if (typeof payload?.error === 'string' && payload.error) {
         message = payload.error;
       }
     } catch {
@@ -79,13 +84,14 @@ export async function publishDiagramToGallery(input: {
   code: string;
   config: MermaidRenderConfig;
 }) {
+  if (!isPublicConfig(input.config)) throw new Error('Invalid strict diagram configuration');
   const response = await fetch('/api/diagrams', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ ...input, config: normalizeRenderConfig(input.config) }),
-  });
+    body: JSON.stringify(input),
+  }).catch(() => { throw new Error('Network error. Check your connection and try again.'); });
 
-  return expectOk<GalleryCreateResponse>(response);
+  return expectOk<GalleryCreateResponse>(response, true);
 }
