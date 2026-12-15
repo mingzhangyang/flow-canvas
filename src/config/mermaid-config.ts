@@ -101,3 +101,13 @@ export function reconcileRenderConfig(current: MermaidRenderConfig, value: unkno
     ? current
     : next;
 }
+
+// Public writes must already be canonical. Historical browser data can still
+// be normalized when opening an older local document.
+export function isPublicConfig(value: unknown): value is MermaidRenderConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const canonical = normalizeRenderConfig(value);
+  const fields = Object.entries(canonical);
+  return Object.keys(value).length === fields.length && fields.every(([key, expected]) =>
+    Object.hasOwn(value, key) && (value as Record<string, unknown>)[key] === expected);
+}

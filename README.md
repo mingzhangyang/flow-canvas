@@ -91,3 +91,14 @@ Install Playwright Chromium once before running E2E locally:
 Execution checklist and remaining backlog are tracked in:
 
 - `docs/implementation-plan.md`
+
+## Worker API and local verification
+
+See [FC1.4 Worker API hardening](docs/fc1.4-worker-api-hardening.md) for the
+public payload contract, local integration steps and deployment checks.
+The Worker requires D1, ASSETS and both native rate limit bindings in
+`wrangler.jsonc`. Confirm the account namespace IDs before deployment.
+Publishing requires a matching Origin and uncompressed UTF-8 JSON.
+Vite alone does not emulate D1 or the rate limit bindings.
+
+Run `node --import tsx --test tests/unit/*.test.ts` for unit tests.
