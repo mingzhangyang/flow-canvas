@@ -2,7 +2,20 @@ import { expect, test, type Page } from '@playwright/test';
 
 const invalidCode = 'flowchart TD\nA[Unclosed label';
 const editorSelector = 'textarea[aria-label="Mermaid code editor"]';
-const previewSelector = '.mermaid-wrapper svg';
+const previewSelector = '.mermaid-wrapper img';
+
+async function expectPreviewLabel(page: Page, label: string) {
+  const image = page.locator(previewSelector);
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate(async (node: HTMLImageElement) => {
+    if (!node.complete || !node.naturalWidth) return '';
+    try {
+      const response = await fetch(node.src);
+      const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
+      return svg.documentElement.textContent ?? '';
+    } catch { return ''; }
+  })).toContain(label);
+}
 const temporarySelector = '[data-flowcanvas-render-host], [id^="dmermaid-svg-"], [id^="imermaid-svg-"], [id^="dmermaid-png-"], [id^="imermaid-png-"]';
 
 function errorPanel(page: Page) {
@@ -16,7 +29,7 @@ async function expectCleanRender(page: Page) {
 }
 
 async function expectValidPreview(page: Page, label: string) {
-  await expect(page.locator(previewSelector)).toContainText(label);
+  await expectPreviewLabel(page, label);
   await expect(errorPanel(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeEnabled();
@@ -36,7 +49,7 @@ test('recovers repeatedly from syntax errors without leaking Mermaid elements', 
     await editor.fill(invalidCode);
     await expect(panel).toBeVisible();
     await expect(panel).toContainText('Showing last valid preview');
-    await expect(page.locator(previewSelector)).toContainText(previous);
+    await expectPreviewLabel(page, previous);
     await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
     await expectCleanRender(page);
@@ -91,7 +104,7 @@ test('mobile preview retains the last valid diagram through code and preview swi
   await editor.fill(invalidCode);
   await view.getByRole('button', { name: 'Preview' }).click();
   await expect(errorPanel(page)).toBeVisible();
-  await expect(page.locator(previewSelector)).toContainText('Mobile valid');
+  await expectPreviewLabel(page, 'Mobile valid');
   const panel = await errorPanel(page).boundingBox();
   const viewport = await page.getByTestId('preview-viewport').boundingBox();
   expect(panel).not.toBeNull();

@@ -24,10 +24,7 @@ export const SECURITY_LEVEL_OPTIONS: Array<{
   label: string;
   description: string;
 }> = [
-  { value: 'strict', label: 'Strict', description: 'Safest mode. Blocks risky HTML/script behavior.' },
-  { value: 'antiscript', label: 'Anti-script', description: 'Allows some HTML while blocking scripts.' },
-  { value: 'sandbox', label: 'Sandbox', description: 'Isolates diagram rendering in a sandbox context.' },
-  { value: 'loose', label: 'Loose', description: 'Most permissive mode for advanced labels/content.' },
+  { value: 'strict', label: 'Strict (required)', description: 'All diagrams, including local files and shared copies, use strict rendering. Embedded configuration cannot change this policy.' },
 ];
 
 export const FONT_FAMILY_PRESETS = [
@@ -52,8 +49,8 @@ export const CONFIG_PRESETS: Array<{
   {
     id: 'present',
     label: 'Present',
-    description: 'Dark theme with permissive labels.',
-    config: { theme: 'dark', securityLevel: 'loose', fontFamily: '"Geist Variable", sans-serif', htmlLabels: true },
+    description: 'Dark theme with formatted labels under strict security.',
+    config: { theme: 'dark', securityLevel: 'strict', fontFamily: '"Geist Variable", sans-serif', htmlLabels: true },
   },
   {
     id: 'minimal',
@@ -69,4 +66,25 @@ export function isMermaidTheme(value: unknown): value is MermaidRenderConfig['th
 
 export function isMermaidSecurityLevel(value: unknown): value is MermaidRenderConfig['securityLevel'] {
   return SECURITY_LEVEL_OPTIONS.some((option) => option.value === value);
+}
+
+// A font family is interpolated into CSS by Mermaid, so accept names, not CSS.
+// Keep international names and quoted family names, but reject CSS syntax.
+export function normalizeFontFamily(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 160) return DEFAULT_MERMAID_CONFIG.fontFamily;
+  const name = value.trim();
+  const family = /^(?:[\p{L}\p{N}_-]+(?: +[\p{L}\p{N}_-]+)*|"[\p{L}\p{N}_ -]+"|'[\p{L}\p{N}_ -]+')$/u;
+  return name && name.split(',').every((part) => family.test(part.trim())) ? name : DEFAULT_MERMAID_CONFIG.fontFamily;
+}
+
+// Rebuild the configuration from known scalar fields. Never forward arbitrary
+// document properties, even when they look like valid Mermaid configuration.
+export function normalizeRenderConfig(value: unknown): MermaidRenderConfig {
+  const config = value && typeof value === 'object' ? value as Partial<MermaidRenderConfig> : {};
+  return {
+    theme: isMermaidTheme(config.theme) ? config.theme : DEFAULT_MERMAID_CONFIG.theme,
+    securityLevel: 'strict',
+    fontFamily: normalizeFontFamily(config.fontFamily),
+    htmlLabels: typeof config.htmlLabels === 'boolean' ? config.htmlLabels : DEFAULT_MERMAID_CONFIG.htmlLabels,
+  };
 }

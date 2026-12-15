@@ -1,4 +1,5 @@
 import type { MermaidRenderConfig } from '../MermaidViewer';
+import { createSecureMermaidConfig, prepareMermaidSource, validateStaticSvg } from './mermaid-security';
 
 type MermaidApi = (typeof import('mermaid'))['default'];
 
@@ -26,6 +27,8 @@ export function renderMermaid(
 ): Promise<string | null> {
   const render = async () => {
     if (isCancelled()) return null;
+    const source = prepareMermaidSource(code);
+    const secureConfig = createSecureMermaidConfig(config, kind);
     const mermaid = await loadMermaid();
     if (isCancelled()) return null;
 
@@ -41,16 +44,9 @@ export function renderMermaid(
     });
     document.body.appendChild(host);
     try {
-      mermaid.initialize({
-        startOnLoad: false,
-        suppressErrorRendering: true,
-        theme: config.theme,
-        securityLevel: config.securityLevel,
-        themeVariables: { fontFamily: config.fontFamily || 'inherit' },
-        flowchart: { htmlLabels: config.htmlLabels },
-      });
-      const { svg } = await mermaid.render(id, code, host);
-      return isCancelled() ? null : svg;
+      mermaid.initialize(secureConfig);
+      const { svg } = await mermaid.render(id, source, host);
+      return isCancelled() ? null : validateStaticSvg(svg);
     } finally {
       // Even when the renderer throws or cancellation occurs mid-render, remove
       // the request-owned host (including its temporary SVG or sandbox iframe).

@@ -93,8 +93,8 @@ function getSvgDimensions(svgCode: string) {
   const svg = doc.documentElement;
 
   const parseValue = (value: string | null) => {
-    if (!value) return Number.NaN;
-    return Number.parseFloat(value.replace('px', ''));
+    if (!value || !/^\d+(?:\.\d+)?(?:px)?$/.test(value.trim())) return Number.NaN;
+    return Number.parseFloat(value);
   };
 
   let width = parseValue(svg.getAttribute('width'));
@@ -147,6 +147,21 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   const viewportRef = useRef<HTMLDivElement>(null);
   const resizeTimerRef = useRef<number | null>(null);
   const errorLine = error.match(/\bline\s+(\d+)\b/i)?.[1];
+  const isSecurityError = error.startsWith('Security policy:');
+  const [image, setImage] = useState<{ source: string; url: string; width: number; height: number } | null>(null);
+
+  useEffect(() => {
+    if (!svgCode) {
+      setImage(null);
+      return;
+    }
+    // SVG is displayed as an image, not as active DOM. The URL belongs to this
+    // effect, including StrictMode cleanup and mobile preview unmounts.
+    const url = URL.createObjectURL(new Blob([svgCode], { type: 'image/svg+xml;charset=utf-8' }));
+    setImage({ source: svgCode, url, ...getSvgDimensions(svgCode) });
+    return () => URL.revokeObjectURL(url);
+  }, [svgCode]);
+  const currentImage = image?.source === svgCode ? image : null;
 
   const fitToView = () => {
     if (diagramRef.current) {
@@ -158,17 +173,17 @@ const ViewerInner: FC<ViewerInnerProps> = ({
 
   useEffect(() => {
     // Auto-fit rendered SVG into viewport after DOM updates.
-    if (svgCode) {
+    if (currentImage) {
       const timer = setTimeout(() => {
         fitToView();
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [svgCode, zoomToElement, centerView]);
+  }, [currentImage, zoomToElement, centerView]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || !svgCode) return;
+    if (!viewport || !currentImage) return;
 
     const observer = new ResizeObserver(() => {
       if (resizeTimerRef.current !== null) {
@@ -188,7 +203,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
         resizeTimerRef.current = null;
       }
     };
-  }, [svgCode, zoomToElement, centerView]);
+  }, [currentImage, zoomToElement, centerView]);
 
   useEffect(() => {
     if (!actionStatus) return;
@@ -286,7 +301,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
             className="pointer-events-auto max-h-[min(34dvh,12rem)] w-full max-w-xl self-center overflow-y-auto overscroll-contain rounded-xl border border-destructive/35 bg-background/95 p-3 text-xs text-destructive shadow-lg"
           >
             <div role="alert">
-              <p className="font-semibold">Syntax error{errorLine ? ` · Line ${errorLine}` : ''}</p>
+              <p className="font-semibold">{isSecurityError ? 'Rendering blocked for safety' : 'Syntax error'}{errorLine ? ` · Line ${errorLine}` : ''}</p>
               <p className="mt-1 line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{error.split(/\r?\n/).find((line) => line.trim())}</p>
             </div>
             {svgCode ? <p className="mt-1 text-muted-foreground">Showing last valid preview</p> : null}
@@ -396,13 +411,23 @@ const ViewerInner: FC<ViewerInnerProps> = ({
           wrapperStyle={{ width: '100%', height: '100%' }}
           contentClass="w-max h-max p-12"
         >
-            {svgCode ? (
+            {currentImage ? (
               <div
                 ref={diagramRef}
-                className={`mermaid-wrapper transition-opacity duration-300 [&>svg]:max-w-none ${canExport ? '' : 'opacity-60 pointer-events-none'}`}
-                dangerouslySetInnerHTML={{ __html: svgCode }}
-              />
-            ) : error ? null : (
+                className={`mermaid-wrapper transition-opacity duration-300 ${canExport ? '' : 'opacity-60 pointer-events-none'}`}
+              >
+                <img
+                  data-testid="diagram-image"
+                  src={currentImage.url}
+                  width={currentImage.width}
+                  height={currentImage.height}
+                  alt="Mermaid diagram preview"
+                  draggable={false}
+                  className="block max-w-none"
+                  onError={() => setActionStatus('Preview image failed to load')}
+                />
+              </div>
+            ) : svgCode || error ? null : (
               <div className="fc-surface-soft fc-brand-wash m-auto flex w-full max-w-md flex-col items-center justify-center gap-1.5 border-dashed p-6 text-center text-muted-foreground">
                   <p className="text-sm font-semibold text-foreground">Ready to render</p>
                   <p className="text-xs">Type your Mermaid syntax to generate a diagram.</p>
