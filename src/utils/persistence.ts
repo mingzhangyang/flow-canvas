@@ -22,6 +22,8 @@ export interface DraftSnapshot {
   mermaidConfig: MermaidRenderConfig;
   currentFileName: string;
   currentLocalDiagramId: string | null;
+  // The library revision is independent of file-export timestamps.
+  localDiagramRevision: number | null;
   lastSavedAt: number | null;
   isDirty: boolean;
 }
@@ -41,6 +43,7 @@ export function createDraft(code: string, mermaidConfig = DEFAULT_MERMAID_CONFIG
     mermaidConfig,
     currentFileName: DEFAULT_DIAGRAM_FILE_NAME,
     currentLocalDiagramId: null,
+    localDiagramRevision: null,
     lastSavedAt: null,
     isDirty: false,
   };
@@ -87,6 +90,10 @@ function parseDraft(raw: string | null): DraftSnapshot | null {
       mermaidConfig: normalizeMermaidConfig(value.mermaidConfig),
       currentFileName: value.currentFileName,
       currentLocalDiagramId: value.currentLocalDiagramId,
+      // Older snapshots may have a file-export timestamp, not a library revision.
+      // Recover their content, but fail closed on the next library update.
+      localDiagramRevision: value.currentLocalDiagramId && Number.isSafeInteger(value.localDiagramRevision)
+        && value.localDiagramRevision >= 0 ? value.localDiagramRevision : null,
       lastSavedAt: value.lastSavedAt,
       isDirty: value.isDirty,
     };

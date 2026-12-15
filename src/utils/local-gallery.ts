@@ -25,13 +25,19 @@ export interface LocalDiagramSummary {
   updatedAt: number;
 }
 
-export interface SaveLocalDiagramInput {
-  id?: string;
-  title: string;
-  description?: string;
-  tags?: string[];
+export type SaveLocalDiagramInput = {
   code: string;
   config: MermaidRenderConfig;
+} & (
+  | { id: string; expectedUpdatedAt: number | null }
+  | { id?: undefined; title: string; description?: string; tags?: string[] }
+);
+
+export class LocalDiagramConflictError extends Error {
+  constructor() {
+    super('Local diagram changed, was deleted, or has an unknown revision. Use Save Copy or load it again.');
+    this.name = 'LocalDiagramConflictError';
+  }
 }
 
 function getIndexedDb() {
@@ -158,30 +164,75 @@ export async function getLocalDiagram(id: string) {
 }
 
 export async function saveLocalDiagram(input: SaveLocalDiagramInput) {
-  const now = Date.now();
-  const id = input.id || generateLocalId();
-  let createdAt = now;
-
-  if (input.id) {
-    const existing = await withStore<LocalDiagram | undefined>('readonly', (store) => store.get(input.id));
-    if (existing) {
-      createdAt = existing.createdAt;
+  const db = await openLocalGalleryDb();
+  return new Promise<LocalDiagram>((resolve, reject) => {
+    let transaction: IDBTransaction;
+    try {
+      transaction = db.transaction(STORE_NAME, 'readwrite');
+    } catch (error) {
+      db.close();
+      reject(error);
+      return;
     }
-  }
+    const store = transaction.objectStore(STORE_NAME);
+    let saved: LocalDiagram;
+    let failure: unknown;
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(saved);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(failure ?? transaction.error ?? new Error('Local library transaction aborted.'));
+    };
 
-  const diagram: LocalDiagram = {
-    id,
-    title: input.title.trim().slice(0, 120) || 'Untitled Diagram',
-    description: (input.description ?? '').trim().slice(0, 500),
-    tags: normalizeTags(input.tags),
-    code: input.code,
-    config: input.config,
-    createdAt,
-    updatedAt: now,
-  };
+    const abort = (error: unknown) => {
+      failure = error;
+      transaction.abort();
+    };
 
-  await withStore<IDBValidKey>('readwrite', (store) => store.put(diagram));
-  return diagram;
+    // Read, compare and write under one readwrite transaction. A concurrent
+    // update/delete cannot slip between the revision check and the write.
+    try {
+      if (input.id !== undefined) {
+        const request = store.get(input.id);
+        request.onsuccess = () => {
+          const existing = request.result as LocalDiagram | undefined;
+          if (!existing || input.expectedUpdatedAt !== existing.updatedAt || input.expectedUpdatedAt === null) {
+            abort(new LocalDiagramConflictError());
+            return;
+          }
+          try {
+            saved = {
+              ...existing,
+              code: input.code,
+              config: input.config,
+              // Advance even when two saves occur in the same millisecond or the clock moves backwards.
+              updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
+            };
+            store.put(saved);
+          } catch (error) {
+            abort(error);
+          }
+        };
+      } else {
+        const now = Date.now();
+        saved = {
+          id: generateLocalId(),
+          title: input.title.trim().slice(0, 120) || 'Untitled Diagram',
+          description: (input.description ?? '').trim().slice(0, 500),
+          tags: normalizeTags(input.tags),
+          code: input.code,
+          config: input.config,
+          createdAt: now,
+          updatedAt: now,
+        };
+        store.add(saved);
+      }
+    } catch (error) {
+      abort(error);
+    }
+  });
 }
 
 export async function deleteLocalDiagram(id: string) {

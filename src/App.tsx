@@ -10,7 +10,7 @@ import { createDraft, getInitialAppState, getInitialDarkMode, getShareSource, pe
 import { DEFAULT_DIAGRAM_FILE_NAME, useEditorFileActions } from './hooks/useEditorFileActions';
 import { DEFAULT_MERMAID_CONFIG, isMermaidSecurityLevel, isMermaidTheme } from './config/mermaid-config';
 import { getGalleryDiagram, publishDiagramToGallery, type GalleryDiagramDetail } from './api/gallery';
-import { getLocalDiagram, saveLocalDiagram, type LocalDiagram } from './utils/local-gallery';
+import { LocalDiagramConflictError, saveLocalDiagram, type LocalDiagram } from './utils/local-gallery';
 
 type AppRoute = 'editor' | 'gallery' | InfoPageKind;
 
@@ -130,6 +130,7 @@ export default function App() {
       code: fileCode,
       currentFileName: fileName,
       currentLocalDiagramId: null,
+      localDiagramRevision: null,
       lastSavedAt: null,
       isDirty: false,
     }),
@@ -196,6 +197,7 @@ export default function App() {
         code: example.code,
         currentFileName: DEFAULT_DIAGRAM_FILE_NAME,
         currentLocalDiagramId: null,
+        localDiagramRevision: null,
         lastSavedAt: null,
         isDirty: false,
       });
@@ -252,6 +254,7 @@ export default function App() {
       mermaidConfig: toSafeMermaidConfig(diagram.config),
       currentFileName: titleToFileName(diagram.title),
       currentLocalDiagramId: diagram.id,
+      localDiagramRevision: diagram.updatedAt,
       lastSavedAt: diagram.updatedAt,
       isDirty: false,
     });
@@ -262,54 +265,48 @@ export default function App() {
 
   const handleSaveToLocalLibrary = async (forceCopy = false) => {
     const originalWorkspace = workspaceRef.current;
-    const { code, mermaidConfig, currentLocalDiagramId, currentFileName } = originalWorkspace.draft;
+    const { code, mermaidConfig, currentLocalDiagramId, localDiagramRevision, currentFileName } = originalWorkspace.draft;
     if (!code.trim()) {
       setGalleryStatus('Cannot save an empty diagram');
       return null;
     }
 
-    const shouldUpdateCurrent = Boolean(currentLocalDiagramId && !forceCopy);
-    let title = currentFileName.replace(/\.[^.]+$/, '') || 'Untitled Diagram';
-    let description = '';
-    let tags: string[] = [];
-
-    if (shouldUpdateCurrent && currentLocalDiagramId) {
-      try {
-        const existing = await getLocalDiagram(currentLocalDiagramId);
-        title = existing.title;
-        description = existing.description;
-        tags = existing.tags;
-      } catch {
-        // Fall back to current filename if the referenced local item was deleted.
+    let saved: LocalDiagram;
+    try {
+      if (currentLocalDiagramId && !forceCopy) {
+        saved = await saveLocalDiagram({
+          id: currentLocalDiagramId,
+          expectedUpdatedAt: localDiagramRevision,
+          code,
+          config: mermaidConfig,
+        });
+      } else {
+        const defaultTitle = currentFileName.replace(/\.[^.]+$/, '') || 'Untitled Diagram';
+        const titleInput = window.prompt('Local diagram title:', defaultTitle);
+        if (titleInput === null) return null;
+        const description = window.prompt('Description (optional):', '') ?? '';
+        const tagsInput = window.prompt('Tags (comma separated, optional):', '') ?? '';
+        saved = await saveLocalDiagram({
+          title: titleInput.trim() || defaultTitle,
+          description: description.trim(),
+          tags: tagsInput.split(',').map((item) => item.trim()).filter(Boolean),
+          code,
+          config: mermaidConfig,
+        });
       }
-    } else {
-      const titleInput = window.prompt('Local diagram title:', title);
-      if (titleInput === null) return null;
-
-      const descriptionInput = window.prompt('Description (optional):', '') ?? '';
-      const tagsInput = window.prompt('Tags (comma separated, optional):', '') ?? '';
-
-      title = titleInput.trim() || title;
-      description = descriptionInput.trim();
-      tags = tagsInput
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean);
+    } catch (error) {
+      if (error instanceof LocalDiagramConflictError && workspaceRef.current === originalWorkspace) {
+        // Retain the working copy, but do not let a stale ID overwrite or resurrect a library item.
+        commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
+      }
+      throw error;
     }
-
-    const saved = await saveLocalDiagram({
-      id: shouldUpdateCurrent ? currentLocalDiagramId ?? undefined : undefined,
-      title,
-      description,
-      tags,
-      code,
-      config: mermaidConfig,
-    });
 
     // A completed save must not attach its identity to a different or newer draft.
     if (workspaceRef.current === originalWorkspace) {
       commitDraft({
         currentLocalDiagramId: saved.id,
+        localDiagramRevision: saved.updatedAt,
         currentFileName: titleToFileName(saved.title),
         lastSavedAt: saved.updatedAt,
         isDirty: false,
@@ -320,7 +317,7 @@ export default function App() {
 
   const handleLocalDiagramDeleted = (id: string) => {
     if (workspaceRef.current.draft.currentLocalDiagramId === id) {
-      commitDraft({ currentLocalDiagramId: null, lastSavedAt: null, isDirty: true });
+      commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
     }
   };
 
