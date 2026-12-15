@@ -125,3 +125,85 @@ test('PNG export failure leaves no temporary elements or preview error', async (
   await editor.fill('flowchart TD\nA[Still rendering] --> B[Ready]');
   await expectValidPreview(page, 'Still rendering');
 });
+
+// Intercept only the Vite-served render module in this test. The real renderer
+// still runs, but its result (or rejection) is held before the hook can consume
+// it. This exercises the post-await cancellation guards, not just the debounce.
+for (const obsolete of [
+  { code: 'flowchart TD\nA[Obsolete success] --> B[Valid]', outcome: 'success' },
+  { code: invalidCode, outcome: 'error' },
+]) {
+  test(`ignores an obsolete in-flight render ${obsolete.outcome}`, async ({ page }) => {
+    const marker = page.locator('html');
+    await page.route(
+      (url) => url.pathname === '/src/utils/mermaid-render.ts' && !url.searchParams.has('flowcanvas-real-render'),
+      async (route) => {
+        const realUrl = new URL(route.request().url());
+        realUrl.searchParams.set('flowcanvas-real-render', '1');
+        await route.fulfill({
+          contentType: 'application/javascript',
+          body: `
+            import { renderMermaid as realRender } from ${JSON.stringify(realUrl.pathname + realUrl.search)};
+            export async function renderMermaid(...args) {
+              if (args[0] !== ${JSON.stringify(obsolete.code)} || args[2] !== 'svg') {
+                return realRender(...args);
+              }
+              let outcome = 'success';
+              try {
+                return await realRender(...args);
+              } catch (error) {
+                outcome = 'error';
+                throw error;
+              } finally {
+                await new Promise(resolve => {
+                  document.addEventListener('flowcanvas:release-obsolete', resolve, { once: true });
+                  document.documentElement.dataset.obsoleteRender = 'held-' + outcome;
+                });
+                // Allow the hook's promise continuation and React's commit to run.
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                  document.documentElement.dataset.obsoleteRender = 'released';
+                }));
+              }
+            }
+          `,
+        });
+      },
+    );
+    await page.goto('/');
+    const editor = page.locator(editorSelector);
+    await editor.fill('flowchart TD\nA[Before obsolete] --> B[Valid]');
+    await expectValidPreview(page, 'Before obsolete');
+
+    await editor.fill(obsolete.code);
+    await expect(marker).toHaveAttribute('data-obsolete-render', `held-${obsolete.outcome}`);
+    await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
+    await expectCleanRender(page);
+
+    await editor.fill('flowchart TD\nA[Newest after pending render] --> B[Valid]');
+    await expectValidPreview(page, 'Newest after pending render');
+    await page.evaluate(() => document.dispatchEvent(new Event('flowcanvas:release-obsolete')));
+    await expect(marker).toHaveAttribute('data-obsolete-render', 'released');
+    await expectValidPreview(page, 'Newest after pending render');
+  });
+}
+
+test('mobile Preview opens a file with the keyboard shortcut', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const editor = page.locator(editorSelector);
+  await expect(page.getByTestId('preview-viewport')).toBeVisible();
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator('input[type="file"]')).toHaveCount(1);
+
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.keyboard.press('ControlOrMeta+o'),
+  ]);
+  const imported = 'flowchart TD\nA[Imported from Preview] --> B[Valid]';
+  await chooser.setFiles({ name: 'mobile.mmd', mimeType: 'text/plain', buffer: Buffer.from(imported) });
+  await expect(editor).toBeVisible();
+  await expect(editor).toHaveValue(imported);
+  await expect(page.locator('input[type="file"]')).toHaveCount(1);
+  await page.getByRole('group', { name: 'Mobile view selector' }).getByRole('button', { name: 'Preview' }).click();
+  await expectValidPreview(page, 'Imported from Preview');
+});

@@ -435,8 +435,6 @@ export default function App() {
       setActiveTab={setActiveTab}
       mermaidConfig={mermaidConfig}
       setMermaidConfig={handleMermaidConfigChange}
-      fileInputRef={fileInputRef}
-      onFileChange={handleFileChange}
       onNewFile={handleNewFile}
       onOpenFile={handleOpenFile}
       onSaveFile={handleSaveFile}
@@ -490,15 +488,24 @@ export default function App() {
   }
 
   return (
-    <AppLayout
-      mobileView={mobileView}
-      onMobileViewChange={setMobileView}
-      onOpenMobileMenu={handleOpenMobileMenu}
-      editorPanel={editorPanel}
-      code={code}
-      mermaidConfig={mermaidConfig}
-      onCopyShareLink={handleCopyShareLink}
-      shareStatus={shareStatus}
-    />
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".mmd,.mermaid,.txt,text/plain"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+      <AppLayout
+        mobileView={mobileView}
+        onMobileViewChange={setMobileView}
+        onOpenMobileMenu={handleOpenMobileMenu}
+        editorPanel={editorPanel}
+        code={code}
+        mermaidConfig={mermaidConfig}
+        onCopyShareLink={handleCopyShareLink}
+        shareStatus={shareStatus}
+      />
+    </>
   );
 }
