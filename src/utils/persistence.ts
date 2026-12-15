@@ -1,5 +1,5 @@
 import { type MermaidRenderConfig } from '../MermaidViewer';
-import { DEFAULT_MERMAID_CONFIG, isMermaidSecurityLevel, isMermaidTheme } from '../config/mermaid-config';
+import { DEFAULT_MERMAID_CONFIG, normalizeRenderConfig } from '../config/mermaid-config';
 
 const CODE_STORAGE_KEY = 'flowcanvas.code.v1';
 const CONFIG_STORAGE_KEY = 'flowcanvas.config.v1';
@@ -40,7 +40,7 @@ export interface DraftWorkspace {
 export function createDraft(code: string, mermaidConfig = DEFAULT_MERMAID_CONFIG): DraftSnapshot {
   return {
     code,
-    mermaidConfig,
+    mermaidConfig: normalizeRenderConfig(mermaidConfig),
     currentFileName: DEFAULT_DIAGRAM_FILE_NAME,
     currentLocalDiagramId: null,
     localDiagramRevision: null,
@@ -73,7 +73,7 @@ function storageKey(sharePath: string | null) {
 }
 
 export function persistDraft(draft: DraftSnapshot, sharePath: string | null) {
-  return writeStorage(storageKey(sharePath), JSON.stringify({ v: 2, ...draft }), sharePath !== null);
+  return writeStorage(storageKey(sharePath), JSON.stringify({ v: 2, ...draft, mermaidConfig: normalizeRenderConfig(draft.mermaidConfig) }), sharePath !== null);
 }
 
 function parseDraft(raw: string | null): DraftSnapshot | null {
@@ -125,22 +125,14 @@ function parseStoredMermaidConfig(stored: string | null): MermaidRenderConfig {
   }
 
   try {
-    const parsed = JSON.parse(stored) as Partial<MermaidRenderConfig>;
-    return {
-      theme: isMermaidTheme(parsed.theme) ? parsed.theme : DEFAULT_MERMAID_CONFIG.theme,
-      securityLevel: isMermaidSecurityLevel(parsed.securityLevel) ? parsed.securityLevel : DEFAULT_MERMAID_CONFIG.securityLevel,
-      fontFamily: typeof parsed.fontFamily === 'string' && parsed.fontFamily.trim()
-        ? parsed.fontFamily
-        : DEFAULT_MERMAID_CONFIG.fontFamily,
-      htmlLabels: typeof parsed.htmlLabels === 'boolean' ? parsed.htmlLabels : DEFAULT_MERMAID_CONFIG.htmlLabels,
-    };
+    return normalizeRenderConfig(JSON.parse(stored));
   } catch {
     return DEFAULT_MERMAID_CONFIG;
   }
 }
 
 function normalizeMermaidConfig(config: Partial<MermaidRenderConfig> | undefined): MermaidRenderConfig {
-  return parseStoredMermaidConfig(JSON.stringify(config ?? {}));
+  return normalizeRenderConfig(config);
 }
 
 function decodeShareState(stateValue: string): ShareStatePayloadV2 | null {
@@ -232,7 +224,7 @@ export function buildShareUrl(code: string, config: MermaidRenderConfig) {
   const payload: ShareStatePayloadV2 = {
     v: SHARE_STATE_VERSION,
     code,
-    config,
+    config: normalizeRenderConfig(config),
   };
   const encodedState = toBase64Url(JSON.stringify(payload));
   return `${window.location.origin}/?state=${encodedState}`;

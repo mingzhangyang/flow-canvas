@@ -148,7 +148,7 @@ test('exports SVG and PNG from preview controls', async ({ page }) => {
 
   const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
   await editor.fill('graph TD\nA --> B\nB --> C');
-  await expect(page.locator('.mermaid-wrapper svg').first()).toBeVisible();
+  await expect(page.locator('.mermaid-wrapper img').first()).toBeVisible();
 
   const svgDownloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download as SVG' }).click();

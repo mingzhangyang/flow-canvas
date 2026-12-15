@@ -8,7 +8,7 @@ import { GalleryPage } from './components/GalleryPage';
 import { InfoPage, type InfoPageKind } from './components/InfoPage';
 import { createDraft, getInitialAppState, getInitialDarkMode, getShareSource, persistDraft, persistDarkMode, type DraftSnapshot, type DraftWorkspace } from './utils/persistence';
 import { DEFAULT_DIAGRAM_FILE_NAME, useEditorFileActions } from './hooks/useEditorFileActions';
-import { DEFAULT_MERMAID_CONFIG, isMermaidSecurityLevel, isMermaidTheme } from './config/mermaid-config';
+import { normalizeRenderConfig, reconcileRenderConfig } from './config/mermaid-config';
 import { getGalleryDiagram, publishDiagramToGallery, type GalleryDiagramDetail } from './api/gallery';
 import { LocalDiagramConflictError, saveLocalDiagram, type LocalDiagram } from './utils/local-gallery';
 
@@ -20,28 +20,6 @@ function getRouteFromPath(pathname: string): AppRoute {
   if (pathname === '/privacy') return 'privacy';
   if (pathname === '/terms') return 'terms';
   return 'editor';
-}
-
-function isSameMermaidConfig(a: MermaidRenderConfig, b: MermaidRenderConfig) {
-  return (
-    a.theme === b.theme
-    && a.securityLevel === b.securityLevel
-    && a.fontFamily === b.fontFamily
-    && a.htmlLabels === b.htmlLabels
-  );
-}
-
-function toSafeMermaidConfig(config: unknown): MermaidRenderConfig {
-  const value = (config && typeof config === 'object') ? config as Partial<MermaidRenderConfig> : {};
-
-  return {
-    theme: isMermaidTheme(value.theme) ? value.theme : DEFAULT_MERMAID_CONFIG.theme,
-    securityLevel: isMermaidSecurityLevel(value.securityLevel) ? value.securityLevel : DEFAULT_MERMAID_CONFIG.securityLevel,
-    fontFamily: typeof value.fontFamily === 'string' && value.fontFamily.trim()
-      ? value.fontFamily
-      : DEFAULT_MERMAID_CONFIG.fontFamily,
-    htmlLabels: typeof value.htmlLabels === 'boolean' ? value.htmlLabels : DEFAULT_MERMAID_CONFIG.htmlLabels,
-  };
 }
 
 function titleToFileName(title: string) {
@@ -82,7 +60,11 @@ export default function App() {
 
   const commitDraft = (patch: Partial<DraftSnapshot>, replacesDocument = false) => {
     const base = workspaceRef.current;
-    const nextDraft = { ...base.draft, ...patch };
+    const nextDraft = {
+      ...base.draft,
+      ...patch,
+      mermaidConfig: reconcileRenderConfig(base.draft.mermaidConfig, patch.mermaidConfig ?? base.draft.mermaidConfig),
+    };
     const saved = persistDraft(nextDraft, base.sharePath);
     installWorkspace({
       ...base,
@@ -214,8 +196,8 @@ export default function App() {
 
   const handleMermaidConfigChange: Dispatch<SetStateAction<MermaidRenderConfig>> = (updater) => {
     const previous = workspaceRef.current.draft.mermaidConfig;
-    const next = typeof updater === 'function' ? updater(previous) : updater;
-    if (!isSameMermaidConfig(previous, next)) commitDraft({ mermaidConfig: next, isDirty: true });
+    const next = reconcileRenderConfig(previous, typeof updater === 'function' ? updater(previous) : updater);
+    if (previous !== next) commitDraft({ mermaidConfig: next, isDirty: true });
   };
 
   const handleOpenMobileMenu = () => {
@@ -226,7 +208,7 @@ export default function App() {
   };
 
   const galleryDraft = (diagram: GalleryDiagramDetail): DraftSnapshot => ({
-    ...createDraft(diagram.code, toSafeMermaidConfig(diagram.config)),
+    ...createDraft(diagram.code, normalizeRenderConfig(diagram.config)),
     currentFileName: titleToFileName(diagram.title),
   });
 
@@ -255,7 +237,7 @@ export default function App() {
     if (!confirmDiscardChanges('loading a local diagram')) return false;
     commitDraft({
       code: diagram.code,
-      mermaidConfig: toSafeMermaidConfig(diagram.config),
+      mermaidConfig: normalizeRenderConfig(diagram.config),
       currentFileName: titleToFileName(diagram.title),
       currentLocalDiagramId: diagram.id,
       localDiagramRevision: diagram.updatedAt,

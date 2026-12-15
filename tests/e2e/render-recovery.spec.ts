@@ -2,7 +2,20 @@ import { expect, test, type Page } from '@playwright/test';
 
 const invalidCode = 'flowchart TD\nA[Unclosed label';
 const editorSelector = 'textarea[aria-label="Mermaid code editor"]';
-const previewSelector = '.mermaid-wrapper svg';
+const previewSelector = '.mermaid-wrapper img';
+
+async function expectPreviewLabel(page: Page, label: string) {
+  const image = page.locator(previewSelector);
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate(async (node: HTMLImageElement) => {
+    if (!node.complete || !node.naturalWidth) return '';
+    try {
+      const response = await fetch(node.src);
+      const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
+      return svg.documentElement.textContent ?? '';
+    } catch { return ''; }
+  })).toContain(label);
+}
 const temporarySelector = '[data-flowcanvas-render-host], [id^="dmermaid-svg-"], [id^="imermaid-svg-"], [id^="dmermaid-png-"], [id^="imermaid-png-"]';
 
 function errorPanel(page: Page) {
@@ -16,7 +29,7 @@ async function expectCleanRender(page: Page) {
 }
 
 async function expectValidPreview(page: Page, label: string) {
-  await expect(page.locator(previewSelector)).toContainText(label);
+  await expectPreviewLabel(page, label);
   await expect(errorPanel(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeEnabled();
@@ -36,7 +49,7 @@ test('recovers repeatedly from syntax errors without leaking Mermaid elements', 
     await editor.fill(invalidCode);
     await expect(panel).toBeVisible();
     await expect(panel).toContainText('Showing last valid preview');
-    await expect(page.locator(previewSelector)).toContainText(previous);
+    await expectPreviewLabel(page, previous);
     await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
     await expectCleanRender(page);
@@ -54,6 +67,77 @@ test('recovers repeatedly from syntax errors without leaking Mermaid elements', 
     await editor.fill(`flowchart TD\nA[${previous}] --> B[Valid]`);
     await expectValidPreview(page, previous);
   }
+});
+
+test('saving an unchanged diagram preserves preview zoom, pan and export readiness', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const editor = page.locator(editorSelector);
+  const source = 'flowchart TD\nA[Save without rerender] --> B[Ready]';
+  await editor.fill(source);
+  await expectValidPreview(page, 'Save without rerender');
+
+  const image = page.locator(previewSelector);
+  const content = image.locator('xpath=../..');
+  const svgButton = page.getByRole('button', { name: 'Download as SVG' });
+  const pngButton = page.getByRole('button', { name: 'Download as PNG' });
+  const transform = () => content.evaluate(node => getComputedStyle(node).transform);
+  // Initial auto-fit/resize and zoom animations need to settle before measuring.
+  await page.waitForTimeout(600);
+  const fitted = await transform();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(transform).not.toBe(fitted);
+  await page.waitForTimeout(400);
+  const zoomed = await transform();
+
+  const viewport = await page.getByTestId('preview-viewport').boundingBox();
+  expect(viewport).not.toBeNull();
+  const x = viewport!.x + viewport!.width / 2;
+  const y = viewport!.y + viewport!.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 45, y + 35, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(transform).not.toBe(zoomed);
+  await page.waitForTimeout(400);
+  const before = await transform();
+  const url = await image.getAttribute('src');
+
+  // Capture even transient disabled states; a later successful render alone
+  // would hide the regression.
+  await svgButton.evaluate(svg => {
+    const buttons = [svg, document.querySelector('button[aria-label="Download as PNG"]')!];
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.oldValue === null || (record.target as HTMLButtonElement).disabled)) {
+        document.documentElement.dataset.exportInterrupted = 'true';
+      }
+    });
+    buttons.forEach(button => observer.observe(button, {
+      attributes: true, attributeFilter: ['disabled'], attributeOldValue: true,
+    }));
+  });
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.keyboard.press('ControlOrMeta+KeyS'),
+  ]);
+  expect(download.suggestedFilename()).toBe('untitled.mmd');
+  await expect.poll(() => page.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem('flowcanvas.draft.v2') || 'null');
+    return draft?.lastSavedAt > 0 && draft?.isDirty === false;
+  })).toBe(true);
+  // Cover the render debounce and potential auto-fit after a metadata-only save.
+  await page.waitForTimeout(700);
+  await expect(image).toHaveAttribute('src', url!);
+  expect(await transform()).toBe(before);
+  await expect(svgButton).toBeEnabled();
+  await expect(pngButton).toBeEnabled();
+  await expect(page.locator('html')).not.toHaveAttribute('data-export-interrupted', 'true');
+
+  // A real source edit must still invalidate and update the preview.
+  await editor.fill('flowchart TD\nA[Changed after save] --> B[Ready]');
+  await expectValidPreview(page, 'Changed after save');
+  await expect(image).not.toHaveAttribute('src', url!);
 });
 
 test('rapid edits and clearing the editor do not leave obsolete errors', async ({ page }) => {
@@ -91,7 +175,7 @@ test('mobile preview retains the last valid diagram through code and preview swi
   await editor.fill(invalidCode);
   await view.getByRole('button', { name: 'Preview' }).click();
   await expect(errorPanel(page)).toBeVisible();
-  await expect(page.locator(previewSelector)).toContainText('Mobile valid');
+  await expectPreviewLabel(page, 'Mobile valid');
   const panel = await errorPanel(page).boundingBox();
   const viewport = await page.getByTestId('preview-viewport').boundingBox();
   expect(panel).not.toBeNull();
