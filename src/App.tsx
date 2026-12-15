@@ -8,7 +8,7 @@ import { GalleryPage } from './components/GalleryPage';
 import { InfoPage, type InfoPageKind } from './components/InfoPage';
 import { createDraft, getInitialAppState, getInitialDarkMode, getShareSource, persistDraft, persistDarkMode, type DraftSnapshot, type DraftWorkspace } from './utils/persistence';
 import { DEFAULT_DIAGRAM_FILE_NAME, useEditorFileActions } from './hooks/useEditorFileActions';
-import { normalizeRenderConfig } from './config/mermaid-config';
+import { normalizeRenderConfig, reconcileRenderConfig } from './config/mermaid-config';
 import { getGalleryDiagram, publishDiagramToGallery, type GalleryDiagramDetail } from './api/gallery';
 import { LocalDiagramConflictError, saveLocalDiagram, type LocalDiagram } from './utils/local-gallery';
 
@@ -20,15 +20,6 @@ function getRouteFromPath(pathname: string): AppRoute {
   if (pathname === '/privacy') return 'privacy';
   if (pathname === '/terms') return 'terms';
   return 'editor';
-}
-
-function isSameMermaidConfig(a: MermaidRenderConfig, b: MermaidRenderConfig) {
-  return (
-    a.theme === b.theme
-    && a.securityLevel === b.securityLevel
-    && a.fontFamily === b.fontFamily
-    && a.htmlLabels === b.htmlLabels
-  );
 }
 
 function titleToFileName(title: string) {
@@ -72,7 +63,7 @@ export default function App() {
     const nextDraft = {
       ...base.draft,
       ...patch,
-      mermaidConfig: normalizeRenderConfig(patch.mermaidConfig ?? base.draft.mermaidConfig),
+      mermaidConfig: reconcileRenderConfig(base.draft.mermaidConfig, patch.mermaidConfig ?? base.draft.mermaidConfig),
     };
     const saved = persistDraft(nextDraft, base.sharePath);
     installWorkspace({
@@ -205,8 +196,8 @@ export default function App() {
 
   const handleMermaidConfigChange: Dispatch<SetStateAction<MermaidRenderConfig>> = (updater) => {
     const previous = workspaceRef.current.draft.mermaidConfig;
-    const next = normalizeRenderConfig(typeof updater === 'function' ? updater(previous) : updater);
-    if (!isSameMermaidConfig(previous, next)) commitDraft({ mermaidConfig: next, isDirty: true });
+    const next = reconcileRenderConfig(previous, typeof updater === 'function' ? updater(previous) : updater);
+    if (previous !== next) commitDraft({ mermaidConfig: next, isDirty: true });
   };
 
   const handleOpenMobileMenu = () => {

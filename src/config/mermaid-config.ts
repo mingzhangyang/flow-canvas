@@ -88,3 +88,16 @@ export function normalizeRenderConfig(value: unknown): MermaidRenderConfig {
     htmlLabels: typeof config.htmlLabels === 'boolean' ? config.htmlLabels : DEFAULT_MERMAID_CONFIG.htmlLabels,
   };
 }
+
+// The current workspace config is already normalized. Normalize the incoming
+// value before comparing it; keep the existing reference for semantic no-ops
+// so metadata-only commits do not invalidate the current preview.
+export function reconcileRenderConfig(current: MermaidRenderConfig, value: unknown): MermaidRenderConfig {
+  const next = normalizeRenderConfig(value);
+  return current.theme === next.theme
+    && current.securityLevel === next.securityLevel
+    && current.fontFamily === next.fontFamily
+    && current.htmlLabels === next.htmlLabels
+    ? current
+    : next;
+}

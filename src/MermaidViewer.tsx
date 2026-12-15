@@ -1,4 +1,4 @@
-import { type FC, useEffect, useRef, useState } from 'react';
+import { type FC, useCallback, useEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -163,13 +163,22 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   }, [svgCode]);
   const currentImage = image?.source === svgCode ? image : null;
 
-  const fitToView = () => {
+  // useControls creates fresh callbacks on every React render. Refresh the
+  // controls without restarting auto-fit or the ResizeObserver on metadata,
+  // export status, or other unrelated viewer updates.
+  const fitControlsRef = useRef({ zoomToElement, centerView });
+  useEffect(() => {
+    fitControlsRef.current = { zoomToElement, centerView };
+  }, [zoomToElement, centerView]);
+
+  const fitToView = useCallback(() => {
+    const { zoomToElement, centerView } = fitControlsRef.current;
     if (diagramRef.current) {
       zoomToElement(diagramRef.current, undefined, 250);
     } else {
       centerView(1, 200);
     }
-  };
+  }, []);
 
   useEffect(() => {
     // Auto-fit rendered SVG into viewport after DOM updates.
@@ -179,7 +188,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [currentImage, zoomToElement, centerView]);
+  }, [currentImage, fitToView]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -203,7 +212,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
         resizeTimerRef.current = null;
       }
     };
-  }, [currentImage, zoomToElement, centerView]);
+  }, [currentImage, fitToView]);
 
   useEffect(() => {
     if (!actionStatus) return;

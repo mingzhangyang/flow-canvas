@@ -69,6 +69,77 @@ test('recovers repeatedly from syntax errors without leaking Mermaid elements', 
   }
 });
 
+test('saving an unchanged diagram preserves preview zoom, pan and export readiness', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const editor = page.locator(editorSelector);
+  const source = 'flowchart TD\nA[Save without rerender] --> B[Ready]';
+  await editor.fill(source);
+  await expectValidPreview(page, 'Save without rerender');
+
+  const image = page.locator(previewSelector);
+  const content = image.locator('xpath=../..');
+  const svgButton = page.getByRole('button', { name: 'Download as SVG' });
+  const pngButton = page.getByRole('button', { name: 'Download as PNG' });
+  const transform = () => content.evaluate(node => getComputedStyle(node).transform);
+  // Initial auto-fit/resize and zoom animations need to settle before measuring.
+  await page.waitForTimeout(600);
+  const fitted = await transform();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(transform).not.toBe(fitted);
+  await page.waitForTimeout(400);
+  const zoomed = await transform();
+
+  const viewport = await page.getByTestId('preview-viewport').boundingBox();
+  expect(viewport).not.toBeNull();
+  const x = viewport!.x + viewport!.width / 2;
+  const y = viewport!.y + viewport!.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 45, y + 35, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(transform).not.toBe(zoomed);
+  await page.waitForTimeout(400);
+  const before = await transform();
+  const url = await image.getAttribute('src');
+
+  // Capture even transient disabled states; a later successful render alone
+  // would hide the regression.
+  await svgButton.evaluate(svg => {
+    const buttons = [svg, document.querySelector('button[aria-label="Download as PNG"]')!];
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.oldValue === null || (record.target as HTMLButtonElement).disabled)) {
+        document.documentElement.dataset.exportInterrupted = 'true';
+      }
+    });
+    buttons.forEach(button => observer.observe(button, {
+      attributes: true, attributeFilter: ['disabled'], attributeOldValue: true,
+    }));
+  });
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.keyboard.press('ControlOrMeta+KeyS'),
+  ]);
+  expect(download.suggestedFilename()).toBe('untitled.mmd');
+  await expect.poll(() => page.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem('flowcanvas.draft.v2') || 'null');
+    return draft?.lastSavedAt > 0 && draft?.isDirty === false;
+  })).toBe(true);
+  // Cover the render debounce and potential auto-fit after a metadata-only save.
+  await page.waitForTimeout(700);
+  await expect(image).toHaveAttribute('src', url!);
+  expect(await transform()).toBe(before);
+  await expect(svgButton).toBeEnabled();
+  await expect(pngButton).toBeEnabled();
+  await expect(page.locator('html')).not.toHaveAttribute('data-export-interrupted', 'true');
+
+  // A real source edit must still invalidate and update the preview.
+  await editor.fill('flowchart TD\nA[Changed after save] --> B[Ready]');
+  await expectValidPreview(page, 'Changed after save');
+  await expect(image).not.toHaveAttribute('src', url!);
+});
+
 test('rapid edits and clearing the editor do not leave obsolete errors', async ({ page }) => {
   await page.goto('/');
   const editor = page.locator(editorSelector);

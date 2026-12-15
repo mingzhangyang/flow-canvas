@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CONFIG_PRESETS, normalizeFontFamily, normalizeRenderConfig, SECURITY_LEVEL_OPTIONS } from '../../src/config/mermaid-config';
+import { CONFIG_PRESETS, normalizeFontFamily, normalizeRenderConfig, reconcileRenderConfig, SECURITY_LEVEL_OPTIONS } from '../../src/config/mermaid-config';
 import { createSecureMermaidConfig, DiagramSecurityError, MAX_DIAGRAM_TEXT_SIZE, prepareMermaidSource } from '../../src/utils/mermaid-security';
 import { createDraft, getInitialAppState } from '../../src/utils/persistence';
 
@@ -18,6 +18,29 @@ test('normalizes all legacy security modes and ignores arbitrary config keys', (
   }
   assert.deepEqual(SECURITY_LEVEL_OPTIONS.map(({ value }) => value), ['strict']);
   assert.ok(CONFIG_PRESETS.every(({ config }) => config.securityLevel === 'strict'));
+});
+
+test('reconciles normalized config by value without replacing the current reference on no-ops', () => {
+  const current = normalizeRenderConfig(malicious);
+  assert.strictEqual(reconcileRenderConfig(current, current), current);
+  assert.strictEqual(reconcileRenderConfig(current, { ...current }), current);
+  // Untrusted fields must be normalized before checking for equality, and
+  // a rejected font or legacy security level must not get into workspace state.
+  assert.strictEqual(reconcileRenderConfig(current, malicious), current);
+  assert.equal('themeCSS' in current, false);
+
+  for (const patch of [{ theme: 'forest' }, { fontFamily: 'Georgia' }, { htmlLabels: false }]) {
+    const value = { ...current, ...patch, securityLevel: 'loose', themeCSS: 'body {}' };
+    const next = reconcileRenderConfig(current, value);
+    assert.notStrictEqual(next, current);
+    assert.deepEqual(next, normalizeRenderConfig(value));
+    assert.equal(next.securityLevel, 'strict');
+    assert.equal('themeCSS' in next, false);
+  }
+  // Even a legacy current value cannot take precedence over Strict.
+  const legacy = { ...current, securityLevel: 'loose' as const };
+  assert.notStrictEqual(reconcileRenderConfig(legacy, legacy), legacy);
+  assert.equal(reconcileRenderConfig(legacy, legacy).securityLevel, 'strict');
 });
 
 test('retains ordinary multilingual and quoted font names, rejects CSS injection', () => {
