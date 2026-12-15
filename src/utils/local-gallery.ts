@@ -1,4 +1,5 @@
 import { type MermaidRenderConfig } from '../MermaidViewer';
+import { normalizeRenderConfig } from '../config/mermaid-config';
 
 const DB_NAME = 'flowcanvas.local-gallery.v1';
 const DB_VERSION = 1;
@@ -160,7 +161,7 @@ export async function getLocalDiagram(id: string) {
   if (!diagram) {
     throw new Error('Local diagram not found.');
   }
-  return diagram;
+  return { ...diagram, config: normalizeRenderConfig(diagram.config) };
 }
 
 export async function saveLocalDiagram(input: SaveLocalDiagramInput) {
@@ -206,7 +207,7 @@ export async function saveLocalDiagram(input: SaveLocalDiagramInput) {
             saved = {
               ...existing,
               code: input.code,
-              config: input.config,
+              config: normalizeRenderConfig(input.config),
               // Advance even when two saves occur in the same millisecond or the clock moves backwards.
               updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
             };
@@ -223,7 +224,7 @@ export async function saveLocalDiagram(input: SaveLocalDiagramInput) {
           description: (input.description ?? '').trim().slice(0, 500),
           tags: normalizeTags(input.tags),
           code: input.code,
-          config: input.config,
+          config: normalizeRenderConfig(input.config),
           createdAt: now,
           updatedAt: now,
         };

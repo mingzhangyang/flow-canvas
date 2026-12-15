@@ -31,6 +31,12 @@ New tests cover normalized legacy configurations, font injection, locked render/
 - Real Chromium validator and Blob-image decoding: 13/13 isolated SVG fixtures passed, including normal HTML labels/local marker references, unsafe elements, CSS resources, XML base and namespace cases.
 - Full app Playwright, production build and production CSP smoke checks were not run: npm registry resolution failed in this environment. Five new app-level Playwright tests are supplied for release verification.
 
+## Follow-up review hardening
+
+The source gate deliberately rejects all `@{...}` extended metadata, including ordinary shape metadata, until a safe structural subset is validated. It is not a YAML parser. Both render modes explicitly use the same 50,000-character ceiling as the source gate; re-encoded front matter is checked again. Workspace commits, local library reads/writes and gallery client publication normalize config; font editing uses temporary input until blur or Enter.
+
+Run the request-count, oversized-source and legacy-library Playwright regressions against dev, then against the built app using `npm run build:check` and `FLOW_CANVAS_E2E_PREVIEW=1 npm run test:e2e -- tests/e2e/render-security.spec.ts`. The direct source-module validator test is dev-only. A production run requires installed dependencies and a free preview port. These follow-up application tests are not claimed to have passed.
+
 ## Limits / release gate
 
 This is defense in depth, not a proof of XSS absence or a sandbox for arbitrary code. The Mermaid library still uses temporary DOM for measurements; strict mode and the production CSP are important, especially against resource requests before final output validation. The source gate is not a complete Mermaid/CSS parser. Remote-resource blocking in production must be verified with the actual built application; same-origin requests and library vulnerabilities remain possible. No Worker API, gallery schema, rate limit, or authentication changes are in this batch (FC1.4). No new packages are needed. A complete Mermaid browser compatibility matrix, real exports, mobile Safari/Firefox, and production CSP verification are pending whenever dependencies cannot be installed locally.

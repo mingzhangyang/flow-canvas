@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { Palette, Shield, Type } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -8,6 +8,7 @@ import {
   CONFIG_PRESETS,
   DEFAULT_MERMAID_CONFIG,
   FONT_FAMILY_PRESETS,
+  normalizeFontFamily,
   SECURITY_LEVEL_OPTIONS,
   THEME_OPTIONS,
 } from '../config/mermaid-config';
@@ -18,6 +19,8 @@ interface ConfigPanelProps {
 }
 
 export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProps) {
+  // Keep incomplete font names (quotes, commas, etc.) out of committed state.
+  const [fontDraft, setFontDraft] = useState<string | null>(null);
   const selectedTheme = THEME_OPTIONS.find((option) => option.value === mermaidConfig.theme);
   const selectedSecurityLevel = SECURITY_LEVEL_OPTIONS.find((option) => option.value === mermaidConfig.securityLevel);
   const activePresetId = CONFIG_PRESETS.find((preset) => (
@@ -145,11 +148,18 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
           </label>
           <input
             id="font-family"
-            value={mermaidConfig.fontFamily}
-            onChange={(e) => setMermaidConfig((prev) => ({ ...prev, fontFamily: e.target.value || 'inherit' }))}
+            value={fontDraft ?? mermaidConfig.fontFamily}
+            onChange={(e) => setFontDraft(e.target.value)}
+            onBlur={(e) => {
+              const fontFamily = normalizeFontFamily(e.currentTarget.value);
+              setFontDraft(null);
+              setMermaidConfig((prev) => ({ ...prev, fontFamily }));
+            }}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
             className="mt-2 h-9 w-full rounded-lg border border-input bg-background/85 px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             placeholder="inherit"
           />
+          <p className="mt-1 text-xs text-muted-foreground">Applied on blur or Enter. Invalid font names use Inherit.</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {FONT_FAMILY_PRESETS.map((preset) => (
               <Button

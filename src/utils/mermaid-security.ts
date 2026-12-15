@@ -1,5 +1,8 @@
 import { normalizeRenderConfig } from '../config/mermaid-config';
 
+// Keep the application's source ceiling and Mermaid's fallback threshold aligned.
+export const MAX_DIAGRAM_TEXT_SIZE = 50_000;
+
 // The editor, not a document, owns Mermaid configuration. The secure keys
 // extend Mermaid's defaults; the source gate rejects configuration directives
 // before Mermaid parses them. Never pass unvalidated configuration through.
@@ -12,6 +15,7 @@ export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png') {
   return {
     startOnLoad: false,
     suppressErrorRendering: true,
+    maxTextSize: MAX_DIAGRAM_TEXT_SIZE,
     securityLevel: 'strict' as const,
     secure: [
       'secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges',
@@ -39,7 +43,7 @@ export class DiagramSecurityError extends Error {
 // strict mode, the inert image preview, output validation and production CSP
 // remain independent layers. Preserve the original source in the document.
 export function prepareMermaidSource(input: string): string {
-  if (input.length > 120_000) throw new DiagramSecurityError('The diagram is too large.');
+  if (input.length > MAX_DIAGRAM_TEXT_SIZE) throw new DiagramSecurityError('The diagram is too large.');
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input)) {
     throw new DiagramSecurityError('Unsupported control characters in diagram.');
   }
@@ -76,10 +80,18 @@ export function prepareMermaidSource(input: string): string {
   if (/<\/?[a-z][a-z0-9:-]*(?:\s|\/?>)/i.test(withoutBreaks) || /<!--|<!doctype|<\?/i.test(withoutBreaks)) {
     throw new DiagramSecurityError('Raw HTML is not allowed (line breaks are supported).');
   }
-  if (/\burl\s*\(|@(?:import|font-face)\b|(?:-webkit-)?image-set\s*\(|!\[[^\]]*\]\s*\(/i.test(code)
-    || /@\{[^}]*\b(?:img|image)\s*:/is.test(code)) {
+  // Mermaid parses node metadata as YAML and can load an image before its SVG
+  // is available for validation. Reject the entire unvalidated syntax, not
+  // individual key spellings (quoted, escaped, multiline, etc.).
+  if (/@\s*\{/.test(code)) {
+    throw new DiagramSecurityError('Extended node/edge metadata is not supported.');
+  }
+  if (/\burl\s*\(|@(?:import|font-face)\b|(?:-webkit-)?image-set\s*\(|!\[[^\]]*\]\s*\(/i.test(code)) {
     throw new DiagramSecurityError('External images, fonts and CSS resources are not allowed.');
   }
+  // Title re-encoding can grow the source. Mermaid 11.14 preprocessing then
+  // removes front matter/comments or makes length-preserving substitutions.
+  if (code.length > MAX_DIAGRAM_TEXT_SIZE) throw new DiagramSecurityError('The diagram is too large.');
   return code;
 }
 

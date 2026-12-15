@@ -1,4 +1,5 @@
 import { type MermaidRenderConfig } from '../MermaidViewer';
+import { normalizeRenderConfig } from '../config/mermaid-config';
 
 export interface GalleryDiagramSummary {
   id: string;
@@ -68,7 +69,7 @@ export async function listGalleryDiagrams(params?: { q?: string; tag?: string; p
 export async function getGalleryDiagram(id: string) {
   const response = await fetch(`/api/diagrams/${encodeURIComponent(id)}`);
   const payload = await expectOk<GalleryDetailResponse>(response);
-  return payload.item;
+  return { ...payload.item, config: normalizeRenderConfig(payload.item.config) };
 }
 
 export async function publishDiagramToGallery(input: {
@@ -83,7 +84,7 @@ export async function publishDiagramToGallery(input: {
     headers: {
       'content-type': 'application/json',
     },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, config: normalizeRenderConfig(input.config) }),
   });
 
   return expectOk<GalleryCreateResponse>(response);

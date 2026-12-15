@@ -78,6 +78,7 @@ test('valid rendered SVG can be downloaded without active hyperlinks or injected
 });
 
 test('static SVG validator rejects active elements, CSS resources and XML reinterpretation', async ({ page }) => {
+  test.skip(process.env.FLOW_CANVAS_E2E_PREVIEW === '1', 'Direct source-module import requires Vite dev.');
   await page.goto('/');
   // Exercise the production validator in a real browser, independent of whether
   // Mermaid's own sanitizer already removes any of these fixtures.
@@ -114,4 +115,96 @@ test('static SVG validator rejects active elements, CSS resources and XML reinte
   expect(result.valid).not.toContain('https://example.invalid/');
   expect(result.valid).toContain('url(#arrow)');
   expect(result.width).toBeGreaterThan(0);
+});
+
+test('blocks image metadata before any same-origin or external image request', async ({ page }) => {
+  const requests: string[] = [];
+  await page.route('**/security-pixel.png', async (route) => {
+    requests.push(route.request().url());
+    await route.abort();
+  });
+  await page.goto('/');
+  await editor(page).fill(normal);
+  await expectStaticPreview(page);
+  for (const metadata of [
+    '@{img: "/security-pixel.png"}',
+    '@{"img": "/security-pixel.png"}',
+    "@{'img': '/security-pixel.png'}",
+    '@{\n  "img": "/security-pixel.png"\n}',
+    '@{"\\x69mg": "https://example.invalid/security-pixel.png"}',
+  ]) {
+    await editor(page).fill(normal + '\nA' + metadata);
+    await expect(page.getByTestId('preview-error')).toContainText('Extended node/edge metadata');
+    await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
+    await expect(page.locator('[data-flowcanvas-render-host]')).toHaveCount(0);
+    await editor(page).fill(normal);
+    await expectStaticPreview(page);
+  }
+  expect(requests).toEqual([]);
+});
+
+test('rejects oversized diagrams instead of exporting Mermaid fallback output', async ({ page }) => {
+  await page.goto('/');
+  const prefix = normal + '\n%% ';
+  const exact = prefix + 'x'.repeat(50_000 - prefix.length);
+  await editor(page).fill(exact);
+  await expectStaticPreview(page);
+  await editor(page).fill('flowchart TD\nA[' + 'x'.repeat(50_000) + ']');
+  await expect(page.getByTestId('preview-error')).toContainText('The diagram is too large');
+  await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
+  await editor(page).fill(normal);
+  await expectStaticPreview(page);
+});
+
+test('normalizes legacy IndexedDB settings and commits only validated font input', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async ({ code, config }) => {
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('flowcanvas.local-gallery.v1', 1);
+      open.onupgradeneeded = () => {
+        const store = open.result.createObjectStore('diagrams', { keyPath: 'id' });
+        store.createIndex('updatedAt', 'updatedAt');
+        store.createIndex('title', 'title');
+      };
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('diagrams', 'readwrite');
+        tx.objectStore('diagrams').put({ id: 'legacy', title: 'Legacy fixture', description: '', tags: [], code, config, createdAt: 1, updatedAt: 1 });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }, { code: normal, config });
+  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await expect(editor(page)).toHaveValue(normal);
+  await page.getByRole('tab', { name: 'Config' }).click();
+  const font = page.getByLabel('Font Family');
+  await expect(font).toHaveValue('inherit');
+  await font.fill('"Fira Code", monospace');
+  await font.press('Enter');
+  await expect(font).toHaveValue('"Fira Code", monospace');
+  await font.fill('Arial; color:red');
+  await font.press('Enter');
+  await expect(font).toHaveValue('inherit');
+  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('button', { name: 'Update Local' }).click();
+  await expect(page.getByText('Saved "Legacy fixture" locally', { exact: true })).toBeVisible();
+  const saved = await page.evaluate(async () => new Promise<unknown>((resolve, reject) => {
+    const open = indexedDB.open('flowcanvas.local-gallery.v1', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const request = db.transaction('diagrams', 'readonly').objectStore('diagrams').get('legacy');
+      request.onsuccess = () => { db.close(); resolve(request.result.config); };
+      request.onerror = () => { db.close(); reject(request.error); };
+    };
+  }));
+  expect(saved).toEqual({ ...config, securityLevel: 'strict', fontFamily: 'inherit' });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Config' }).click();
+  await expect(page.getByLabel('Font Family')).toHaveValue('inherit');
 });

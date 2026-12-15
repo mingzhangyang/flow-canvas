@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CONFIG_PRESETS, normalizeFontFamily, normalizeRenderConfig, SECURITY_LEVEL_OPTIONS } from '../../src/config/mermaid-config';
-import { createSecureMermaidConfig, DiagramSecurityError, prepareMermaidSource } from '../../src/utils/mermaid-security';
+import { createSecureMermaidConfig, DiagramSecurityError, MAX_DIAGRAM_TEXT_SIZE, prepareMermaidSource } from '../../src/utils/mermaid-security';
 import { createDraft, getInitialAppState } from '../../src/utils/persistence';
 
 const ordinary = 'flowchart TD\nA[Start] --> B[Done]';
@@ -76,5 +76,31 @@ test('rejects common active markup and resource forms before render', () => {
     assert.throws(() => prepareMermaidSource(ordinary + '\n' + source), DiagramSecurityError);
   }
   assert.throws(() => prepareMermaidSource('\u0000' + ordinary), DiagramSecurityError);
-  assert.throws(() => prepareMermaidSource('a'.repeat(120001)), DiagramSecurityError);
+  assert.throws(() => prepareMermaidSource('a'.repeat(MAX_DIAGRAM_TEXT_SIZE + 1)), DiagramSecurityError);
+});
+
+test('rejects all extended metadata before Mermaid can parse image keys', () => {
+  for (const metadata of [
+    '@{img: "/security-pixel.png"}',
+    '@{"img": "/security-pixel.png"}',
+    "@{'img': '/security-pixel.png'}",
+    '@{\n  "img": "/security-pixel.png"\n}',
+    '@{"\\x69mg": "/security-pixel.png"}',
+    '@{shape: rect}',
+  ]) {
+    assert.throws(() => prepareMermaidSource(ordinary + '\nA' + metadata), DiagramSecurityError);
+  }
+});
+
+test('source ceiling agrees with both renderer configurations and checks prepared text', () => {
+  for (const kind of ['svg', 'png'] as const) {
+    assert.equal(createSecureMermaidConfig({}, kind).maxTextSize, MAX_DIAGRAM_TEXT_SIZE);
+  }
+  const exact = ordinary + '\n%% ' + 'x'.repeat(MAX_DIAGRAM_TEXT_SIZE - ordinary.length - 4);
+  assert.equal(exact.length, MAX_DIAGRAM_TEXT_SIZE);
+  assert.equal(prepareMermaidSource(exact), exact);
+  assert.throws(() => prepareMermaidSource(exact + 'x'), DiagramSecurityError);
+  const title = '---\ntitle: Test\n---\n' + ordinary + '\n%% ';
+  const expands = title + 'x'.repeat(MAX_DIAGRAM_TEXT_SIZE - title.length);
+  assert.throws(() => prepareMermaidSource(expands), DiagramSecurityError);
 });
