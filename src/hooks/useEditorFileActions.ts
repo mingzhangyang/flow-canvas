@@ -1,17 +1,18 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
-import { buildShareUrl } from '../utils/persistence';
+import { buildShareUrl, DEFAULT_DIAGRAM_FILE_NAME } from '../utils/persistence';
 import { type MermaidRenderConfig } from '../MermaidViewer';
 
-export const DEFAULT_DIAGRAM_FILE_NAME = 'untitled.mmd';
+export { DEFAULT_DIAGRAM_FILE_NAME } from '../utils/persistence';
 
 interface UseEditorFileActionsParams {
   code: string;
   mermaidConfig: MermaidRenderConfig;
-  setCode: (value: string) => void;
   currentFileName: string;
-  hasUnsavedChanges: boolean;
   confirmDiscardChanges: (action: string) => boolean;
-  markReset: (fileName: string) => void;
+  beginFileRead: () => unknown;
+  isCurrentFileRead: (token: unknown) => boolean;
+  replaceFile: (code: string, fileName: string) => void;
+  onFileStatus: (message: string) => void;
   markSaved: (fileName: string) => void;
   activateCodeTab: () => void;
   focusMobileEditor: () => void;
@@ -48,17 +49,19 @@ function downloadTextFile(contents: string, fileName: string) {
 export function useEditorFileActions({
   code,
   mermaidConfig,
-  setCode,
   currentFileName,
-  hasUnsavedChanges,
   confirmDiscardChanges,
-  markReset,
+  beginFileRead,
+  isCurrentFileRead,
+  replaceFile,
+  onFileStatus,
   markSaved,
   activateCodeTab,
   focusMobileEditor,
 }: UseEditorFileActionsParams) {
   const [shareStatus, setShareStatus] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const readSequence = useRef(0);
 
   useEffect(() => {
     if (!shareStatus) return;
@@ -67,35 +70,43 @@ export function useEditorFileActions({
   }, [shareStatus]);
 
   const handleNewFile = () => {
-    if (hasUnsavedChanges && !confirmDiscardChanges('creating a new diagram')) {
+    if (!confirmDiscardChanges('creating a new diagram')) {
       return false;
     }
-    setCode('');
-    markReset(DEFAULT_DIAGRAM_FILE_NAME);
+    replaceFile('', DEFAULT_DIAGRAM_FILE_NAME);
     activateCodeTab();
     return true;
   };
 
   const handleOpenFile = () => {
-    if (hasUnsavedChanges && !confirmDiscardChanges('opening another file')) {
+    if (!confirmDiscardChanges('opening another file')) {
       return false;
     }
-    fileInputRef.current?.click();
+    if (!fileInputRef.current) return false;
+    fileInputRef.current.click();
     return true;
   };
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
-
+    input.value = '';
+    const sequence = ++readSequence.current;
+    const token = beginFileRead();
     try {
       const fileText = await file.text();
-      setCode(fileText);
-      markReset(normalizeFileName(file.name, DEFAULT_DIAGRAM_FILE_NAME));
+      if (sequence !== readSequence.current || !isCurrentFileRead(token)) {
+        onFileStatus('File open cancelled because the document changed while reading.');
+        return;
+      }
+      replaceFile(fileText, normalizeFileName(file.name, DEFAULT_DIAGRAM_FILE_NAME));
       activateCodeTab();
       focusMobileEditor();
-    } finally {
-      event.target.value = '';
+    } catch {
+      if (sequence === readSequence.current && isCurrentFileRead(token)) {
+        onFileStatus('Could not read the selected file. Your current diagram was not replaced.');
+      }
     }
   };
 

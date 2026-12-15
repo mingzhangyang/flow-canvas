@@ -20,6 +20,7 @@ interface AppLayoutProps {
   onMobileViewChange: (view: MobileView) => void;
   onOpenMobileMenu: () => void;
   editorPanel: ReactNode;
+  draftNotice?: ReactNode;
   code: string;
   mermaidConfig: MermaidRenderConfig;
   onCopyShareLink: () => void;
@@ -31,6 +32,7 @@ export function AppLayout({
   onMobileViewChange,
   onOpenMobileMenu,
   editorPanel,
+  draftNotice,
   code,
   mermaidConfig,
   onCopyShareLink,
@@ -48,7 +50,8 @@ export function AppLayout({
         onOpenMenu={onOpenMobileMenu}
       />
 
-      <div className="relative z-10 flex flex-grow overflow-hidden p-2 md:p-3">
+      {draftNotice}
+      <div className="relative z-10 flex min-h-0 flex-grow overflow-hidden p-2 md:p-3">
         {isDesktop ? (
           <div className="flex w-full h-full">
             <ResizablePanelGroup direction="horizontal">

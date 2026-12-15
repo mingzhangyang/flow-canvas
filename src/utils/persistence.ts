@@ -3,6 +3,9 @@ import { DEFAULT_MERMAID_CONFIG, isMermaidSecurityLevel, isMermaidTheme } from '
 
 const CODE_STORAGE_KEY = 'flowcanvas.code.v1';
 const CONFIG_STORAGE_KEY = 'flowcanvas.config.v1';
+export const DRAFT_STORAGE_KEY = 'flowcanvas.draft.v2';
+const SHARED_DRAFT_PREFIX = 'flowcanvas.shared-draft.v1:';
+export const DEFAULT_DIAGRAM_FILE_NAME = 'untitled.mmd';
 const THEME_STORAGE_KEY = 'flowcanvas.theme.v1';
 const SHARE_STATE_VERSION = 2;
 
@@ -12,10 +15,91 @@ interface ShareStatePayloadV2 {
   config?: Partial<MermaidRenderConfig>;
 }
 
-export interface InitialAppState {
+// A single record is committed for code, configuration and recovery metadata.
+// Local and shared drafts use different stores: a shared copy is tab-scoped.
+export interface DraftSnapshot {
   code: string;
   mermaidConfig: MermaidRenderConfig;
-  isFromShareLink: boolean;
+  currentFileName: string;
+  currentLocalDiagramId: string | null;
+  // The library revision is independent of file-export timestamps.
+  localDiagramRevision: number | null;
+  lastSavedAt: number | null;
+  isDirty: boolean;
+}
+
+export interface DraftWorkspace {
+  draft: DraftSnapshot;
+  sharePath: string | null;
+  pendingSharedId: string | null;
+  loadError: string | null;
+  storageWarning: string | null;
+  volatile: boolean;
+}
+
+export function createDraft(code: string, mermaidConfig = DEFAULT_MERMAID_CONFIG): DraftSnapshot {
+  return {
+    code,
+    mermaidConfig,
+    currentFileName: DEFAULT_DIAGRAM_FILE_NAME,
+    currentLocalDiagramId: null,
+    localDiagramRevision: null,
+    lastSavedAt: null,
+    isDirty: false,
+  };
+}
+
+function readStorage(key: string, shared = false): { value: string | null; failed: boolean } {
+  if (typeof window === 'undefined') return { value: null, failed: false };
+  try {
+    return { value: (shared ? window.sessionStorage : window.localStorage).getItem(key), failed: false };
+  } catch {
+    return { value: null, failed: true };
+  }
+}
+
+function writeStorage(key: string, value: string, shared = false) {
+  if (typeof window === 'undefined') return false;
+  try {
+    (shared ? window.sessionStorage : window.localStorage).setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storageKey(sharePath: string | null) {
+  return sharePath === null ? DRAFT_STORAGE_KEY : SHARED_DRAFT_PREFIX + sharePath;
+}
+
+export function persistDraft(draft: DraftSnapshot, sharePath: string | null) {
+  return writeStorage(storageKey(sharePath), JSON.stringify({ v: 2, ...draft }), sharePath !== null);
+}
+
+function parseDraft(raw: string | null): DraftSnapshot | null {
+  if (raw === null) return null;
+  try {
+    const value = JSON.parse(raw);
+    if (!value || value.v !== 2 || typeof value.code !== 'string'
+      || typeof value.currentFileName !== 'string' || !value.currentFileName.trim()
+      || !(value.currentLocalDiagramId === null || (typeof value.currentLocalDiagramId === 'string' && value.currentLocalDiagramId.length > 0))
+      || !(value.lastSavedAt === null || (Number.isFinite(value.lastSavedAt) && value.lastSavedAt >= 0 && value.lastSavedAt <= 8.64e15))
+      || typeof value.isDirty !== 'boolean' || !value.mermaidConfig || typeof value.mermaidConfig !== 'object') return null;
+    return {
+      code: value.code,
+      mermaidConfig: normalizeMermaidConfig(value.mermaidConfig),
+      currentFileName: value.currentFileName,
+      currentLocalDiagramId: value.currentLocalDiagramId,
+      // Older snapshots may have a file-export timestamp, not a library revision.
+      // Recover their content, but fail closed on the next library update.
+      localDiagramRevision: value.currentLocalDiagramId && Number.isSafeInteger(value.localDiagramRevision)
+        && value.localDiagramRevision >= 0 ? value.localDiagramRevision : null,
+      lastSavedAt: value.lastSavedAt,
+      isDirty: value.isDirty,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function toBase64Url(value: string) {
@@ -55,13 +139,6 @@ function parseStoredMermaidConfig(stored: string | null): MermaidRenderConfig {
   }
 }
 
-function getStoredMermaidConfig() {
-  if (typeof window === 'undefined') {
-    return DEFAULT_MERMAID_CONFIG;
-  }
-  return parseStoredMermaidConfig(localStorage.getItem(CONFIG_STORAGE_KEY));
-}
-
 function normalizeMermaidConfig(config: Partial<MermaidRenderConfig> | undefined): MermaidRenderConfig {
   return parseStoredMermaidConfig(JSON.stringify(config ?? {}));
 }
@@ -89,72 +166,57 @@ function decodeLegacyCode(codeValue: string): string | null {
   }
 }
 
-export function getInitialAppState(defaultCode: string): InitialAppState {
-  if (typeof window === 'undefined') {
-    return {
-      code: defaultCode,
-      mermaidConfig: DEFAULT_MERMAID_CONFIG,
-      isFromShareLink: false,
-    };
+// Canonicalize the share identity without storing unrelated query parameters.
+export function getShareSource(location: Pick<Location, 'pathname' | 'search'>) {
+  const detail = location.pathname.match(/^\/d\/([a-z0-9_-]{6,64})$/i);
+  if (detail) return { path: `/d/${detail[1]}`, id: detail[1], code: '', config: undefined };
+  if (location.pathname !== '/') return null;
+  const params = new URLSearchParams(location.search);
+  const state = params.get('state');
+  const decoded = state ? decodeShareState(state) : null;
+  if (decoded && state) {
+    return { path: `/?${new URLSearchParams({ state })}`, id: null, code: decoded.code, config: decoded.config };
   }
-
-  const params = new URLSearchParams(window.location.search);
-  const storedCode = localStorage.getItem(CODE_STORAGE_KEY) || defaultCode;
-  const storedConfig = getStoredMermaidConfig();
-
-  const stateFromUrl = params.get('state');
-  if (stateFromUrl) {
-    const parsedShareState = decodeShareState(stateFromUrl);
-    if (parsedShareState) {
-      return {
-        code: parsedShareState.code,
-        mermaidConfig: parsedShareState.config ? normalizeMermaidConfig(parsedShareState.config) : storedConfig,
-        isFromShareLink: true,
-      };
-    }
+  const legacy = params.get('code');
+  if (legacy !== null) {
+    const code = decodeLegacyCode(legacy);
+    if (code !== null) return { path: `/?${new URLSearchParams({ code: legacy })}`, id: null, code, config: undefined };
   }
+  return null;
+}
 
-  const legacyCodeFromUrl = params.get('code');
-  if (legacyCodeFromUrl) {
-    const decodedLegacyCode = decodeLegacyCode(legacyCodeFromUrl);
-    if (decodedLegacyCode !== null) {
-      return {
-        code: decodedLegacyCode,
-        mermaidConfig: storedConfig,
-        isFromShareLink: true,
-      };
-    }
+export function getInitialAppState(defaultCode: string, location?: Pick<Location, 'pathname' | 'search'>): DraftWorkspace {
+  const source = getShareSource(location ?? (typeof window === 'undefined' ? { pathname: '/', search: '' } : window.location));
+  const sharePath = source?.path ?? null;
+  const stored = readStorage(storageKey(sharePath), sharePath !== null);
+  const recovered = parseDraft(stored.value);
+  let warning = stored.failed ? 'Draft storage is unavailable. Save a file or local library copy to keep your work.' : null;
+  if (stored.value !== null && !recovered) warning = 'Stored draft could not be recovered. Review the fallback before editing.';
+  let draft = recovered;
+  if (!draft && source) {
+    // Never display the private local draft as the loading/failure placeholder for a share.
+    draft = createDraft(source.code, normalizeMermaidConfig(source.config));
+  } else if (!draft) {
+    // Read v1 only as a migration fallback; an intentionally empty string is data.
+    const legacyCode = readStorage(CODE_STORAGE_KEY);
+    const legacyConfig = readStorage(CONFIG_STORAGE_KEY);
+    if (legacyCode.failed || legacyConfig.failed) warning = 'Draft storage is unavailable. Save a file or local library copy to keep your work.';
+    draft = createDraft(legacyCode.value ?? defaultCode, parseStoredMermaidConfig(legacyConfig.value));
   }
-
   return {
-    code: storedCode,
-    mermaidConfig: storedConfig,
-    isFromShareLink: false,
+    draft,
+    sharePath,
+    pendingSharedId: recovered ? null : source?.id ?? null,
+    loadError: null,
+    storageWarning: warning,
+    volatile: false,
   };
-}
-
-export function getInitialCode(defaultCode: string) {
-  return getInitialAppState(defaultCode).code;
-}
-
-export function getInitialMermaidConfig() {
-  return getStoredMermaidConfig();
-}
-
-export function persistCode(code: string) {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(CODE_STORAGE_KEY, code);
-}
-
-export function persistMermaidConfig(config: MermaidRenderConfig) {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
 }
 
 export function getInitialDarkMode() {
   if (typeof window === 'undefined') return false;
 
-  const stored = localStorage.getItem(THEME_STORAGE_KEY);
+  const stored = readStorage(THEME_STORAGE_KEY).value;
   if (stored === 'dark') return true;
   if (stored === 'light') return false;
 
@@ -163,7 +225,7 @@ export function getInitialDarkMode() {
 
 export function persistDarkMode(isDark: boolean) {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+  writeStorage(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
 }
 
 export function buildShareUrl(code: string, config: MermaidRenderConfig) {
@@ -173,8 +235,5 @@ export function buildShareUrl(code: string, config: MermaidRenderConfig) {
     config,
   };
   const encodedState = toBase64Url(JSON.stringify(payload));
-  const path = (window.location.pathname.startsWith('/d/') || window.location.pathname === '/gallery')
-    ? '/'
-    : window.location.pathname;
-  return `${window.location.origin}${path}?state=${encodedState}`;
+  return `${window.location.origin}/?state=${encodedState}`;
 }

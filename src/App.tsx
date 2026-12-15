@@ -6,11 +6,11 @@ import { type MobileView } from './components/MobileTopBar';
 import { AppLayout } from './components/AppLayout';
 import { GalleryPage } from './components/GalleryPage';
 import { InfoPage, type InfoPageKind } from './components/InfoPage';
-import { getInitialAppState, getInitialDarkMode, persistCode, persistDarkMode, persistMermaidConfig } from './utils/persistence';
+import { createDraft, getInitialAppState, getInitialDarkMode, getShareSource, persistDraft, persistDarkMode, type DraftSnapshot, type DraftWorkspace } from './utils/persistence';
 import { DEFAULT_DIAGRAM_FILE_NAME, useEditorFileActions } from './hooks/useEditorFileActions';
 import { DEFAULT_MERMAID_CONFIG, isMermaidSecurityLevel, isMermaidTheme } from './config/mermaid-config';
 import { getGalleryDiagram, publishDiagramToGallery, type GalleryDiagramDetail } from './api/gallery';
-import { getLocalDiagram, saveLocalDiagram, type LocalDiagram } from './utils/local-gallery';
+import { LocalDiagramConflictError, saveLocalDiagram, type LocalDiagram } from './utils/local-gallery';
 
 type AppRoute = 'editor' | 'gallery' | InfoPageKind;
 
@@ -59,28 +59,57 @@ function titleToFileName(title: string) {
 }
 
 export default function App() {
-  const [initialAppState] = useState(() => getInitialAppState(EXAMPLES[0].code));
+  const [workspace, setWorkspace] = useState(() => getInitialAppState(EXAMPLES[0].code));
+  const workspaceRef = useRef(workspace);
+  // Content edits create new snapshots without replacing the document lineage.
+  const documentLineageRef = useRef(0);
+  const { draft, sharePath, pendingSharedId, storageWarning, loadError } = workspace;
+  const { code, mermaidConfig, isDirty, currentFileName, currentLocalDiagramId, lastSavedAt } = draft;
   const [route, setRoute] = useState<AppRoute>(() => getRouteFromPath(window.location.pathname));
-  const [code, setCode] = useState(initialAppState.code);
   const [activeTab, setActiveTab] = useState<EditorTab>('code');
   const [isDark, setIsDark] = useState(() => getInitialDarkMode());
   const [mobileView, setMobileView] = useState<MobileView>('preview');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [mermaidConfig, setMermaidConfig] = useState<MermaidRenderConfig>(initialAppState.mermaidConfig);
-  const [isDirty, setIsDirty] = useState(false);
-  const [currentFileName, setCurrentFileName] = useState(DEFAULT_DIAGRAM_FILE_NAME);
-  const [currentLocalDiagramId, setCurrentLocalDiagramId] = useState<string | null>(null);
-  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [galleryStatus, setGalleryStatus] = useState('');
   const [isPublishingToGallery, setIsPublishingToGallery] = useState(false);
-  const initialShareCodeRef = useRef(initialAppState.isFromShareLink ? initialAppState.code : null);
-  const initialShareConfigRef = useRef(initialAppState.isFromShareLink ? { ...initialAppState.mermaidConfig } : null);
-  const canPersistSharedCodeRef = useRef(!initialAppState.isFromShareLink);
-  const canPersistSharedConfigRef = useRef(!initialAppState.isFromShareLink);
+  // Update the ref synchronously so asynchronous work can reject stale completions.
+  // Storage writes happen outside React state updaters, including under StrictMode.
+  const installWorkspace = (next: DraftWorkspace, preserveLineage = false) => {
+    if (!preserveLineage) documentLineageRef.current += 1;
+    workspaceRef.current = next;
+    setWorkspace(next);
+  };
+
+  const commitDraft = (patch: Partial<DraftSnapshot>, replacesDocument = false) => {
+    const base = workspaceRef.current;
+    const nextDraft = { ...base.draft, ...patch };
+    const saved = persistDraft(nextDraft, base.sharePath);
+    installWorkspace({
+      ...base,
+      draft: nextDraft,
+      pendingSharedId: null,
+      loadError: null,
+      storageWarning: saved ? null : 'Autosave failed. Your current draft is not fully backed up; save a file or local library copy.',
+      volatile: !saved,
+    }, !replacesDocument);
+  };
 
   const confirmDiscardChanges = (action: string) => {
-    if (!isDirty) return true;
+    if (!workspaceRef.current.draft.isDirty && !workspaceRef.current.volatile) return true;
     return window.confirm(`Discard unsaved changes before ${action}?`);
+  };
+
+  const confirmWorkspaceSwitch = () => !workspaceRef.current.volatile
+    || window.confirm('Autosave failed. Leave this diagram and discard the in-memory changes?');
+
+  // Install one whole snapshot when changing documents; code and metadata never
+  // get persisted independently. Starting an import also invalidates a pending share.
+  const beginFileRead = () => {
+    const current = workspaceRef.current;
+    if (current.pendingSharedId) {
+      installWorkspace({ ...current, pendingSharedId: null, loadError: 'Shared load interrupted. Reload to retry.' });
+    }
+    return workspaceRef.current;
   };
 
   const {
@@ -95,44 +124,39 @@ export default function App() {
   } = useEditorFileActions({
     code,
     mermaidConfig,
-    setCode,
     currentFileName,
-    hasUnsavedChanges: isDirty,
     confirmDiscardChanges,
-    markReset: (fileName) => {
-      setCurrentFileName(fileName);
-      setCurrentLocalDiagramId(null);
-      setLastSavedAt(null);
-      setIsDirty(false);
-    },
-    markSaved: (fileName) => {
-      setCurrentFileName(fileName);
-      setLastSavedAt(Date.now());
-      setIsDirty(false);
-    },
+    beginFileRead,
+    isCurrentFileRead: (token) => token === workspaceRef.current
+      && getRouteFromPath(window.location.pathname) === 'editor'
+      && (getShareSource(window.location)?.path ?? null) === workspaceRef.current.sharePath,
+    replaceFile: (fileCode, fileName) => commitDraft({
+      code: fileCode,
+      currentFileName: fileName,
+      currentLocalDiagramId: null,
+      localDiagramRevision: null,
+      lastSavedAt: null,
+      isDirty: false,
+    }, true),
+    markSaved: (fileName) => commitDraft({
+      currentFileName: fileName,
+      lastSavedAt: Date.now(),
+      isDirty: false,
+    }),
+    onFileStatus: setGalleryStatus,
     activateCodeTab: () => setActiveTab('code'),
     focusMobileEditor: () => setMobileView('editor'),
   });
 
   useEffect(() => {
-    if (!canPersistSharedCodeRef.current) {
-      if (code === initialShareCodeRef.current) {
-        return;
-      }
-      canPersistSharedCodeRef.current = true;
-    }
-    persistCode(code);
-  }, [code]);
-
-  useEffect(() => {
-    if (!canPersistSharedConfigRef.current) {
-      if (initialShareConfigRef.current && isSameMermaidConfig(mermaidConfig, initialShareConfigRef.current)) {
-        return;
-      }
-      canPersistSharedConfigRef.current = true;
-    }
-    persistMermaidConfig(mermaidConfig);
-  }, [mermaidConfig]);
+    if (!workspace.volatile) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [workspace.volatile]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
@@ -150,14 +174,21 @@ export default function App() {
   };
 
   const navigateToPath = (path: '/' | '/gallery' | '/about' | '/privacy' | '/terms') => {
-    if (window.location.pathname !== path) {
-      window.history.pushState(null, '', path);
+    const target = path === '/' ? workspaceRef.current.sharePath ?? '/' : path;
+    if (window.location.pathname + window.location.search !== target) {
+      window.history.pushState(null, '', target);
     }
     setRoute(getRouteFromPath(path));
     setIsMobileMenuOpen(false);
   };
 
-  const navigateToEditor = () => navigateToPath('/');
+  const returnToLocalDraft = () => {
+    if (!confirmWorkspaceSwitch()) return;
+    installWorkspace(getInitialAppState(EXAMPLES[0].code, { pathname: '/', search: '' }));
+    navigateToPath('/');
+    setActiveTab('code');
+    setGalleryStatus('');
+  };
   const navigateToGallery = () => navigateToPath('/gallery');
 
   const handleExampleChange = (name: string) => {
@@ -166,27 +197,25 @@ export default function App() {
     }
     const example = EXAMPLES.find((item) => item.name === name);
     if (example) {
-      setCode(example.code);
-      setCurrentFileName(DEFAULT_DIAGRAM_FILE_NAME);
-      setCurrentLocalDiagramId(null);
-      setLastSavedAt(null);
-      setIsDirty(false);
+      commitDraft({
+        code: example.code,
+        currentFileName: DEFAULT_DIAGRAM_FILE_NAME,
+        currentLocalDiagramId: null,
+        localDiagramRevision: null,
+        lastSavedAt: null,
+        isDirty: false,
+      }, true);
     }
   };
 
   const handleCodeChange = (value: string) => {
-    setCode(value);
-    setIsDirty(true);
+    commitDraft({ code: value, isDirty: true });
   };
 
   const handleMermaidConfigChange: Dispatch<SetStateAction<MermaidRenderConfig>> = (updater) => {
-    setMermaidConfig((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      if (!isSameMermaidConfig(prev, next)) {
-        setIsDirty(true);
-      }
-      return next;
-    });
+    const previous = workspaceRef.current.draft.mermaidConfig;
+    const next = typeof updater === 'function' ? updater(previous) : updater;
+    if (!isSameMermaidConfig(previous, next)) commitDraft({ mermaidConfig: next, isDirty: true });
   };
 
   const handleOpenMobileMenu = () => {
@@ -196,103 +225,112 @@ export default function App() {
     setIsMobileMenuOpen(true);
   };
 
-  const applyLoadedGalleryDiagram = (diagram: GalleryDiagramDetail) => {
-    setCode(diagram.code);
-    setMermaidConfig(toSafeMermaidConfig(diagram.config));
-    setCurrentFileName(titleToFileName(diagram.title));
-    setCurrentLocalDiagramId(null);
-    setLastSavedAt(null);
-    setIsDirty(false);
-    setActiveTab('code');
-    setMobileView('editor');
-  };
+  const galleryDraft = (diagram: GalleryDiagramDetail): DraftSnapshot => ({
+    ...createDraft(diagram.code, toSafeMermaidConfig(diagram.config)),
+    currentFileName: titleToFileName(diagram.title),
+  });
 
   const handleLoadFromGallery = (diagram: GalleryDiagramDetail) => {
-    if (isDirty && !confirmDiscardChanges('loading a gallery diagram')) {
+    if (window.location.pathname !== '/gallery' || workspaceRef.current !== workspace) return false;
+    if (!confirmWorkspaceSwitch()) return false;
+    const path = `/d/${encodeURIComponent(diagram.id)}`;
+    const next = getInitialAppState(EXAMPLES[0].code, { pathname: path, search: '' });
+    if (!next.sharePath) {
+      setGalleryStatus('Invalid shared diagram ID.');
       return false;
     }
-    applyLoadedGalleryDiagram(diagram);
-    navigateToEditor();
-    return true;
-  };
-
-  const applyLoadedLocalDiagram = (diagram: LocalDiagram) => {
-    setCode(diagram.code);
-    setMermaidConfig(toSafeMermaidConfig(diagram.config));
-    setCurrentFileName(titleToFileName(diagram.title));
-    setCurrentLocalDiagramId(diagram.id);
-    setLastSavedAt(diagram.updatedAt);
-    setIsDirty(false);
+    // An existing tab-local working copy takes precedence over the published original.
+    if (next.pendingSharedId) {
+      installWorkspace({ ...next, draft: galleryDraft(diagram), pendingSharedId: null });
+    } else installWorkspace(next);
+    navigateToPath('/');
     setActiveTab('code');
     setMobileView('editor');
+    setGalleryStatus('');
+    return true;
   };
 
   const handleLoadFromLocalLibrary = (diagram: LocalDiagram) => {
-    if (isDirty && !confirmDiscardChanges('loading a local diagram')) {
-      return false;
-    }
-    applyLoadedLocalDiagram(diagram);
+    if (workspaceRef.current !== workspace || getRouteFromPath(window.location.pathname) !== 'editor') return false;
+    if (!confirmDiscardChanges('loading a local diagram')) return false;
+    commitDraft({
+      code: diagram.code,
+      mermaidConfig: toSafeMermaidConfig(diagram.config),
+      currentFileName: titleToFileName(diagram.title),
+      currentLocalDiagramId: diagram.id,
+      localDiagramRevision: diagram.updatedAt,
+      lastSavedAt: diagram.updatedAt,
+      isDirty: false,
+    }, true);
+    setActiveTab('code');
+    setMobileView('editor');
     return true;
   };
 
-  const getDefaultLocalTitle = () => currentFileName.replace(/\.[^.]+$/, '') || 'Untitled Diagram';
-
   const handleSaveToLocalLibrary = async (forceCopy = false) => {
+    const originalWorkspace = workspaceRef.current;
+    const originalLineage = documentLineageRef.current;
+    const { code, mermaidConfig, currentLocalDiagramId, localDiagramRevision, currentFileName } = originalWorkspace.draft;
+    const isSameLinkedDocument = () => !forceCopy && currentLocalDiagramId !== null
+      && documentLineageRef.current === originalLineage
+      && workspaceRef.current.draft.currentLocalDiagramId === currentLocalDiagramId
+      && workspaceRef.current.draft.localDiagramRevision === localDiagramRevision;
     if (!code.trim()) {
       setGalleryStatus('Cannot save an empty diagram');
       return null;
     }
 
-    const shouldUpdateCurrent = Boolean(currentLocalDiagramId && !forceCopy);
-    let title = getDefaultLocalTitle();
-    let description = '';
-    let tags: string[] = [];
-
-    if (shouldUpdateCurrent && currentLocalDiagramId) {
-      try {
-        const existing = await getLocalDiagram(currentLocalDiagramId);
-        title = existing.title;
-        description = existing.description;
-        tags = existing.tags;
-      } catch {
-        // Fall back to current filename if the referenced local item was deleted.
+    let saved: LocalDiagram;
+    try {
+      if (currentLocalDiagramId && !forceCopy) {
+        saved = await saveLocalDiagram({
+          id: currentLocalDiagramId,
+          expectedUpdatedAt: localDiagramRevision,
+          code,
+          config: mermaidConfig,
+        });
+      } else {
+        const defaultTitle = currentFileName.replace(/\.[^.]+$/, '') || 'Untitled Diagram';
+        const titleInput = window.prompt('Local diagram title:', defaultTitle);
+        if (titleInput === null) return null;
+        const description = window.prompt('Description (optional):', '') ?? '';
+        const tagsInput = window.prompt('Tags (comma separated, optional):', '') ?? '';
+        saved = await saveLocalDiagram({
+          title: titleInput.trim() || defaultTitle,
+          description: description.trim(),
+          tags: tagsInput.split(',').map((item) => item.trim()).filter(Boolean),
+          code,
+          config: mermaidConfig,
+        });
       }
-    } else {
-      const titleInput = window.prompt('Local diagram title:', title);
-      if (titleInput === null) return null;
-
-      const descriptionInput = window.prompt('Description (optional):', '') ?? '';
-      const tagsInput = window.prompt('Tags (comma separated, optional):', '') ?? '';
-
-      title = titleInput.trim() || title;
-      description = descriptionInput.trim();
-      tags = tagsInput
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean);
+    } catch (error) {
+      if (error instanceof LocalDiagramConflictError && isSameLinkedDocument()) {
+        // Retain the working copy, but do not let a stale ID overwrite or resurrect a library item.
+        commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
+      }
+      throw error;
     }
 
-    const saved = await saveLocalDiagram({
-      id: shouldUpdateCurrent ? currentLocalDiagramId ?? undefined : undefined,
-      title,
-      description,
-      tags,
-      code,
-      config: mermaidConfig,
-    });
-
-    setCurrentLocalDiagramId(saved.id);
-    setCurrentFileName(titleToFileName(saved.title));
-    setLastSavedAt(saved.updatedAt);
-    setIsDirty(false);
+    // Only an unchanged snapshot may adopt the saved content metadata.
+    if (workspaceRef.current === originalWorkspace) {
+      commitDraft({
+        currentLocalDiagramId: saved.id,
+        localDiagramRevision: saved.updatedAt,
+        currentFileName: titleToFileName(saved.title),
+        lastSavedAt: saved.updatedAt,
+        isDirty: false,
+      });
+    } else if (isSameLinkedDocument()) {
+      // The library committed this document's previous snapshot. Advance only
+      // its revision; keep later edits, filename, export timestamp and dirty state.
+      commitDraft({ localDiagramRevision: saved.updatedAt });
+    }
     return saved;
   };
 
   const handleLocalDiagramDeleted = (id: string) => {
-    if (currentLocalDiagramId === id) {
-      setCurrentLocalDiagramId(null);
-      setLastSavedAt(null);
-      setIsDirty(true);
+    if (workspaceRef.current.draft.currentLocalDiagramId === id) {
+      commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
     }
   };
 
@@ -348,7 +386,7 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (route !== 'editor' || event.defaultPrevented) return;
       if (!(event.metaKey || event.ctrlKey)) return;
 
       const key = event.key.toLowerCase();
@@ -383,7 +421,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleCopyShareLink, handleNewFile, handleOpenFile, handleSaveAsFile, handleSaveFile]);
+  }, [route, handleCopyShareLink, handleNewFile, handleOpenFile, handleSaveAsFile, handleSaveFile]);
 
   useEffect(() => {
     if (mobileView !== 'editor') {
@@ -393,40 +431,57 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setRoute(getRouteFromPath(window.location.pathname));
+      const nextRoute = getRouteFromPath(window.location.pathname);
+      if (nextRoute === 'editor') {
+        const nextSharePath = getShareSource(window.location)?.path ?? null;
+        if (nextSharePath !== workspaceRef.current.sharePath) {
+          if (!confirmWorkspaceSwitch()) {
+            window.history.replaceState(null, '', workspaceRef.current.sharePath ?? '/');
+            setRoute('editor');
+            return;
+          }
+          installWorkspace(getInitialAppState(EXAMPLES[0].code));
+          setActiveTab('code');
+          setGalleryStatus('');
+        }
+      }
+      setRoute(nextRoute);
     };
-
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   useEffect(() => {
-    const detailMatch = window.location.pathname.match(/^\/d\/([a-z0-9_-]{6,64})$/i);
-    if (!detailMatch) return;
-
-    setRoute('editor');
-    const diagramId = detailMatch[1];
+    if (route !== 'editor' || !pendingSharedId) return;
+    const expected = workspaceRef.current;
     let cancelled = false;
-    setGalleryStatus('Loading shared diagram...');
-
     const loadSharedDiagram = async () => {
       try {
-        const diagram = await getGalleryDiagram(diagramId);
-        if (cancelled) return;
-        applyLoadedGalleryDiagram(diagram);
+        const diagram = await getGalleryDiagram(pendingSharedId);
+        if (cancelled || workspaceRef.current !== expected || getShareSource(window.location)?.path !== expected.sharePath) return;
+        installWorkspace({ ...expected, draft: galleryDraft(diagram), pendingSharedId: null, loadError: null });
+        setActiveTab('code');
+        setMobileView('editor');
         setGalleryStatus(`Loaded "${diagram.title}"`);
-      } catch (err: any) {
-        if (cancelled) return;
-        setGalleryStatus(err?.message || 'Failed to load shared diagram');
+      } catch (err: unknown) {
+        if (cancelled || workspaceRef.current !== expected || getShareSource(window.location)?.path !== expected.sharePath) return;
+        installWorkspace({
+          ...expected,
+          pendingSharedId: null,
+          loadError: err instanceof Error ? err.message : 'Failed to load shared diagram',
+        });
       }
     };
-
     void loadSharedDiagram();
+    return () => { cancelled = true; };
+  }, [route, pendingSharedId, sharePath]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const retrySharedLoad = () => {
+    const current = workspaceRef.current;
+    const source = getShareSource(window.location);
+    if (!source?.id || source.path !== current.sharePath) return;
+    installWorkspace({ ...current, loadError: null, pendingSharedId: source.id });
+  };
 
   const editorPanel = (
     <EditorPanel
@@ -501,6 +556,18 @@ export default function App() {
         onMobileViewChange={setMobileView}
         onOpenMobileMenu={handleOpenMobileMenu}
         editorPanel={editorPanel}
+        draftNotice={(sharePath || storageWarning) ? (
+          <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-2 text-xs">
+            <div className="min-w-0 flex-1 space-y-1">
+              {sharePath ? <p className="text-muted-foreground">Shared copy · Separate from your local draft. Changes are kept in this tab; save a copy to keep them.</p> : null}
+              {pendingSharedId ? <p role="status">Loading shared diagram...</p> : null}
+              {loadError ? <p role="alert" className="break-words text-destructive">{loadError}</p> : null}
+              {storageWarning ? <p role="alert" className="break-words text-destructive">{storageWarning}</p> : null}
+            </div>
+            {loadError && sharePath ? <button type="button" className="text-primary underline underline-offset-2" onClick={retrySharedLoad}>Retry</button> : null}
+            {sharePath ? <button type="button" className="text-primary underline underline-offset-2" onClick={returnToLocalDraft}>Return to local draft</button> : null}
+          </div>
+        ) : null}
         code={code}
         mermaidConfig={mermaidConfig}
         onCopyShareLink={handleCopyShareLink}
