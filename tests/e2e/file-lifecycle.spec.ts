@@ -36,7 +36,7 @@ test('supports autosave/new/open/save/share flows', async ({ page }) => {
   const source = 'graph TD\nA[Start] --> B[Done]';
   await editor.fill(source);
   await expect
-    .poll(async () => page.evaluate(() => localStorage.getItem('flowcanvas.code.v1')))
+    .poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('flowcanvas.draft.v2') || 'null')?.code))
     .toBe(source);
 
   await page.reload();
@@ -99,17 +99,16 @@ test('does not overwrite autosaved draft when opening shared link', async ({ pag
   }));
 
   await page.goto('/');
-  await page.evaluate((draft) => {
-    localStorage.setItem('flowcanvas.code.v1', draft);
-  }, localDraft);
+  await page.locator('textarea[aria-label="Mermaid code editor"]').fill(localDraft);
+  const before = await page.evaluate(() => localStorage.getItem('flowcanvas.draft.v2'));
 
   await page.goto(`/?state=${stateParam}`);
 
   const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
   await expect(editor).toHaveValue(sharedDraft);
   await expect
-    .poll(async () => page.evaluate(() => localStorage.getItem('flowcanvas.code.v1')))
-    .toBe(localDraft);
+    .poll(async () => page.evaluate(() => localStorage.getItem('flowcanvas.draft.v2')))
+    .toBe(before);
 });
 
 test('supports keyboard shortcuts for save, save as, share, and new', async ({ page }) => {
