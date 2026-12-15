@@ -2,6 +2,7 @@ import { type FC, useEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { renderMermaid } from './utils/mermaid-render';
 
 type MermaidTheme = 'default' | 'neutral' | 'dark' | 'forest' | 'base';
 type MermaidSecurityLevel = 'strict' | 'loose' | 'antiscript' | 'sandbox';
@@ -13,39 +14,77 @@ export interface MermaidRenderConfig {
   htmlLabels: boolean;
 }
 
+interface RenderSnapshot {
+  code: string;
+  config: MermaidRenderConfig;
+  svgCode: string;
+  error: string;
+}
+
+interface PreviewState {
+  svgCode: string;
+  error: string;
+  isGenerating: boolean;
+  canExport: boolean;
+}
+
 interface MermaidViewerProps {
   code: string;
   config: MermaidRenderConfig;
+  preview: PreviewState;
   onCopyShareLink: () => void;
   shareStatus: string;
 }
 
-type MermaidApi = (typeof import('mermaid'))['default'];
+// Owned by AppLayout, so switching between mobile Code and Preview does not
+// discard the last valid SVG or start a duplicate render.
+export function useMermaidRender(code: string, config: MermaidRenderConfig): PreviewState {
+  const [snapshot, setSnapshot] = useState<RenderSnapshot | null>(null);
+  const hasCode = Boolean(code.trim());
+  const isCurrent = snapshot !== null && snapshot.code === code && snapshot.config === config;
 
-let mermaidLoader: Promise<MermaidApi> | null = null;
+  useEffect(() => {
+    if (!code.trim()) {
+      setSnapshot(null);
+      return;
+    }
 
-async function loadMermaid() {
-  if (!mermaidLoader) {
-    mermaidLoader = import('mermaid').then((mod) => mod.default);
-  }
-  return mermaidLoader;
-}
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const svg = await renderMermaid(code, config, 'svg', () => cancelled);
+        if (!cancelled && svg !== null) {
+          setSnapshot({ code, config, svgCode: svg, error: '' });
+        }
+      } catch (error: unknown) {
+        if (!cancelled) {
+          const message = (error as { message?: unknown } | null)?.message;
+          setSnapshot((previous) => ({
+            code, config, svgCode: previous?.svgCode ?? '',
+            error: typeof message === 'string' && message ? message : 'Unable to render diagram.',
+          }));
+        }
+      }
+    }, 200);
 
-function buildMermaidConfig(config: MermaidRenderConfig) {
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [code, config]);
+
+  // Only report errors for the current source/config. While computing, the old
+  // image is visibly stale and cannot be exported as the current diagram.
+  const svgCode = hasCode ? snapshot?.svgCode ?? '' : '';
+  const error = hasCode && isCurrent ? snapshot.error : '';
   return {
-    startOnLoad: false,
-    theme: config.theme,
-    securityLevel: config.securityLevel,
-    themeVariables: {
-      fontFamily: config.fontFamily || 'inherit',
-    },
-    flowchart: {
-      htmlLabels: config.htmlLabels,
-    },
+    svgCode,
+    error,
+    isGenerating: hasCode && !isCurrent,
+    canExport: hasCode && isCurrent && !error && Boolean(svgCode),
   };
 }
 
-let idCounter = 0;
 const RESIZE_FIT_DEBOUNCE_MS = 120;
 
 function getSvgDimensions(svgCode: string) {
@@ -85,6 +124,7 @@ function getSvgDimensions(svgCode: string) {
 interface ViewerInnerProps {
   svgCode: string;
   error: string;
+  canExport: boolean;
   onCopyShareLink: () => void;
   shareStatus: string;
   code: string;
@@ -94,6 +134,7 @@ interface ViewerInnerProps {
 const ViewerInner: FC<ViewerInnerProps> = ({
   svgCode,
   error,
+  canExport,
   onCopyShareLink,
   shareStatus,
   code,
@@ -105,6 +146,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   const diagramRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const resizeTimerRef = useRef<number | null>(null);
+  const errorLine = error.match(/\bline\s+(\d+)\b/i)?.[1];
 
   const fitToView = () => {
     if (diagramRef.current) {
@@ -116,17 +158,17 @@ const ViewerInner: FC<ViewerInnerProps> = ({
 
   useEffect(() => {
     // Auto-fit rendered SVG into viewport after DOM updates.
-    if (svgCode && !error) {
+    if (svgCode) {
       const timer = setTimeout(() => {
         fitToView();
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [svgCode, error, zoomToElement, centerView]);
+  }, [svgCode, zoomToElement, centerView]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || !svgCode || error) return;
+    if (!viewport || !svgCode) return;
 
     const observer = new ResizeObserver(() => {
       if (resizeTimerRef.current !== null) {
@@ -146,7 +188,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
         resizeTimerRef.current = null;
       }
     };
-  }, [svgCode, error, zoomToElement, centerView]);
+  }, [svgCode, zoomToElement, centerView]);
 
   useEffect(() => {
     if (!actionStatus) return;
@@ -155,7 +197,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   }, [actionStatus]);
 
   const handleDownload = () => {
-    if (!svgCode) return;
+    if (!canExport) return;
     try {
       const blob = new Blob([svgCode], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -173,7 +215,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   };
 
   const handleDownloadPng = async () => {
-    if (!svgCode || isExportingPng) return;
+    if (!canExport || isExportingPng) return;
     setIsExportingPng(true);
 
     let svgUrl = '';
@@ -182,10 +224,8 @@ const ViewerInner: FC<ViewerInnerProps> = ({
     try {
       // Re-render without htmlLabels: SVG foreignObject elements taint the canvas,
       // causing canvas.toBlob() to throw a SecurityError.
-      const mermaid = await loadMermaid();
-      mermaid.initialize(buildMermaidConfig({ ...config, htmlLabels: false }));
-      const id = `mermaid-png-${Date.now()}-${idCounter++}`;
-      const { svg: exportSvg } = await mermaid.render(id, code);
+      const exportSvg = await renderMermaid(code, { ...config, htmlLabels: false }, 'png');
+      if (exportSvg === null) throw new Error('PNG render was cancelled.');
 
       const { width, height } = getSvgDimensions(exportSvg);
       const svgBlob = new Blob([exportSvg], { type: 'image/svg+xml;charset=utf-8' });
@@ -238,7 +278,24 @@ const ViewerInner: FC<ViewerInnerProps> = ({
 
   return (
     <>
-      <div className="pointer-events-none absolute bottom-24 right-5 z-20 flex flex-col items-end gap-2">
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-end gap-2 sm:inset-x-5 sm:bottom-5">
+        {error ? (
+          <section
+            data-testid="preview-error"
+            aria-label="Diagram error"
+            className="pointer-events-auto max-h-[min(34dvh,12rem)] w-full max-w-xl self-center overflow-y-auto overscroll-contain rounded-xl border border-destructive/35 bg-background/95 p-3 text-xs text-destructive shadow-lg"
+          >
+            <div role="alert">
+              <p className="font-semibold">Syntax error{errorLine ? ` · Line ${errorLine}` : ''}</p>
+              <p className="mt-1 line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{error.split(/\r?\n/).find((line) => line.trim())}</p>
+            </div>
+            {svgCode ? <p className="mt-1 text-muted-foreground">Showing last valid preview</p> : null}
+            <details key={error} className="mt-1.5">
+              <summary className="cursor-pointer font-medium focus-visible:outline-ring">Details</summary>
+              <pre className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</pre>
+            </details>
+          </section>
+        ) : null}
         {actionStatus ? (
           <div
             role="status"
@@ -255,102 +312,97 @@ const ViewerInner: FC<ViewerInnerProps> = ({
             {shareStatus}
           </div>
         ) : null}
+
+        <div
+          className="pointer-events-auto flex max-w-full flex-wrap justify-end items-center gap-2 rounded-[1.75rem] border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
+          aria-label="Viewer controls"
+        >
+          <div className="flex items-center gap-1 rounded-[1.35rem] bg-muted/42 p-1 shadow-inner">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+              onClick={() => zoomOut()}
+              aria-label="Zoom out"
+              title="Zoom Out"
+            >
+              <ZoomOut className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+              onClick={() => zoomIn()}
+              aria-label="Zoom in"
+              title="Zoom In"
+            >
+              <ZoomIn className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+              onClick={fitToView}
+              aria-label="Fit diagram to view"
+              title="Fit to View"
+            >
+              <Maximize className="h-4 w-4" />
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-[1.35rem] bg-primary/8 p-1 shadow-inner">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="rounded-2xl px-2.5 text-primary hover:bg-primary/14 hover:text-primary"
+              onClick={onCopyShareLink}
+              aria-label="Copy share link"
+              title="Share"
+            >
+              <Link2 className="h-4 w-4" />
+              Share
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+              onClick={handleDownload}
+              aria-label="Download as SVG"
+              title="Download SVG"
+              disabled={!canExport}
+            >
+              <Download className="h-4 w-4" />
+              SVG
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
+              onClick={handleDownloadPng}
+              aria-label="Download as PNG"
+              title="Download PNG"
+              disabled={!canExport || isExportingPng}
+            >
+              <FileImage className="h-4 w-4" />
+              {isExportingPng ? 'PNG...' : 'PNG'}
+            </Button>
+          </div>
+        </div>
       </div>
 
-      <div
-        className="absolute bottom-5 right-5 z-10 flex max-w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-[1.75rem] border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
-        aria-label="Viewer controls"
-      >
-        <div className="flex items-center gap-1 rounded-[1.35rem] bg-muted/42 p-1 shadow-inner">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-            onClick={() => zoomOut()}
-            aria-label="Zoom out"
-            title="Zoom Out"
-          >
-            <ZoomOut className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-            onClick={() => zoomIn()}
-            aria-label="Zoom in"
-            title="Zoom In"
-          >
-            <ZoomIn className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-            onClick={fitToView}
-            aria-label="Fit diagram to view"
-            title="Fit to View"
-          >
-            <Maximize className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <div className="flex items-center gap-1 rounded-[1.35rem] bg-primary/8 p-1 shadow-inner">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="rounded-2xl px-2.5 text-primary hover:bg-primary/14 hover:text-primary"
-            onClick={onCopyShareLink}
-            aria-label="Copy share link"
-            title="Share"
-          >
-            <Link2 className="h-4 w-4" />
-            Share
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-            onClick={handleDownload}
-            aria-label="Download as SVG"
-            title="Download SVG"
-            disabled={!svgCode || !!error}
-          >
-            <Download className="h-4 w-4" />
-            SVG
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-            onClick={handleDownloadPng}
-            aria-label="Download as PNG"
-            title="Download PNG"
-            disabled={!svgCode || !!error || isExportingPng}
-          >
-            <FileImage className="h-4 w-4" />
-            {isExportingPng ? 'PNG...' : 'PNG'}
-          </Button>
-        </div>
-      </div>
-      
-      <div ref={viewportRef} className="absolute inset-0 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing">
+      <div ref={viewportRef} data-testid="preview-viewport" className="absolute inset-0 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing">
         <TransformComponent
           wrapperClass="w-full h-full"
           wrapperStyle={{ width: '100%', height: '100%' }}
           contentClass="w-max h-max p-12"
         >
-            {svgCode && !error ? (
+            {svgCode ? (
               <div
                 ref={diagramRef}
-                className="mermaid-wrapper transition-opacity duration-300 [&>svg]:max-w-none"
+                className={`mermaid-wrapper transition-opacity duration-300 [&>svg]:max-w-none ${canExport ? '' : 'opacity-60 pointer-events-none'}`}
                 dangerouslySetInnerHTML={{ __html: svgCode }}
               />
-            ) : error ? (
-              <div className="fc-surface-soft m-auto flex w-full max-w-lg flex-col items-center justify-center border-destructive/30 bg-destructive/10 p-5 text-center font-mono text-sm text-destructive">
-                <p className="font-semibold mb-2">Syntax Error</p>
-                <pre className="whitespace-pre-wrap text-xs text-left w-full max-h-56 overflow-auto">{error}</pre>
-              </div>
-            ) : (
+            ) : error ? null : (
               <div className="fc-surface-soft fc-brand-wash m-auto flex w-full max-w-md flex-col items-center justify-center gap-1.5 border-dashed p-6 text-center text-muted-foreground">
                   <p className="text-sm font-semibold text-foreground">Ready to render</p>
                   <p className="text-xs">Type your Mermaid syntax to generate a diagram.</p>
@@ -362,54 +414,8 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   );
 };
 
-export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, onCopyShareLink, shareStatus }: MermaidViewerProps) => {
-  const [svgCode, setSvgCode] = useState<string>('');
-  const [error, setError] = useState<string>('');
-  
-  // Track previous code to avoid clearing the display if we don't need to.
-  // We simply update "isGenerating" based on internal state.
-  const [isGenerating, setIsGenerating] = useState(false);
-
-  useEffect(() => {
-    let isCancelled = false;
-    
-    if (!code.trim()) {
-      setSvgCode('');
-      setError('');
-      setIsGenerating(false);
-      return;
-    }
-
-    setIsGenerating(true);
-
-    const renderChart = async () => {
-      try {
-        const mermaid = await loadMermaid();
-        mermaid.initialize(buildMermaidConfig(config));
-        const id = `mermaid-svg-${Date.now()}-${idCounter++}`;
-        const { svg } = await mermaid.render(id, code);
-        
-        if (!isCancelled) {
-          setError('');
-          setSvgCode(svg);
-          setIsGenerating(false);
-        }
-      } catch (err: any) {
-        if (!isCancelled) {
-           setError(err?.message || 'Syntax Error');
-           setIsGenerating(false);
-        }
-      }
-    };
-    
-    // Slight debounce for compilation
-    const timeout = setTimeout(renderChart, 200);
-    
-    return () => {
-      isCancelled = true;
-      clearTimeout(timeout);
-    }
-  }, [code, config]);
+export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, preview, onCopyShareLink, shareStatus }) => {
+  const { svgCode, error, isGenerating, canExport } = preview;
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-dot-pattern">
@@ -428,7 +434,7 @@ export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, onCopyShar
         centerOnInit={true}
         limitToBounds={false}
       >
-        <ViewerInner svgCode={svgCode} error={error} onCopyShareLink={onCopyShareLink} shareStatus={shareStatus} code={code} config={config} />
+        <ViewerInner svgCode={svgCode} error={error} canExport={canExport} onCopyShareLink={onCopyShareLink} shareStatus={shareStatus} code={code} config={config} />
       </TransformWrapper>
     </div>
   );

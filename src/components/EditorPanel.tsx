@@ -1,4 +1,4 @@
-import { type ChangeEvent, type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { ChevronRight, FilePlus2, FolderOpen, Info, Library, Menu, Moon, Save, Share2, Sparkles, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -21,8 +21,6 @@ interface EditorPanelProps {
   setActiveTab: Dispatch<SetStateAction<EditorTab>>;
   mermaidConfig: MermaidRenderConfig;
   setMermaidConfig: Dispatch<SetStateAction<MermaidRenderConfig>>;
-  fileInputRef: RefObject<HTMLInputElement | null>;
-  onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onNewFile: () => boolean;
   onOpenFile: () => boolean;
   onSaveFile: () => boolean;
@@ -56,8 +54,6 @@ export function EditorPanel({
   setActiveTab,
   mermaidConfig,
   setMermaidConfig,
-  fileInputRef,
-  onFileChange,
   onNewFile,
   onOpenFile,
   onSaveFile,
@@ -306,14 +302,6 @@ export function EditorPanel({
 
   return (
     <>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".mmd,.mermaid,.txt,text/plain"
-        className="hidden"
-        onChange={onFileChange}
-      />
-
       <div className="relative z-30 hidden md:flex items-center justify-between gap-3 border-b border-border/60 bg-background/62 px-4 py-3 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
         <div className="flex items-center gap-3">
           <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-xl border border-primary/25 object-cover shadow-md shadow-primary/15" />
