@@ -41,6 +41,8 @@ export default function App() {
   const workspaceRef = useRef(workspace);
   // Content edits create new snapshots without replacing the document lineage.
   const documentLineageRef = useRef(0);
+  // Returning to the same URL must not revive work started before leaving it.
+  const navigationRef = useRef(0);
   const { draft, sharePath, pendingSharedId, storageWarning, loadError } = workspace;
   const { code, mermaidConfig, isDirty, currentFileName, currentLocalDiagramId, lastSavedAt } = draft;
   const [route, setRoute] = useState<AppRoute>(() => getRouteFromPath(window.location.pathname));
@@ -91,7 +93,14 @@ export default function App() {
     if (current.pendingSharedId) {
       installWorkspace({ ...current, pendingSharedId: null, loadError: 'Shared load interrupted. Reload to retry.' });
     }
-    return workspaceRef.current;
+    const expected = workspaceRef.current;
+    const navigation = navigationRef.current;
+    return {
+      isCurrentNavigation: () => navigationRef.current === navigation
+        && getRouteFromPath(window.location.pathname) === 'editor'
+        && (getShareSource(window.location)?.path ?? null) === expected.sharePath,
+      isCurrentDocument: () => workspaceRef.current === expected,
+    };
   };
 
   const {
@@ -109,22 +118,20 @@ export default function App() {
     currentFileName,
     confirmDiscardChanges,
     beginFileRead,
-    isCurrentFileRead: (token) => token === workspaceRef.current
-      && getRouteFromPath(window.location.pathname) === 'editor'
-      && (getShareSource(window.location)?.path ?? null) === workspaceRef.current.sharePath,
     replaceFile: (fileCode, fileName) => commitDraft({
       code: fileCode,
       currentFileName: fileName,
       currentLocalDiagramId: null,
       localDiagramRevision: null,
       lastSavedAt: null,
+      configDirty: false,
       isDirty: false,
     }, true),
-    markSaved: (fileName) => commitDraft({
-      currentFileName: fileName,
-      lastSavedAt: Date.now(),
-      isDirty: false,
-    }),
+    markSaved: (fileName) => {
+      const { configDirty } = workspaceRef.current.draft;
+      commitDraft({ currentFileName: fileName, lastSavedAt: Date.now(), isDirty: configDirty });
+      if (configDirty) setGalleryStatus('File contains code only. Save to Local to keep your settings.');
+    },
     onFileStatus: setGalleryStatus,
     activateCodeTab: () => setActiveTab('code'),
     focusMobileEditor: () => setMobileView('editor'),
@@ -158,6 +165,7 @@ export default function App() {
   const navigateToPath = (path: '/' | '/gallery' | '/about' | '/privacy' | '/terms') => {
     const target = path === '/' ? workspaceRef.current.sharePath ?? '/' : path;
     if (window.location.pathname + window.location.search !== target) {
+      navigationRef.current += 1;
       window.history.pushState(null, '', target);
     }
     setRoute(getRouteFromPath(path));
@@ -185,6 +193,7 @@ export default function App() {
         currentLocalDiagramId: null,
         localDiagramRevision: null,
         lastSavedAt: null,
+        configDirty: false,
         isDirty: false,
       }, true);
     }
@@ -197,7 +206,7 @@ export default function App() {
   const handleMermaidConfigChange: Dispatch<SetStateAction<MermaidRenderConfig>> = (updater) => {
     const previous = workspaceRef.current.draft.mermaidConfig;
     const next = reconcileRenderConfig(previous, typeof updater === 'function' ? updater(previous) : updater);
-    if (previous !== next) commitDraft({ mermaidConfig: next, isDirty: true });
+    if (previous !== next) commitDraft({ mermaidConfig: next, configDirty: true, isDirty: true });
   };
 
   const handleOpenMobileMenu = () => {
@@ -242,6 +251,7 @@ export default function App() {
       currentLocalDiagramId: diagram.id,
       localDiagramRevision: diagram.updatedAt,
       lastSavedAt: diagram.updatedAt,
+      configDirty: false,
       isDirty: false,
     }, true);
     setActiveTab('code');
@@ -288,7 +298,8 @@ export default function App() {
     } catch (error) {
       if (error instanceof LocalDiagramConflictError && isSameLinkedDocument()) {
         // Retain the working copy, but do not let a stale ID overwrite or resurrect a library item.
-        commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
+        // Its full backing snapshot is no longer guaranteed to contain these settings.
+        commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, configDirty: true, isDirty: true });
       }
       throw error;
     }
@@ -300,6 +311,7 @@ export default function App() {
         localDiagramRevision: saved.updatedAt,
         currentFileName: titleToFileName(saved.title),
         lastSavedAt: saved.updatedAt,
+        configDirty: false,
         isDirty: false,
       });
     } else if (isSameLinkedDocument()) {
@@ -312,7 +324,8 @@ export default function App() {
 
   const handleLocalDiagramDeleted = (id: string) => {
     if (workspaceRef.current.draft.currentLocalDiagramId === id) {
-      commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
+      // A source-only download cannot replace the deleted full snapshot.
+      commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, configDirty: true, isDirty: true });
     }
   };
 
@@ -336,6 +349,8 @@ export default function App() {
       .map((item) => item.trim())
       .filter(Boolean);
 
+    const navigation = navigationRef.current;
+    const isCurrent = () => navigationRef.current === navigation && workspaceRef.current === workspace;
     setIsPublishingToGallery(true);
     try {
       const result = await publishDiagramToGallery({
@@ -346,21 +361,24 @@ export default function App() {
         config: mermaidConfig,
       });
 
+      if (!isCurrent()) return;
       try {
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(result.shareUrl);
+          if (!isCurrent()) return;
           setGalleryStatus('Published to gallery. Link copied');
         } else {
           throw new Error('Clipboard unavailable');
         }
       } catch {
+        if (!isCurrent()) return;
         window.prompt('Diagram published. Copy this link:', result.shareUrl);
         setGalleryStatus('Published to gallery');
       }
 
       navigateToGallery();
     } catch (err: any) {
-      setGalleryStatus(err?.message || 'Failed to publish');
+      if (isCurrent()) setGalleryStatus(err?.message || 'Failed to publish');
     } finally {
       setIsPublishingToGallery(false);
     }
@@ -413,6 +431,8 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
+      navigationRef.current += 1;
+      setIsMobileMenuOpen(false);
       const nextRoute = getRouteFromPath(window.location.pathname);
       if (nextRoute === 'editor') {
         const nextSharePath = getShareSource(window.location)?.path ?? null;

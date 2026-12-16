@@ -252,9 +252,10 @@ export function EditorPanel({
             size="sm"
             className={rowClass}
             disabled={isPublishingToGallery}
-            onClick={async () => {
-              await onPublishToGallery();
+            onClick={() => {
+              // Close only the initiating menu, never a menu opened while publishing.
               onDone();
+              void onPublishToGallery();
             }}
           >
             <Share2 className="h-4 w-4 text-primary" />

@@ -120,3 +120,13 @@ test('malformed records fall back without destroying the bad record', () => {
   assert.match(state.storageWarning ?? '', /could not be recovered/);
   assert.equal(local.getItem(DRAFT_STORAGE_KEY), '{broken');
 });
+
+test('legacy dirty snapshots retain possible settings edits and clean ones remain clean', () => {
+  for (const isDirty of [false, true]) {
+    const { configDirty, ...legacy } = privateDraft;
+    local.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ v: 2, ...legacy, isDirty }));
+    const recovered = getInitialAppState(defaultCode, root).draft;
+    assert.equal(recovered.configDirty, isDirty);
+    assert.equal(recovered.isDirty, isDirty);
+  }
+});

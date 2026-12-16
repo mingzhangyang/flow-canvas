@@ -8,7 +8,8 @@ on:
 
 jobs:
   build-and-lint:
-    runs-on: ubuntu-latest
+    # Playwright 1.59.1 supports Ubuntu 24.04 for browser dependencies.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -25,6 +26,9 @@ jobs:
 
       - name: Type-check
         run: npm run lint
+
+      - name: Unit tests
+        run: node --import tsx --test tests/unit/*.test.ts
 
       - name: Build and bundle budget
         run: npm run build:check
