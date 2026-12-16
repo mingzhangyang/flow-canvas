@@ -1,10 +1,11 @@
+import { createRenderQueue } from './render-queue';
 import type { MermaidRenderConfig } from '../config/mermaid-config';
 import { createSecureMermaidConfig, prepareMermaidSource, validateStaticSvg } from './mermaid-security';
 
 type MermaidApi = (typeof import('mermaid'))['default'];
 
 let mermaidLoader: Promise<MermaidApi> | null = null;
-let renderTail: Promise<unknown> = Promise.resolve();
+const enqueue = createRenderQueue();
 let idCounter = 0;
 
 function loadMermaid() {
@@ -23,8 +24,9 @@ export function renderMermaid(
   code: string,
   config: MermaidRenderConfig,
   kind: 'svg' | 'png',
-  isCancelled: () => boolean = () => false,
+  signal?: AbortSignal,
 ): Promise<string | null> {
+  const isCancelled = () => signal?.aborted;
   const render = async () => {
     if (isCancelled()) return null;
     const source = prepareMermaidSource(code);
@@ -54,8 +56,5 @@ export function renderMermaid(
     }
   };
 
-  const result = renderTail.then(render);
-  // A failed request must not poison subsequent preview or export requests.
-  renderTail = result.catch(() => undefined);
-  return result;
+  return enqueue(render, signal);
 }

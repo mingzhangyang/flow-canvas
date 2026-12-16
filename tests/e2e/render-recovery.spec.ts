@@ -219,40 +219,7 @@ for (const obsolete of [
 ]) {
   test(`ignores an obsolete in-flight render ${obsolete.outcome}`, async ({ page }) => {
     const marker = page.locator('html');
-    await page.route(
-      (url) => url.pathname === '/src/utils/mermaid-render.ts' && !url.searchParams.has('flowcanvas-real-render'),
-      async (route) => {
-        const realUrl = new URL(route.request().url());
-        realUrl.searchParams.set('flowcanvas-real-render', '1');
-        await route.fulfill({
-          contentType: 'application/javascript',
-          body: `
-            import { renderMermaid as realRender } from ${JSON.stringify(realUrl.pathname + realUrl.search)};
-            export async function renderMermaid(...args) {
-              if (args[0] !== ${JSON.stringify(obsolete.code)} || args[2] !== 'svg') {
-                return realRender(...args);
-              }
-              let outcome = 'success';
-              try {
-                return await realRender(...args);
-              } catch (error) {
-                outcome = 'error';
-                throw error;
-              } finally {
-                await new Promise(resolve => {
-                  document.addEventListener('flowcanvas:release-obsolete', resolve, { once: true });
-                  document.documentElement.dataset.obsoleteRender = 'held-' + outcome;
-                });
-                // Allow the hook's promise continuation and React's commit to run.
-                requestAnimationFrame(() => requestAnimationFrame(() => {
-                  document.documentElement.dataset.obsoleteRender = 'released';
-                }));
-              }
-            }
-          `,
-        });
-      },
-    );
+    await holdResult(page, obsolete.code);
     await page.goto('/');
     const editor = page.locator(editorSelector);
     await editor.fill('flowchart TD\nA[Before obsolete] --> B[Valid]');
@@ -290,4 +257,132 @@ test('mobile Preview opens a file with the keyboard shortcut', async ({ page }) 
   await expect(page.locator('input[type="file"]')).toHaveCount(1);
   await page.getByRole('group', { name: 'Mobile view selector' }).getByRole('button', { name: 'Preview' }).click();
   await expectValidPreview(page, 'Imported from Preview');
+});
+
+async function holdResult(page: Page, code: string) {
+  await page.route(
+    (url) => url.pathname === '/src/utils/mermaid-render.ts' && !url.searchParams.has('flowcanvas-real-render'),
+    async (route) => {
+      const realUrl = new URL(route.request().url());
+      realUrl.searchParams.set('flowcanvas-real-render', '1');
+      await route.fulfill({
+        contentType: 'application/javascript',
+        body: `
+          import { renderMermaid as realRender } from ${JSON.stringify(realUrl.pathname + realUrl.search)};
+          export async function renderMermaid(...args) {
+            if (args[0] !== ${JSON.stringify(code)} || args[2] !== 'svg') {
+              return realRender(...args);
+            }
+            let outcome = 'success';
+            try {
+              return await realRender(...args);
+            } catch (error) {
+              outcome = 'error';
+              throw error;
+            } finally {
+              await new Promise(resolve => {
+                document.addEventListener('flowcanvas:release-obsolete', resolve, { once: true });
+                document.documentElement.dataset.obsoleteRender = 'held-' + outcome;
+              });
+              // Allow the hook's promise continuation and React's commit to run.
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                document.documentElement.dataset.obsoleteRender = 'released';
+              }));
+            }
+          }
+        `,
+      });
+    },
+  );
+}
+
+for (const action of ['clear', 'new', 'example', 'share']) {
+  test('pending private render cannot cross ' + action, async ({ page }) => {
+    const pending = 'flowchart TD\nP[Private pending] --> B';
+    await holdResult(page, pending);
+    page.on('dialog', dialog => dialog.accept());
+    await page.goto('/');
+    const editor = page.locator(editorSelector);
+    await editor.fill('flowchart TD\nP[Private last good] --> B');
+    await expectValidPreview(page, 'Private last good');
+    await editor.fill(pending);
+    await expect(page.locator('html')).toHaveAttribute('data-obsolete-render', 'held-success');
+    if (action === 'share') {
+      const state = Buffer.from(JSON.stringify({ v: 2, code: invalidCode, config: {} })).toString('base64url');
+      await page.evaluate(value => {
+        history.pushState(null, '', '/?state=' + value);
+        dispatchEvent(new PopStateEvent('popstate'));
+      }, state);
+      await expect(editor).toHaveValue(invalidCode);
+      await expect(page.getByTestId('preview-error')).toBeVisible();
+    } else if (action === 'clear') {
+      await editor.fill('');
+    } else {
+      await page.getByRole('button', { name: 'Open menu' }).first().click();
+      if (action === 'new') await page.getByRole('button', { name: 'New', exact: true }).click();
+      else {
+        await page.getByRole('button', { name: 'Examples' }).click();
+        await page.getByRole('button', { name: 'Sequence Diagram' }).click();
+        await expectValidPreview(page, 'Login Request');
+      }
+    }
+    await page.evaluate(() => document.dispatchEvent(new Event('flowcanvas:release-obsolete')));
+    await expect(page.locator('html')).toHaveAttribute('data-obsolete-render', 'released');
+    if (action === 'example') await expectValidPreview(page, 'Login Request');
+    else {
+      await expect(page.locator(previewSelector)).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
+      if (action !== 'share') await expect(editor).toHaveValue('');
+    }
+    await expectCleanRender(page);
+  });
+}
+
+test('Save As and local library save preserve the verified image', async ({ page }) => {
+  await page.goto('/');
+  await page.locator(editorSelector).fill('flowchart TD\nA[Metadata] --> B');
+  await expectValidPreview(page, 'Metadata');
+  const image = page.locator(previewSelector);
+  const url = await image.getAttribute('src');
+  const answers = ['renamed', 'Saved diagram', 'description', 'tag'];
+  page.on('dialog', dialog => dialog.accept(answers.shift() ?? ''));
+  await page.getByRole('button', { name: 'Open menu' }).first().click();
+  await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Save As...' }).click(),
+  ]);
+  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('button', { name: 'Save Local', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Saved diagram', exact: true })).toBeVisible();
+  await expectValidPreview(page, 'Metadata');
+  await expect(image).toHaveAttribute('src', url!);
+});
+
+test('switching documents during PNG encoding prevents a late download', async ({ page }) => {
+  await page.goto('/');
+  await expectValidPreview(page, 'Take Umbrella');
+  await page.evaluate(() => {
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, type) {
+      encode.call(this, blob => {
+        document.addEventListener('release-png', () => callback(blob), { once: true });
+        document.documentElement.dataset.png = 'held';
+      }, type);
+    };
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download.endsWith('.png')) document.documentElement.dataset.png = 'downloaded';
+      click.call(this);
+    };
+  });
+  await page.getByRole('button', { name: 'Download as PNG' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-png', 'held');
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'other.mmd', mimeType: 'text/plain', buffer: Buffer.from('graph TD\nA[Other document] --> B'),
+  });
+  await expectValidPreview(page, 'Other document');
+  await page.evaluate(() => document.dispatchEvent(new Event('release-png')));
+  await expect(page.locator('html')).toHaveAttribute('data-png', 'held');
+  await expectValidPreview(page, 'Other document');
 });

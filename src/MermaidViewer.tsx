@@ -1,23 +1,10 @@
-import { type FC, useCallback, useEffect, useRef, useState } from 'react';
+import { type FC, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { renderMermaid } from './utils/mermaid-render';
 import type { MermaidRenderConfig } from './config/mermaid-config';
-
-interface RenderSnapshot {
-  code: string;
-  config: MermaidRenderConfig;
-  svgCode: string;
-  error: string;
-}
-
-interface PreviewState {
-  svgCode: string;
-  error: string;
-  isGenerating: boolean;
-  canExport: boolean;
-}
+import type { PreviewState, VerifiedPreview } from './utils/preview';
 
 interface MermaidViewerProps {
   code: string;
@@ -25,55 +12,6 @@ interface MermaidViewerProps {
   preview: PreviewState;
   onCopyShareLink: () => void;
   shareStatus: string;
-}
-
-// Owned by AppLayout, so switching between mobile Code and Preview does not
-// discard the last valid SVG or start a duplicate render.
-export function useMermaidRender(code: string, config: MermaidRenderConfig): PreviewState {
-  const [snapshot, setSnapshot] = useState<RenderSnapshot | null>(null);
-  const hasCode = Boolean(code.trim());
-  const isCurrent = snapshot !== null && snapshot.code === code && snapshot.config === config;
-
-  useEffect(() => {
-    if (!code.trim()) {
-      setSnapshot(null);
-      return;
-    }
-
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const svg = await renderMermaid(code, config, 'svg', () => cancelled);
-        if (!cancelled && svg !== null) {
-          setSnapshot({ code, config, svgCode: svg, error: '' });
-        }
-      } catch (error: unknown) {
-        if (!cancelled) {
-          const message = (error as { message?: unknown } | null)?.message;
-          setSnapshot((previous) => ({
-            code, config, svgCode: previous?.svgCode ?? '',
-            error: typeof message === 'string' && message ? message : 'Unable to render diagram.',
-          }));
-        }
-      }
-    }, 200);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [code, config]);
-
-  // Only report errors for the current source/config. While computing, the old
-  // image is visibly stale and cannot be exported as the current diagram.
-  const svgCode = hasCode ? snapshot?.svgCode ?? '' : '';
-  const error = hasCode && isCurrent ? snapshot.error : '';
-  return {
-    svgCode,
-    error,
-    isGenerating: hasCode && !isCurrent,
-    canExport: hasCode && isCurrent && !error && Boolean(svgCode),
-  };
 }
 
 const RESIZE_FIT_DEBOUNCE_MS = 120;
@@ -115,7 +53,7 @@ function getSvgDimensions(svgCode: string) {
 interface ViewerInnerProps {
   svgCode: string;
   error: string;
-  canExport: boolean;
+  result: VerifiedPreview | null;
   onCopyShareLink: () => void;
   shareStatus: string;
   code: string;
@@ -125,7 +63,7 @@ interface ViewerInnerProps {
 const ViewerInner: FC<ViewerInnerProps> = ({
   svgCode,
   error,
-  canExport,
+  result,
   onCopyShareLink,
   shareStatus,
   code,
@@ -137,6 +75,15 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   const diagramRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const resizeTimerRef = useRef<number | null>(null);
+  const canExport = result !== null;
+  const png = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    png.current = controller;
+    setIsExportingPng(false);
+    return () => controller.abort();
+  }, [result]);
+
   const errorLine = error.match(/\bline\s+(\d+)\b/i)?.[1];
   const isSecurityError = error.startsWith('Security policy:');
   const [image, setImage] = useState<{ source: string; url: string; width: number; height: number } | null>(null);
@@ -214,7 +161,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   const handleDownload = () => {
     if (!canExport) return;
     try {
-      const blob = new Blob([svgCode], { type: 'image/svg+xml;charset=utf-8' });
+      const blob = new Blob([result.svg], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -231,6 +178,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
 
   const handleDownloadPng = async () => {
     if (!canExport || isExportingPng) return;
+    const signal = png.current!.signal;
     setIsExportingPng(true);
 
     let svgUrl = '';
@@ -239,7 +187,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
     try {
       // Re-render without htmlLabels: SVG foreignObject elements taint the canvas,
       // causing canvas.toBlob() to throw a SecurityError.
-      const exportSvg = await renderMermaid(code, { ...config, htmlLabels: false }, 'png');
+      const exportSvg = await renderMermaid(code, { ...config, htmlLabels: false }, 'png', signal);
       if (exportSvg === null) throw new Error('PNG render was cancelled.');
 
       const { width, height } = getSvgDimensions(exportSvg);
@@ -274,6 +222,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
         }, 'image/png');
       });
 
+      if (signal.aborted) return;
       pngUrl = URL.createObjectURL(pngBlob);
       const link = document.createElement('a');
       link.href = pngUrl;
@@ -283,11 +232,11 @@ const ViewerInner: FC<ViewerInnerProps> = ({
       document.body.removeChild(link);
       setActionStatus('PNG export started');
     } catch {
-      setActionStatus('PNG export failed');
+      if (!signal.aborted) setActionStatus('PNG export failed');
     } finally {
       if (svgUrl) URL.revokeObjectURL(svgUrl);
       if (pngUrl) URL.revokeObjectURL(pngUrl);
-      setIsExportingPng(false);
+      if (!signal.aborted) setIsExportingPng(false);
     }
   };
 
@@ -440,7 +389,11 @@ const ViewerInner: FC<ViewerInnerProps> = ({
 };
 
 export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, preview, onCopyShareLink, shareStatus }) => {
-  const { svgCode, error, isGenerating, canExport } = preview;
+  const result = preview.phase === 'ready' ? preview.result : null;
+  const displayed = preview.phase === 'pending' || preview.phase === 'failed' ? preview.last : result;
+  const svgCode = displayed?.svg ?? '';
+  const error = preview.phase === 'failed' ? preview.error : '';
+  const isGenerating = preview.phase === 'pending';
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-dot-pattern">
@@ -459,7 +412,7 @@ export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, preview, o
         centerOnInit={true}
         limitToBounds={false}
       >
-        <ViewerInner svgCode={svgCode} error={error} canExport={canExport} onCopyShareLink={onCopyShareLink} shareStatus={shareStatus} code={code} config={config} />
+        <ViewerInner svgCode={svgCode} error={error} result={result} onCopyShareLink={onCopyShareLink} shareStatus={shareStatus} code={code} config={config} />
       </TransformWrapper>
     </div>
   );

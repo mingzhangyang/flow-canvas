@@ -191,8 +191,7 @@ export default function App() {
             {sharePath ? <button type="button" className="text-primary underline underline-offset-2" onClick={returnToLocalDraft}>Return to local draft</button> : null}
           </div>
         ) : null}
-        code={code}
-        mermaidConfig={mermaidConfig}
+        draft={draft}
         onCopyShareLink={handleCopyShareLink}
         shareStatus={shareStatus}
       />
