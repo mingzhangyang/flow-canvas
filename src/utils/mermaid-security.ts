@@ -58,11 +58,16 @@ function assertSafeCss(css: string) {
   if (/\burl\s*\(/i.test(remaining)) throw new DiagramSecurityError('Invalid CSS resource reference.');
 }
 
+// Keep plain strings out of the preview/export path. Only brand the final
+// serialized bytes after both HTML and XML checks.
+declare const staticSvg: unique symbol;
+export type ValidatedSvg = string & { readonly [staticSvg]: true };
+
 // Validate the strict renderer's output in an inert template; do not mount it
 // in the app DOM. XML serialization also makes HTML line breaks SVG-compatible.
 // This is deliberately a restricted static SVG format, not a general-purpose
 // sanitizer or permission to insert arbitrary SVG with innerHTML.
-export function validateStaticSvg(svg: string): string {
+export function validateStaticSvg(svg: string): ValidatedSvg {
   if (/<!doctype|<\?xml-stylesheet/i.test(svg)) throw new DiagramSecurityError('Invalid SVG document.');
   const template = document.createElement('template');
   template.innerHTML = svg;
@@ -82,7 +87,7 @@ export function validateStaticSvg(svg: string): string {
   // Check the XML interpretation too: the HTML parser does not assign every
   // namespaced attribute the same way as an XML parser (e.g. xml:base).
   validateSvgTree(parsed.documentElement, false);
-  return serialized;
+  return serialized as ValidatedSvg;
 }
 
 function validateSvgTree(root: Element, stripLinks: boolean) {

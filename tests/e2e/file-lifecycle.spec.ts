@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 function toBase64Url(value: string) {
@@ -155,8 +156,26 @@ test('exports SVG and PNG from preview controls', async ({ page }) => {
   const svgDownload = await svgDownloadPromise;
   expect(svgDownload.suggestedFilename()).toMatch(/^flowchart-\d+\.svg$/);
 
+  const pngDownloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download as PNG' }).click();
-  await expect(page.getByText(/PNG export (started|failed)/).first()).toBeVisible();
+  await expect(page.getByText('PNG export started', { exact: true })).toBeVisible();
+  const png = await pngDownloadPromise;
+  expect(png.suggestedFilename()).toMatch(/^flowchart-\d+\.png$/);
+  const bytes = await readFile(await png.path());
+  expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  expect(bytes.readUInt32BE(16)).toBeGreaterThan(0);
+  expect(bytes.readUInt32BE(20)).toBeGreaterThan(0);
+  const visible = await page.evaluate(async data => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))]));
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    image.close();
+    return ctx.getImageData(0, 0, canvas.width, canvas.height).data.some((v, i) => i % 4 === 3 && v > 0);
+  }, bytes.toString('base64'));
+  expect(visible).toBe(true);
 });
 
 test('supports mobile editor and menu interactions', async ({ page }) => {

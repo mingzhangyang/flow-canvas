@@ -1,6 +1,6 @@
 import { createRenderQueue } from './render-queue';
 import type { MermaidRenderConfig } from '../config/mermaid-config';
-import { createSecureMermaidConfig, prepareMermaidSource, validateStaticSvg } from './mermaid-security';
+import { createSecureMermaidConfig, prepareMermaidSource, validateStaticSvg, type ValidatedSvg } from './mermaid-security';
 
 type MermaidApi = (typeof import('mermaid'))['default'];
 
@@ -25,7 +25,7 @@ export function renderMermaid(
   config: MermaidRenderConfig,
   kind: 'svg' | 'png',
   signal?: AbortSignal,
-): Promise<string | null> {
+): Promise<ValidatedSvg | null> {
   const isCancelled = () => signal?.aborted;
   const render = async () => {
     if (isCancelled()) return null;

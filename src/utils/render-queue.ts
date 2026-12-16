@@ -13,8 +13,8 @@ export function createRenderQueue() {
     running = false;
   }
 
-  return (render: () => Promise<string | null>, signal?: AbortSignal) =>
-    new Promise<string | null>((resolve, reject) => {
+  return <T extends string>(render: () => Promise<T | null>, signal?: AbortSignal) =>
+    new Promise<T | null>((resolve, reject) => {
       if (signal?.aborted) return resolve(null);
       const cancel = () => {
         pending.delete(job);
