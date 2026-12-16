@@ -1,8 +1,9 @@
+import type { ValidatedSvg } from './mermaid-security';
 import { normalizeRenderConfig, type MermaidRenderConfig } from '../config/mermaid-config';
 import type { DiagramDocument } from '../domain/document';
 
 type Identity = Pick<DiagramDocument, 'lineage' | 'contentVersion'>;
-export type VerifiedPreview = Identity & { readonly svg: string };
+export type VerifiedPreview = Identity & { readonly svg: ValidatedSvg };
 export type PreviewState =
   | { phase: 'empty' }
   | { phase: 'pending'; request: Identity; last: VerifiedPreview | null }
@@ -11,6 +12,11 @@ export type PreviewState =
 
 function matches(a: Identity, b: Identity) {
   return a.lineage === b.lineage && a.contentVersion === b.contentVersion;
+}
+
+export function currentResult(state: PreviewState, doc: Identity): VerifiedPreview | null {
+  return state.phase === 'ready' && matches(state.request, doc) && matches(state.result, doc)
+    ? state.result : null;
 }
 
 // Also project during React render, before cleanup or the next effect can run.
@@ -25,7 +31,7 @@ export function projectPreview(state: PreviewState, doc: DiagramDocument): Previ
   };
 }
 
-type Renderer = (code: string, config: MermaidRenderConfig, kind: 'svg', signal: AbortSignal) => Promise<string | null>;
+type Renderer = (code: string, config: MermaidRenderConfig, kind: 'svg', signal: AbortSignal) => Promise<ValidatedSvg | null>;
 
 function schedule(run: () => Promise<void>, ms: number) {
   const timer = setTimeout(run, ms);

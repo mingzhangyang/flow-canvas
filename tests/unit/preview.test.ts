@@ -1,3 +1,4 @@
+import type { ValidatedSvg } from '../../src/utils/mermaid-security';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { editCode, editConfig, fileDownloaded, openDocument } from '../../src/domain/document';
@@ -18,7 +19,7 @@ function fixture() {
   const scheduler = createPreviewScheduler((code, config, _, signal) => {
     const call = { ...deferred(), code, theme: config.theme, signal };
     calls.push(call);
-    return call.promise;
+    return call.promise as Promise<ValidatedSvg>;
   }, state => events.push(state), (run, delay) => {
     timers.set(run, delay);
     return () => timers.delete(run);

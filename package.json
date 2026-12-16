@@ -11,6 +11,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "bench:render": "node scripts/bench-render.mjs",
+    "bench:export": "npm run build && node scripts/bench-export.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

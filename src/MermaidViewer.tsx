@@ -1,14 +1,15 @@
-import { type FC, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
+import { type FC, useCallback, useEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { renderMermaid } from './utils/mermaid-render';
-import type { MermaidRenderConfig } from './config/mermaid-config';
-import type { PreviewState, VerifiedPreview } from './utils/preview';
+import type { DiagramDocument } from './domain/document';
+import type { PreviewState } from './utils/preview';
+import { getSvgDimensions } from './utils/svg-dimensions';
+import { svgBlob } from './utils/diagram-export';
+import { useDiagramExport } from './hooks/useDiagramExport';
 
 interface MermaidViewerProps {
-  code: string;
-  config: MermaidRenderConfig;
+  draft: DiagramDocument;
   preview: PreviewState;
   onCopyShareLink: () => void;
   shareStatus: string;
@@ -16,73 +17,17 @@ interface MermaidViewerProps {
 
 const RESIZE_FIT_DEBOUNCE_MS = 120;
 
-function getSvgDimensions(svgCode: string) {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(svgCode, 'image/svg+xml');
-  const svg = doc.documentElement;
-
-  const parseValue = (value: string | null) => {
-    if (!value || !/^\d+(?:\.\d+)?(?:px)?$/.test(value.trim())) return Number.NaN;
-    return Number.parseFloat(value);
-  };
-
-  let width = parseValue(svg.getAttribute('width'));
-  let height = parseValue(svg.getAttribute('height'));
-
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    const viewBox = svg.getAttribute('viewBox');
-    if (viewBox) {
-      const parts = viewBox
-        .split(/[\s,]+/)
-        .map((part) => Number.parseFloat(part))
-        .filter((part) => Number.isFinite(part));
-
-      if (parts.length === 4) {
-        width = parts[2];
-        height = parts[3];
-      }
-    }
-  }
-
-  return {
-    width: Number.isFinite(width) && width > 0 ? Math.round(width) : 1200,
-    height: Number.isFinite(height) && height > 0 ? Math.round(height) : 800,
-  };
-}
-
-interface ViewerInnerProps {
-  svgCode: string;
-  error: string;
-  result: VerifiedPreview | null;
-  onCopyShareLink: () => void;
-  shareStatus: string;
-  code: string;
-  config: MermaidRenderConfig;
-}
-
-const ViewerInner: FC<ViewerInnerProps> = ({
-  svgCode,
-  error,
-  result,
-  onCopyShareLink,
-  shareStatus,
-  code,
-  config,
-}: ViewerInnerProps) => {
+const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, onCopyShareLink, shareStatus }) => {
+  const displayed = preview.phase === 'ready' ? preview.result
+    : preview.phase === 'empty' ? null : preview.last;
+  const svgCode = displayed?.svg;
+  const error = preview.phase === 'failed' ? preview.error : '';
   const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
-  const [isExportingPng, setIsExportingPng] = useState(false);
   const [actionStatus, setActionStatus] = useState('');
   const diagramRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const resizeTimerRef = useRef<number | null>(null);
-  const canExport = result !== null;
-  const png = useRef<AbortController | null>(null);
-  useLayoutEffect(() => {
-    const controller = new AbortController();
-    png.current = controller;
-    setIsExportingPng(false);
-    return () => controller.abort();
-  }, [result]);
+  const { canExport, isExportingPng, download } = useDiagramExport(draft, preview, setActionStatus);
 
   const errorLine = error.match(/\bline\s+(\d+)\b/i)?.[1];
   const isSecurityError = error.startsWith('Security policy:');
@@ -95,7 +40,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
     }
     // SVG is displayed as an image, not as active DOM. The URL belongs to this
     // effect, including StrictMode cleanup and mobile preview unmounts.
-    const url = URL.createObjectURL(new Blob([svgCode], { type: 'image/svg+xml;charset=utf-8' }));
+    const url = URL.createObjectURL(svgBlob(svgCode));
     setImage({ source: svgCode, url, ...getSvgDimensions(svgCode) });
     return () => URL.revokeObjectURL(url);
   }, [svgCode]);
@@ -157,88 +102,6 @@ const ViewerInner: FC<ViewerInnerProps> = ({
     const timer = setTimeout(() => setActionStatus(''), 2500);
     return () => clearTimeout(timer);
   }, [actionStatus]);
-
-  const handleDownload = () => {
-    if (!canExport) return;
-    try {
-      const blob = new Blob([result.svg], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `flowchart-${Date.now()}.svg`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      setActionStatus('SVG export started');
-    } catch {
-      setActionStatus('SVG export failed');
-    }
-  };
-
-  const handleDownloadPng = async () => {
-    if (!canExport || isExportingPng) return;
-    const signal = png.current!.signal;
-    setIsExportingPng(true);
-
-    let svgUrl = '';
-    let pngUrl = '';
-
-    try {
-      // Re-render without htmlLabels: SVG foreignObject elements taint the canvas,
-      // causing canvas.toBlob() to throw a SecurityError.
-      const exportSvg = await renderMermaid(code, { ...config, htmlLabels: false }, 'png', signal);
-      if (exportSvg === null) throw new Error('PNG render was cancelled.');
-
-      const { width, height } = getSvgDimensions(exportSvg);
-      const svgBlob = new Blob([exportSvg], { type: 'image/svg+xml;charset=utf-8' });
-      svgUrl = URL.createObjectURL(svgBlob);
-
-      const image = new Image();
-      image.decoding = 'async';
-
-      await new Promise<void>((resolve, reject) => {
-        image.onload = () => resolve();
-        image.onerror = () => reject(new Error('Failed to load SVG for PNG export.'));
-        image.src = svgUrl;
-      });
-
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext('2d');
-
-      if (!context) {
-        throw new Error('Failed to initialize canvas context for PNG export.');
-      }
-
-      context.clearRect(0, 0, width, height);
-      context.drawImage(image, 0, 0, width, height);
-
-      const pngBlob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((blob) => {
-          if (blob) resolve(blob);
-          else reject(new Error('Failed to generate PNG.'));
-        }, 'image/png');
-      });
-
-      if (signal.aborted) return;
-      pngUrl = URL.createObjectURL(pngBlob);
-      const link = document.createElement('a');
-      link.href = pngUrl;
-      link.download = `flowchart-${Date.now()}.png`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setActionStatus('PNG export started');
-    } catch {
-      if (!signal.aborted) setActionStatus('PNG export failed');
-    } finally {
-      if (svgUrl) URL.revokeObjectURL(svgUrl);
-      if (pngUrl) URL.revokeObjectURL(pngUrl);
-      if (!signal.aborted) setIsExportingPng(false);
-    }
-  };
 
   return (
     <>
@@ -330,7 +193,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
               variant="ghost"
               size="sm"
               className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-              onClick={handleDownload}
+              onClick={() => download('svg')}
               aria-label="Download as SVG"
               title="Download SVG"
               disabled={!canExport}
@@ -342,7 +205,7 @@ const ViewerInner: FC<ViewerInnerProps> = ({
               variant="ghost"
               size="sm"
               className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-              onClick={handleDownloadPng}
+              onClick={() => download('png')}
               aria-label="Download as PNG"
               title="Download PNG"
               disabled={!canExport || isExportingPng}
@@ -388,18 +251,14 @@ const ViewerInner: FC<ViewerInnerProps> = ({
   );
 };
 
-export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, preview, onCopyShareLink, shareStatus }) => {
-  const result = preview.phase === 'ready' ? preview.result : null;
-  const displayed = preview.phase === 'pending' || preview.phase === 'failed' ? preview.last : result;
-  const svgCode = displayed?.svg ?? '';
-  const error = preview.phase === 'failed' ? preview.error : '';
-  const isGenerating = preview.phase === 'pending';
+export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
+  const isGenerating = props.preview.phase === 'pending';
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-dot-pattern">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_28%_18%,color-mix(in_oklch,var(--primary)_16%,transparent),transparent_26rem),radial-gradient(circle_at_82%_72%,color-mix(in_oklch,var(--accent)_18%,transparent),transparent_24rem)] opacity-80" />
       <div 
-         className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center text-muted-foreground transition-opacity duration-300 ${isGenerating && !error ? 'opacity-100' : 'opacity-0'}`}
+         className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center text-muted-foreground transition-opacity duration-300 ${isGenerating ? 'opacity-100' : 'opacity-0'}`}
       >
           <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin mr-2" />
           <p className="text-xs font-medium">Computing...</p>
@@ -412,7 +271,7 @@ export const MermaidViewer: FC<MermaidViewerProps> = ({ code, config, preview, o
         centerOnInit={true}
         limitToBounds={false}
       >
-        <ViewerInner svgCode={svgCode} error={error} result={result} onCopyShareLink={onCopyShareLink} shareStatus={shareStatus} code={code} config={config} />
+        <ViewerInner {...props} />
       </TransformWrapper>
     </div>
   );

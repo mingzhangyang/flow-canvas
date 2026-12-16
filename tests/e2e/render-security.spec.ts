@@ -62,6 +62,18 @@ test('permanent gallery share cannot load remote HTML images or elevate security
 });
 
 test('valid rendered SVG can be downloaded without active hyperlinks or injected DOM', async ({ page }) => {
+  // Production CSP allows blob images but disallows fetch(blob:). Retain
+  // the original Blob in this test so the exact preview bytes can be compared.
+  await page.addInitScript(() => {
+    const blobs = new Map<string, Blob>();
+    const create = URL.createObjectURL;
+    URL.createObjectURL = value => {
+      const url = create(value);
+      if (value instanceof Blob) blobs.set(url, value);
+      return url;
+    };
+    Object.defineProperty(window, 'previewBlobs', { value: blobs });
+  });
   await page.goto('/');
   await editor(page).fill(normal + '\nclick A "https://example.invalid/"');
   await expectStaticPreview(page);
@@ -72,7 +84,13 @@ test('valid rendered SVG can be downloaded without active hyperlinks or injected
   const stream = await download.createReadStream();
   const parts: Buffer[] = [];
   for await (const part of stream) parts.push(Buffer.isBuffer(part) ? part : Buffer.from(part));
-  const output = Buffer.concat(parts).toString('utf8');
+  const verified = await image(page).evaluate(async (node: HTMLImageElement) => {
+    const { previewBlobs } = window as typeof window & { previewBlobs: Map<string, Blob> };
+    return Array.from(new Uint8Array(await previewBlobs.get(node.src)!.arrayBuffer()));
+  });
+  const bytes = Buffer.concat(parts);
+  expect(bytes.equals(Buffer.from(verified))).toBe(true);
+  const output = bytes.toString('utf8');
   expect(output).toContain('<svg');
   expect(output).not.toMatch(/<script\b|\bonload\s*=|href\s*=\s*["']https?:/i);
 });

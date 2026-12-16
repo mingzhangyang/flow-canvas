@@ -39,7 +39,6 @@ export function AppLayout({
   shareStatus,
 }: AppLayoutProps) {
   const isDesktop = useSyncExternalStore(subscribeDesktop, isDesktopViewport, () => true);
-  const { code, mermaidConfig } = draft;
   const preview = useMermaidRender(draft);
 
   return (
@@ -62,8 +61,7 @@ export function AppLayout({
               <ResizableHandle className="mx-2 rounded-full bg-transparent transition-colors hover:bg-primary/15" withHandle />
               <ResizablePanel defaultSize={65} className="fc-surface relative min-h-0 overflow-hidden">
                 <MermaidViewer
-                  code={code}
-                  config={mermaidConfig}
+                  draft={draft}
                   preview={preview}
                   onCopyShareLink={onCopyShareLink}
                   shareStatus={shareStatus}
@@ -80,8 +78,7 @@ export function AppLayout({
             ) : (
               <div className="fc-surface w-full h-full relative min-h-0 overflow-hidden">
                 <MermaidViewer
-                  code={code}
-                  config={mermaidConfig}
+                  draft={draft}
                   preview={preview}
                   onCopyShareLink={onCopyShareLink}
                   shareStatus={shareStatus}
