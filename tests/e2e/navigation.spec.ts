@@ -72,8 +72,11 @@ test('returning to the editor does not revive a pending file import', async ({ p
   await expect(page).toHaveURL(/\/about$/);
   await page.goBack();
   await expect(editor).toBeVisible();
-  await page.evaluate(() => window.dispatchEvent(new Event('release-import')));
-  await expect(page.getByText(/File open cancelled/)).toBeVisible();
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event('release-import'));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await expect(page.getByText(/File open cancelled/)).toHaveCount(0);
   await expect(editor).toHaveValue('graph LR\nKeep --> Me');
 });
 
@@ -88,6 +91,7 @@ test('a late publish result cannot navigate away from the selected page', async 
   await page.goto('/');
   await page.getByRole('button', { name: 'Open menu' }).first().click();
   await Promise.all([page.waitForRequest('**/api/diagrams'), page.getByRole('button', { name: 'Publish Diagram' }).click()]);
+  await page.getByRole('button', { name: 'Open menu' }).first().click();
   await page.getByRole('button', { name: 'About', exact: true }).click();
   await expect(page).toHaveURL(/\/about$/);
   const late = page.waitForResponse('**/api/diagrams');
@@ -95,5 +99,80 @@ test('a late publish result cannot navigate away from the selected page', async 
   await (await late).finished();
   await page.goBack();
   await expect(page.getByRole('textbox', { name: 'Mermaid code editor' })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('superseded file reads cannot overwrite the latest import feedback or content', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('textbox', { name: 'Mermaid code editor' });
+  await editor.fill('graph LR\nKeep --> Me');
+  await page.evaluate(() => {
+    File.prototype.text = function () {
+      return new Promise<string>((resolve, reject) => {
+        window.addEventListener(this.name, () => {
+          if (this.name.startsWith('fail')) reject(new Error('Read failed'));
+          else resolve('graph LR\nImported --> ' + this.name.replace('.mmd', ''));
+        }, { once: true });
+      });
+    };
+  });
+  const selectFile = (name: string) => page.locator('input[type=file]').setInputFiles({
+    name, mimeType: 'text/plain', buffer: Buffer.from('unused'),
+  });
+  const finishRead = (name: string) => page.evaluate(async eventName => {
+    window.dispatchEvent(new Event(eventName));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  }, name);
+  const failure = page.getByText(/Could not read the selected file/);
+
+  await selectFile('old.mmd');
+  await selectFile('failNew.mmd');
+  await finishRead('failNew.mmd');
+  await expect(failure).toBeVisible();
+  await finishRead('old.mmd');
+  await expect(failure).toBeVisible();
+  await expect(page.getByText(/File open cancelled/)).toHaveCount(0);
+  await expect(editor).toHaveValue('graph LR\nKeep --> Me');
+
+  await selectFile('failOld.mmd');
+  await selectFile('latest.mmd');
+  await finishRead('latest.mmd');
+  await expect(editor).toHaveValue('graph LR\nImported --> latest');
+  // The first failure may still be shown until its existing timer elapses.
+  // Wait for it to clear before resolving a different obsolete failure.
+  await expect(failure).toHaveCount(0);
+  await finishRead('failOld.mmd');
+  await expect(failure).toHaveCount(0);
+  await expect(editor).toHaveValue('graph LR\nImported --> latest');
+});
+
+test('a stale publication cannot close a newly opened mobile menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/diagrams', async route => {
+    await pending;
+    await route.fulfill({ json: { id: 'published', shareUrl: '/d/published' } });
+  });
+  page.on('dialog', dialog => dialog.accept(dialog.defaultValue()));
+  await page.goto('/');
+  const openMenu = () => page.getByRole('button', { name: 'Open menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Editor actions' });
+  await openMenu();
+  await expect(menu).toHaveClass(/translate-y-0/);
+  await Promise.all([page.waitForRequest('**/api/diagrams'), menu.getByRole('button', { name: 'Publish Diagram' }).click()]);
+  await expect(menu).toHaveClass(/translate-y-full/);
+  await openMenu();
+  await menu.getByRole('button', { name: 'About', exact: true }).click();
+  await expect(page).toHaveURL(/\/about$/);
+  await page.goBack();
+  await expect(page.getByRole('textbox', { name: 'Mermaid code editor' })).toBeVisible();
+  await openMenu();
+  await expect(menu.getByRole('button', { name: 'Publishing...' })).toBeDisabled();
+  const late = page.waitForResponse('**/api/diagrams');
+  release();
+  await (await late).finished();
+  await expect(menu.getByRole('button', { name: 'Publish Diagram' })).toBeEnabled();
+  await expect(menu).toHaveClass(/translate-y-0/);
   await expect(page).toHaveURL(/\/$/);
 });

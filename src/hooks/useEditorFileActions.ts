@@ -9,7 +9,10 @@ interface UseEditorFileActionsParams {
   mermaidConfig: MermaidRenderConfig;
   currentFileName: string;
   confirmDiscardChanges: (action: string) => boolean;
-  beginFileRead: () => () => boolean;
+  beginFileRead: () => {
+    isCurrentNavigation: () => boolean;
+    isCurrentDocument: () => boolean;
+  };
   replaceFile: (code: string, fileName: string) => void;
   onFileStatus: (message: string) => void;
   markSaved: (fileName: string) => void;
@@ -91,10 +94,13 @@ export function useEditorFileActions({
     if (!file) return;
     input.value = '';
     const sequence = ++readSequence.current;
-    const isCurrentFileRead = beginFileRead();
+    const { isCurrentNavigation, isCurrentDocument } = beginFileRead();
+    const isLatestImport = () => sequence === readSequence.current && isCurrentNavigation();
     try {
       const fileText = await file.text();
-      if (sequence !== readSequence.current || !isCurrentFileRead()) {
+      // Superseded imports must not mutate any current UI feedback.
+      if (!isLatestImport()) return;
+      if (!isCurrentDocument()) {
         onFileStatus('File open cancelled because the document changed while reading.');
         return;
       }
@@ -102,7 +108,7 @@ export function useEditorFileActions({
       activateCodeTab();
       focusMobileEditor();
     } catch {
-      if (sequence === readSequence.current && isCurrentFileRead()) {
+      if (isLatestImport() && isCurrentDocument()) {
         onFileStatus('Could not read the selected file. Your current diagram was not replaced.');
       }
     }

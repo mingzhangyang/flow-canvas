@@ -10,11 +10,19 @@ const localTab = (page: Page) => page.getByRole('tab', { name: 'Local' });
 const item = (page: Page) => page.locator('article').filter({ has: page.getByRole('heading', { name: 'Revision test', exact: true }) });
 const draft = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), KEY);
 
-async function createLocal(page: Page) {
+async function createLocal(page: Page, customSettings = false) {
   await page.goto('/');
   await editor(page).fill(original);
+  if (customSettings) {
+    await page.getByRole('tab', { name: 'Config' }).click();
+    await page.getByRole('button', { name: /^Georgia$/ }).click();
+  }
   const answers = ['Revision test', 'Keep metadata', 'test'];
-  page.on('dialog', (dialog) => dialog.type() === 'prompt' ? dialog.accept(answers.shift() ?? '') : dialog.accept());
+  page.on('dialog', (dialog) => {
+    if (dialog.type() === 'prompt') return dialog.accept(answers.shift() ?? '');
+    if (dialog.message().includes('creating a new diagram')) return dialog.dismiss();
+    return dialog.accept();
+  });
   await localTab(page).click();
   await page.getByRole('button', { name: 'Save Local', exact: true }).click();
   await expect(item(page)).toBeVisible();
@@ -29,10 +37,47 @@ async function openShared(page: Page) {
   await expect(item(page)).toBeVisible();
 }
 
+// A source-only download must not discharge the settings when the full backing
+// revision was deleted or is no longer known to match this working copy.
+async function verifyLostSettingsStayDirty(page: Page) {
+  await page.getByRole('tab', { name: 'Editor' }).click();
+  for (const shortcut of ['ControlOrMeta+KeyS', 'ControlOrMeta+Shift+KeyS']) {
+    await Promise.all([page.waitForEvent('download'), page.keyboard.press(shortcut)]);
+    await expect(page.getByText(/File contains code only/)).toBeVisible();
+    await page.reload();
+    await expect(editor(page)).toHaveValue(original);
+    await expect(page.getByText(/Unsaved changes/)).toBeVisible();
+    expect(await draft(page)).toMatchObject({
+      currentLocalDiagramId: null, localDiagramRevision: null,
+      isDirty: true, configDirty: true, mermaidConfig: { fontFamily: 'Georgia, serif' },
+    });
+  }
+  let confirmation = '';
+  page.once('dialog', dialog => { confirmation = dialog.message(); });
+  await page.keyboard.press('ControlOrMeta+KeyN');
+  expect(confirmation).toContain('Discard unsaved changes before creating a new diagram');
+  await expect(editor(page)).toHaveValue(original);
+}
+
+test('deleting the current full library copy preserves settings dirtiness after downloads', async ({ page }) => {
+  await createLocal(page, true);
+  expect(await draft(page)).toMatchObject({ isDirty: false, configDirty: false, mermaidConfig: { fontFamily: 'Georgia, serif' } });
+  await item(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(item(page)).toHaveCount(0);
+  await expect.poll(() => draft(page)).toMatchObject({
+    currentLocalDiagramId: null, localDiagramRevision: null, isDirty: true, configDirty: true,
+  });
+  await verifyLostSettingsStayDirty(page);
+  await localTab(page).click();
+  await page.getByRole('button', { name: 'Save Local' }).click();
+  await expect.poll(() => draft(page)).toMatchObject({ isDirty: false, configDirty: false });
+});
+
 for (const change of ['updated', 'deleted'] as const) {
   test('a returned local draft cannot overwrite a ' + change + ' library record', async ({ page }) => {
-    await createLocal(page);
+    await createLocal(page, true);
     const before = await draft(page);
+    expect(before).toMatchObject({ isDirty: false, configDirty: false, mermaidConfig: { fontFamily: 'Georgia, serif' } });
     await openShared(page);
     if (change === 'updated') {
       await item(page).getByRole('button', { name: 'Load', exact: true }).click();
@@ -52,7 +97,9 @@ for (const change of ['updated', 'deleted'] as const) {
     await page.getByRole('button', { name: 'Update Local', exact: true }).click();
     await expect(page.getByText(/Local diagram changed, was deleted, or has an unknown revision/)).toBeVisible();
     await expect.poll(async () => (await draft(page)).currentLocalDiagramId).toBeNull();
-    expect(await draft(page)).toMatchObject({ code: original, localDiagramRevision: null, isDirty: true });
+    expect(await draft(page)).toMatchObject({ code: original, localDiagramRevision: null, isDirty: true, configDirty: true });
+    await verifyLostSettingsStayDirty(page);
+    await localTab(page).click();
     await page.getByRole('button', { name: 'Refresh', exact: true }).click();
     if (change === 'updated') await expect(item(page)).toContainText(newer);
     else await expect(page.getByText(/Local library is empty/)).toBeVisible();

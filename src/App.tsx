@@ -95,9 +95,12 @@ export default function App() {
     }
     const expected = workspaceRef.current;
     const navigation = navigationRef.current;
-    return () => navigationRef.current === navigation && workspaceRef.current === expected
-      && getRouteFromPath(window.location.pathname) === 'editor'
-      && (getShareSource(window.location)?.path ?? null) === expected.sharePath;
+    return {
+      isCurrentNavigation: () => navigationRef.current === navigation
+        && getRouteFromPath(window.location.pathname) === 'editor'
+        && (getShareSource(window.location)?.path ?? null) === expected.sharePath,
+      isCurrentDocument: () => workspaceRef.current === expected,
+    };
   };
 
   const {
@@ -295,7 +298,8 @@ export default function App() {
     } catch (error) {
       if (error instanceof LocalDiagramConflictError && isSameLinkedDocument()) {
         // Retain the working copy, but do not let a stale ID overwrite or resurrect a library item.
-        commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
+        // Its full backing snapshot is no longer guaranteed to contain these settings.
+        commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, configDirty: true, isDirty: true });
       }
       throw error;
     }
@@ -320,7 +324,8 @@ export default function App() {
 
   const handleLocalDiagramDeleted = (id: string) => {
     if (workspaceRef.current.draft.currentLocalDiagramId === id) {
-      commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, isDirty: true });
+      // A source-only download cannot replace the deleted full snapshot.
+      commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, configDirty: true, isDirty: true });
     }
   };
 
