@@ -3,8 +3,8 @@ import { Palette, Shield, Type } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { type MermaidRenderConfig } from '../MermaidViewer';
 import {
+  type MermaidRenderConfig,
   CONFIG_PRESETS,
   DEFAULT_MERMAID_CONFIG,
   FONT_FAMILY_PRESETS,

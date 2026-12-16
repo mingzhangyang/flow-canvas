@@ -1,5 +1,4 @@
-import { type MermaidRenderConfig } from '../MermaidViewer';
-import { normalizeRenderConfig } from '../config/mermaid-config';
+import { type MermaidRenderConfig, normalizeRenderConfig } from '../config/mermaid-config';
 
 const DB_NAME = 'flowcanvas.local-gallery.v1';
 const DB_VERSION = 1;

@@ -1,6 +1,7 @@
+import type { MermaidRenderConfig } from '../config/mermaid-config';
 import { type ReactNode, useSyncExternalStore } from 'react';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
-import { MermaidViewer, type MermaidRenderConfig, useMermaidRender } from '../MermaidViewer';
+import { MermaidViewer, useMermaidRender } from '../MermaidViewer';
 import { MobileTopBar, type MobileView } from './MobileTopBar';
 
 const DESKTOP_QUERY = '(min-width: 48rem)';

@@ -41,3 +41,11 @@ This document converts the review findings into an executable plan and tracks wh
 - [x] FC1.4 — [Harden public Worker routes and D1 access](fc1.4-worker-api-hardening.md).
 - [x] FC1.5 — [Confirm local transactions, preserve unsaved settings and guard navigation and search](fc1.5-persistence-navigation.md).
 - [ ] Before public rollout, check namespace isolation, review legacy rows, and measure D1 reads and throttling under representative traffic.
+
+## Stage FC2 - Document state and rendering architecture
+
+- [x] FC2.1 — [Unify the document model and state transitions](fc2.1-document-model.md).
+- [ ] FC2.2 — Extract document actions and workspace orchestration from App.
+- [ ] FC2.3 — Refine render scheduling and establish performance baselines.
+- [ ] FC2.4 — Extract the export service and retain the SVG trust boundary.
+- [ ] FC2.5 — Verify architecture, behavior and performance across workflows.

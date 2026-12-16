@@ -1,5 +1,4 @@
-import { type MermaidRenderConfig } from '../MermaidViewer';
-import { normalizeRenderConfig, isPublicConfig } from '../config/mermaid-config';
+import { type MermaidRenderConfig, normalizeRenderConfig, isPublicConfig } from '../config/mermaid-config';
 
 export interface GalleryDiagramSummary {
   id: string;
