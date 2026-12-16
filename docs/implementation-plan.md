@@ -45,7 +45,7 @@ This document converts the review findings into an executable plan and tracks wh
 ## Stage FC2 - Document state and rendering architecture
 
 - [x] FC2.1 — [Unify the document model and state transitions](fc2.1-document-model.md).
-- [ ] FC2.2 — Extract document actions and workspace orchestration from App.
+- [x] FC2.2 — [Extract document actions and workspace orchestration from App](fc2.2-controllers.md).
 - [ ] FC2.3 — Refine render scheduling and establish performance baselines.
 - [ ] FC2.4 — Extract the export service and retain the SVG trust boundary.
 - [ ] FC2.5 — Verify architecture, behavior and performance across workflows.
