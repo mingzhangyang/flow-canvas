@@ -26,6 +26,9 @@ jobs:
       - name: Type-check
         run: npm run lint
 
+      - name: Unit tests
+        run: node --import tsx --test tests/unit/*.test.ts
+
       - name: Build and bundle budget
         run: npm run build:check
 

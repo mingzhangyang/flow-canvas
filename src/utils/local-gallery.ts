@@ -80,52 +80,58 @@ function openLocalGalleryDb() {
   });
 }
 
-async function withStore<T>(mode: IDBTransactionMode, callback: (store: IDBObjectStore) => IDBRequest<T> | Promise<T>) {
+// A request may succeed and still roll back. Only transaction completion
+// commits a result, including the revision used for the next edit.
+async function withStore<T>(
+  mode: IDBTransactionMode,
+  start: (store: IDBObjectStore, result: (value: T) => void, abort: (reason: unknown) => void) => void,
+) {
   const db = await openLocalGalleryDb();
-
-  return new Promise<T>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, mode);
-    const store = transaction.objectStore(STORE_NAME);
-    let settled = false;
-
-    transaction.oncomplete = () => {
-      db.close();
-    };
-    transaction.onerror = () => {
-      db.close();
-      if (!settled) reject(transaction.error ?? new Error('Local library transaction failed.'));
-    };
-    transaction.onabort = () => {
-      db.close();
-      if (!settled) reject(transaction.error ?? new Error('Local library transaction aborted.'));
-    };
-
-    try {
-      const result = callback(store);
-      if (result instanceof IDBRequest) {
-        result.onsuccess = () => {
-          settled = true;
-          resolve(result.result);
-        };
-        result.onerror = () => {
-          settled = true;
-          reject(result.error ?? new Error('Local library request failed.'));
-        };
-      } else {
-        Promise.resolve(result)
-          .then((value) => {
-            settled = true;
-            resolve(value);
-          })
-          .catch((error) => {
-            settled = true;
-            reject(error);
-          });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, mode);
+      let value: T;
+      let failure: unknown;
+      transaction.oncomplete = () => resolve(value);
+      transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Local library transaction aborted.'));
+      const abort = (reason: unknown) => {
+        failure = reason;
+        transaction.abort();
+      };
+      try {
+        start(transaction.objectStore(STORE_NAME), result => { value = result; }, abort);
+      } catch (error) {
+        abort(error);
       }
-    } catch (error) {
-      settled = true;
-      reject(error);
-    }
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function readStore<T>(read: (store: IDBObjectStore) => IDBRequest<T>) {
+  return withStore<T>('readonly', (store, result) => {
+    const request = read(store);
+    request.onsuccess = () => result(request.result);
+  });
+}
+
+// Compare and mutate under one lock so a stale list cannot delete a newer revision.
+function changeDiagram<T>(id: string, revision: number | null, change: (store: IDBObjectStore, existing: LocalDiagram) => T) {
+  return withStore<T>('readwrite', (store, result, abort) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      const existing = request.result as LocalDiagram | undefined;
+      if (!existing || revision === null || existing.updatedAt !== revision) {
+        abort(new LocalDiagramConflictError());
+        return;
+      }
+      try {
+        result(change(store, existing));
+      } catch (error) {
+        abort(error);
+      }
+    };
   });
 }
 
@@ -142,7 +148,7 @@ function toSummary(diagram: LocalDiagram): LocalDiagramSummary {
 }
 
 export async function listLocalDiagrams(params?: { q?: string }) {
-  const diagrams = await withStore<LocalDiagram[]>('readonly', (store) => store.getAll());
+  const diagrams = await readStore<LocalDiagram[]>((store) => store.getAll());
   const query = params?.q?.trim().toLowerCase() ?? '';
 
   return diagrams
@@ -157,7 +163,7 @@ export async function listLocalDiagrams(params?: { q?: string }) {
 }
 
 export async function getLocalDiagram(id: string) {
-  const diagram = await withStore<LocalDiagram | undefined>('readonly', (store) => store.get(id));
+  const diagram = await readStore<LocalDiagram | undefined>((store) => store.get(id));
   if (!diagram) {
     throw new Error('Local diagram not found.');
   }
@@ -165,77 +171,35 @@ export async function getLocalDiagram(id: string) {
 }
 
 export async function saveLocalDiagram(input: SaveLocalDiagramInput) {
-  const db = await openLocalGalleryDb();
-  return new Promise<LocalDiagram>((resolve, reject) => {
-    let transaction: IDBTransaction;
-    try {
-      transaction = db.transaction(STORE_NAME, 'readwrite');
-    } catch (error) {
-      db.close();
-      reject(error);
-      return;
-    }
-    const store = transaction.objectStore(STORE_NAME);
-    let saved: LocalDiagram;
-    let failure: unknown;
-    transaction.oncomplete = () => {
-      db.close();
-      resolve(saved);
+  if ('expectedUpdatedAt' in input) {
+    return changeDiagram(input.id, input.expectedUpdatedAt, (store, existing) => {
+      const saved = {
+        ...existing,
+        code: input.code,
+        config: normalizeRenderConfig(input.config),
+        updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
+      };
+      store.put(saved);
+      return saved;
+    });
+  }
+  return withStore<LocalDiagram>('readwrite', (store, result) => {
+    const now = Date.now();
+    const saved = {
+      id: generateLocalId(),
+      title: input.title.trim().slice(0, 120) || 'Untitled Diagram',
+      description: (input.description ?? '').trim().slice(0, 500),
+      tags: normalizeTags(input.tags),
+      code: input.code,
+      config: normalizeRenderConfig(input.config),
+      createdAt: now,
+      updatedAt: now,
     };
-    transaction.onabort = () => {
-      db.close();
-      reject(failure ?? transaction.error ?? new Error('Local library transaction aborted.'));
-    };
-
-    const abort = (error: unknown) => {
-      failure = error;
-      transaction.abort();
-    };
-
-    // Read, compare and write under one readwrite transaction. A concurrent
-    // update/delete cannot slip between the revision check and the write.
-    try {
-      if ('expectedUpdatedAt' in input) {
-        const request = store.get(input.id);
-        request.onsuccess = () => {
-          const existing = request.result as LocalDiagram | undefined;
-          if (!existing || input.expectedUpdatedAt !== existing.updatedAt || input.expectedUpdatedAt === null) {
-            abort(new LocalDiagramConflictError());
-            return;
-          }
-          try {
-            saved = {
-              ...existing,
-              code: input.code,
-              config: normalizeRenderConfig(input.config),
-              // Advance even when two saves occur in the same millisecond or the clock moves backwards.
-              updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
-            };
-            store.put(saved);
-          } catch (error) {
-            abort(error);
-          }
-        };
-      } else {
-        const now = Date.now();
-        saved = {
-          id: generateLocalId(),
-          title: input.title.trim().slice(0, 120) || 'Untitled Diagram',
-          description: (input.description ?? '').trim().slice(0, 500),
-          tags: normalizeTags(input.tags),
-          code: input.code,
-          config: normalizeRenderConfig(input.config),
-          createdAt: now,
-          updatedAt: now,
-        };
-        store.add(saved);
-      }
-    } catch (error) {
-      abort(error);
-    }
+    store.add(saved);
+    result(saved);
   });
 }
 
-export async function deleteLocalDiagram(id: string) {
-  await withStore<undefined>('readwrite', (store) => store.delete(id));
+export function deleteLocalDiagram(id: string, expectedUpdatedAt: number) {
+  return changeDiagram(id, expectedUpdatedAt, (store) => { store.delete(id); });
 }

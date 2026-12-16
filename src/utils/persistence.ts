@@ -26,6 +26,8 @@ export interface DraftSnapshot {
   localDiagramRevision: number | null;
   lastSavedAt: number | null;
   isDirty: boolean;
+  // Source-only downloads cannot discharge pending render settings.
+  configDirty: boolean;
 }
 
 export interface DraftWorkspace {
@@ -46,6 +48,7 @@ export function createDraft(code: string, mermaidConfig = DEFAULT_MERMAID_CONFIG
     localDiagramRevision: null,
     lastSavedAt: null,
     isDirty: false,
+    configDirty: false,
   };
 }
 
@@ -95,7 +98,9 @@ function parseDraft(raw: string | null): DraftSnapshot | null {
       localDiagramRevision: value.currentLocalDiagramId && Number.isSafeInteger(value.localDiagramRevision)
         && value.localDiagramRevision >= 0 ? value.localDiagramRevision : null,
       lastSavedAt: value.lastSavedAt,
-      isDirty: value.isDirty,
+      // A legacy dirty snapshot does not distinguish text from settings.
+      configDirty: typeof value.configDirty === 'boolean' ? value.configDirty : value.isDirty,
+      isDirty: value.isDirty || value.configDirty === true,
     };
   } catch {
     return null;

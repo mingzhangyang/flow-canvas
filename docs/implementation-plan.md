@@ -39,4 +39,5 @@ This document converts the review findings into an executable plan and tracks wh
 - [x] FC1.2 — [Protect local drafts and shared copies](fc1.2-draft-recovery.md).
 - [x] FC1.3 — [Require strict rendering and validate exports](fc1.3-render-security.md).
 - [x] FC1.4 — [Harden public Worker routes and D1 access](fc1.4-worker-api-hardening.md).
+- [x] FC1.5 — [Confirm local transactions, preserve unsaved settings and guard navigation and search](fc1.5-persistence-navigation.md).
 - [ ] Before public rollout, check namespace isolation, review legacy rows, and measure D1 reads and throttling under representative traffic.

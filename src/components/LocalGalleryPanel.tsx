@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useLatestRequest } from '../hooks/useLatestRequest';
 import { Copy, Download, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { deleteLocalDiagram, getLocalDiagram, listLocalDiagrams, type LocalDiagram, type LocalDiagramSummary } from '../utils/local-gallery';
@@ -37,27 +38,30 @@ export function LocalGalleryPanel({
   const [error, setError] = useState('');
   const [busyDiagramId, setBusyDiagramId] = useState('');
 
-  const trimmedQuery = query.trim();
+  const beginRequest = useLatestRequest();
+  const submittedQuery = useRef('');
   const hasItems = items.length > 0;
   const currentItem = useMemo(
     () => currentLocalDiagramId ? items.find((item) => item.id === currentLocalDiagramId) : null,
     [currentLocalDiagramId, items],
   );
 
-  const emptyMessage = trimmedQuery
+  const emptyMessage = submittedQuery.current
     ? 'No local diagrams match your search.'
     : 'Local library is empty. Save the current diagram to keep a private browser copy.';
 
-  const loadList = async () => {
+  const loadList = async (search = submittedQuery.current) => {
+    submittedQuery.current = search;
+    const isCurrent = beginRequest();
     setIsLoading(true);
     setError('');
     try {
-      const localItems = await listLocalDiagrams({ q: trimmedQuery || undefined });
-      setItems(localItems);
+      const localItems = await listLocalDiagrams({ q: search || undefined });
+      if (isCurrent()) setItems(localItems);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load local library.');
+      if (isCurrent()) setError(err?.message || 'Failed to load local library.');
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
   };
 
@@ -67,7 +71,7 @@ export function LocalGalleryPanel({
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void loadList();
+    void loadList(query.trim());
   };
 
   const handleSaveCurrent = async () => {
@@ -105,14 +109,16 @@ export function LocalGalleryPanel({
   const handleLoadDiagram = async (id: string) => {
     if (busyDiagramId) return;
     setBusyDiagramId(id);
+    const isCurrent = beginRequest();
     try {
       const diagram = await getLocalDiagram(id);
+      if (!isCurrent()) return;
       const loaded = onLoadDiagram(diagram);
       if (loaded) {
         onStatusChange(`Loaded "${diagram.title}" from local library`);
       }
     } catch (err: any) {
-      onStatusChange(err?.message || 'Failed to load local diagram');
+      if (isCurrent()) onStatusChange(err?.message || 'Failed to load local diagram');
     } finally {
       setBusyDiagramId('');
     }
@@ -143,7 +149,7 @@ export function LocalGalleryPanel({
 
     setBusyDiagramId(item.id);
     try {
-      await deleteLocalDiagram(item.id);
+      await deleteLocalDiagram(item.id, item.updatedAt);
       onLocalDiagramDeleted(item.id);
       onStatusChange(`Deleted "${item.title}"`);
       await loadList();
@@ -166,7 +172,7 @@ export function LocalGalleryPanel({
             <Save className="h-3.5 w-3.5" />
             Save Copy
           </Button>
-          <Button size="sm" variant="outline" className="border-primary/30 bg-primary/5 hover:bg-primary/10" onClick={() => void loadList()}>
+          <Button size="sm" variant="outline" className="border-primary/30 bg-primary/5 hover:bg-primary/10" onClick={() => void loadList(query.trim())}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>

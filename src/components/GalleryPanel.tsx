@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { useLatestRequest } from '../hooks/useLatestRequest';
 import { Copy, Download, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getGalleryDiagram, listGalleryDiagrams, type GalleryDiagramDetail, type GalleryDiagramSummary } from '../api/gallery';
@@ -30,30 +31,36 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
 
   const isPage = variant === 'page';
   const hasItems = items.length > 0;
-  const trimmedQuery = query.trim();
+  const beginRequest = useLatestRequest();
+  const submittedQuery = useRef('');
   const listLimit = isPage ? 24 : 40;
 
-  const emptyMessage = useMemo(() => {
-    if (trimmedQuery) {
-      return 'No diagrams match your search.';
-    }
-    return isPage
+  const emptyMessage = submittedQuery.current
+    ? 'No diagrams match your search.'
+    : isPage
       ? 'Gallery is empty. Publish a diagram from the editor to start building the collection.'
       : 'Gallery is empty. Publish your first diagram from the menu.';
-  }, [isPage, trimmedQuery]);
 
   const loadList = async (targetPage = 1, append = false) => {
+    const isCurrent = beginRequest();
+    if (!append) {
+      submittedQuery.current = query.trim();
+      setItems([]);
+      setHasMore(false);
+    }
+    setLoadingDiagramId('');
     setIsLoading(true);
     setError('');
     try {
-      const payload = await listGalleryDiagrams({ q: trimmedQuery || undefined, limit: listLimit, page: targetPage });
+      const payload = await listGalleryDiagrams({ q: submittedQuery.current || undefined, limit: listLimit, page: targetPage });
+      if (!isCurrent()) return;
       setItems((prev) => append ? [...prev, ...payload.items] : payload.items);
       setPage(payload.page);
       setHasMore(payload.hasMore);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load gallery.');
+      if (isCurrent()) setError(err?.message || 'Failed to load gallery.');
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
   };
 
@@ -82,19 +89,19 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
   };
 
   const handleLoadDiagram = async (id: string) => {
-    if (loadingDiagramId) return;
-
     setLoadingDiagramId(id);
+    const isCurrent = beginRequest();
     try {
       const diagram = await getGalleryDiagram(id);
+      if (!isCurrent()) return;
       const loaded = onLoadDiagram(diagram);
       if (loaded) {
         onStatusChange(`Loaded "${diagram.title}" from gallery`);
       }
     } catch (err: any) {
-      onStatusChange(err?.message || 'Failed to load diagram');
+      if (isCurrent()) onStatusChange(err?.message || 'Failed to load diagram');
     } finally {
-      setLoadingDiagramId('');
+      if (isCurrent()) setLoadingDiagramId('');
     }
   };
 
