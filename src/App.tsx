@@ -1,14 +1,14 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { type MermaidRenderConfig } from './MermaidViewer';
+import { type MermaidRenderConfig } from './config/mermaid-config';
 import { EXAMPLES } from './examples';
 import { EditorPanel, type EditorTab } from './components/EditorPanel';
 import { type MobileView } from './components/MobileTopBar';
 import { AppLayout } from './components/AppLayout';
 import { GalleryPage } from './components/GalleryPage';
 import { InfoPage, type InfoPageKind } from './components/InfoPage';
-import { createDraft, getInitialAppState, getInitialDarkMode, getShareSource, persistDraft, persistDarkMode, type DraftSnapshot, type DraftWorkspace } from './utils/persistence';
-import { DEFAULT_DIAGRAM_FILE_NAME, useEditorFileActions } from './hooks/useEditorFileActions';
-import { normalizeRenderConfig, reconcileRenderConfig } from './config/mermaid-config';
+import { loadWorkspace, getInitialDarkMode, getShareSource, persistDraft, persistDarkMode, type DraftWorkspace } from './utils/persistence';
+import { useEditorFileActions } from './hooks/useEditorFileActions';
+import { DEFAULT_DIAGRAM_FILE_NAME, editCode, editConfig, fileDownloaded, finishLibrarySave, openDocument, unlinkDocument, type DiagramDocument } from './domain/document';
 import { getGalleryDiagram, publishDiagramToGallery, type GalleryDiagramDetail } from './api/gallery';
 import { LocalDiagramConflictError, saveLocalDiagram, type LocalDiagram } from './utils/local-gallery';
 
@@ -37,10 +37,9 @@ function titleToFileName(title: string) {
 }
 
 export default function App() {
-  const [workspace, setWorkspace] = useState(() => getInitialAppState(EXAMPLES[0].code));
+  const [workspace, setWorkspace] = useState(() => loadWorkspace(EXAMPLES[0].code));
   const workspaceRef = useRef(workspace);
-  // Content edits create new snapshots without replacing the document lineage.
-  const documentLineageRef = useRef(0);
+
   // Returning to the same URL must not revive work started before leaving it.
   const navigationRef = useRef(0);
   const { draft, sharePath, pendingSharedId, storageWarning, loadError } = workspace;
@@ -54,19 +53,15 @@ export default function App() {
   const [isPublishingToGallery, setIsPublishingToGallery] = useState(false);
   // Update the ref synchronously so asynchronous work can reject stale completions.
   // Storage writes happen outside React state updaters, including under StrictMode.
-  const installWorkspace = (next: DraftWorkspace, preserveLineage = false) => {
-    if (!preserveLineage) documentLineageRef.current += 1;
+  const installWorkspace = (next: DraftWorkspace<DiagramDocument>) => {
     workspaceRef.current = next;
     setWorkspace(next);
   };
 
-  const commitDraft = (patch: Partial<DraftSnapshot>, replacesDocument = false) => {
+  const commitDraft = (nextDraft: DiagramDocument) => {
     const base = workspaceRef.current;
-    const nextDraft = {
-      ...base.draft,
-      ...patch,
-      mermaidConfig: reconcileRenderConfig(base.draft.mermaidConfig, patch.mermaidConfig ?? base.draft.mermaidConfig),
-    };
+    if (nextDraft === base.draft) return;
+
     const saved = persistDraft(nextDraft, base.sharePath);
     installWorkspace({
       ...base,
@@ -75,7 +70,7 @@ export default function App() {
       loadError: null,
       storageWarning: saved ? null : 'Autosave failed. Your current draft is not fully backed up; save a file or local library copy.',
       volatile: !saved,
-    }, !replacesDocument);
+    });
   };
 
   const confirmDiscardChanges = (action: string) => {
@@ -118,18 +113,10 @@ export default function App() {
     currentFileName,
     confirmDiscardChanges,
     beginFileRead,
-    replaceFile: (fileCode, fileName) => commitDraft({
-      code: fileCode,
-      currentFileName: fileName,
-      currentLocalDiagramId: null,
-      localDiagramRevision: null,
-      lastSavedAt: null,
-      configDirty: false,
-      isDirty: false,
-    }, true),
+    replaceFile: (code, name) => commitDraft(openDocument(code, workspaceRef.current.draft.mermaidConfig, name)),
     markSaved: (fileName) => {
       const { configDirty } = workspaceRef.current.draft;
-      commitDraft({ currentFileName: fileName, lastSavedAt: Date.now(), isDirty: configDirty });
+      commitDraft(fileDownloaded(workspaceRef.current.draft, fileName, Date.now()));
       if (configDirty) setGalleryStatus('File contains code only. Save to Local to keep your settings.');
     },
     onFileStatus: setGalleryStatus,
@@ -174,7 +161,7 @@ export default function App() {
 
   const returnToLocalDraft = () => {
     if (!confirmWorkspaceSwitch()) return;
-    installWorkspace(getInitialAppState(EXAMPLES[0].code, { pathname: '/', search: '' }));
+    installWorkspace(loadWorkspace(EXAMPLES[0].code, { pathname: '/', search: '' }));
     navigateToPath('/');
     setActiveTab('code');
     setGalleryStatus('');
@@ -187,26 +174,17 @@ export default function App() {
     }
     const example = EXAMPLES.find((item) => item.name === name);
     if (example) {
-      commitDraft({
-        code: example.code,
-        currentFileName: DEFAULT_DIAGRAM_FILE_NAME,
-        currentLocalDiagramId: null,
-        localDiagramRevision: null,
-        lastSavedAt: null,
-        configDirty: false,
-        isDirty: false,
-      }, true);
+      commitDraft(openDocument(example.code, workspaceRef.current.draft.mermaidConfig));
     }
   };
 
   const handleCodeChange = (value: string) => {
-    commitDraft({ code: value, isDirty: true });
+    commitDraft(editCode(workspaceRef.current.draft, value));
   };
 
   const handleMermaidConfigChange: Dispatch<SetStateAction<MermaidRenderConfig>> = (updater) => {
     const previous = workspaceRef.current.draft.mermaidConfig;
-    const next = reconcileRenderConfig(previous, typeof updater === 'function' ? updater(previous) : updater);
-    if (previous !== next) commitDraft({ mermaidConfig: next, configDirty: true, isDirty: true });
+    commitDraft(editConfig(workspaceRef.current.draft, typeof updater === 'function' ? updater(previous) : updater));
   };
 
   const handleOpenMobileMenu = () => {
@@ -216,16 +194,14 @@ export default function App() {
     setIsMobileMenuOpen(true);
   };
 
-  const galleryDraft = (diagram: GalleryDiagramDetail): DraftSnapshot => ({
-    ...createDraft(diagram.code, normalizeRenderConfig(diagram.config)),
-    currentFileName: titleToFileName(diagram.title),
-  });
+  const galleryDraft = (diagram: GalleryDiagramDetail) =>
+    openDocument(diagram.code, diagram.config, titleToFileName(diagram.title));
 
   const handleLoadFromGallery = (diagram: GalleryDiagramDetail) => {
     if (window.location.pathname !== '/gallery' || workspaceRef.current !== workspace) return false;
     if (!confirmWorkspaceSwitch()) return false;
     const path = `/d/${encodeURIComponent(diagram.id)}`;
-    const next = getInitialAppState(EXAMPLES[0].code, { pathname: path, search: '' });
+    const next = loadWorkspace(EXAMPLES[0].code, { pathname: path, search: '' });
     if (!next.sharePath) {
       setGalleryStatus('Invalid shared diagram ID.');
       return false;
@@ -244,29 +220,16 @@ export default function App() {
   const handleLoadFromLocalLibrary = (diagram: LocalDiagram) => {
     if (workspaceRef.current !== workspace || getRouteFromPath(window.location.pathname) !== 'editor') return false;
     if (!confirmDiscardChanges('loading a local diagram')) return false;
-    commitDraft({
-      code: diagram.code,
-      mermaidConfig: normalizeRenderConfig(diagram.config),
-      currentFileName: titleToFileName(diagram.title),
-      currentLocalDiagramId: diagram.id,
-      localDiagramRevision: diagram.updatedAt,
-      lastSavedAt: diagram.updatedAt,
-      configDirty: false,
-      isDirty: false,
-    }, true);
+    commitDraft(openDocument(diagram.code, diagram.config, titleToFileName(diagram.title), diagram));
     setActiveTab('code');
     setMobileView('editor');
     return true;
   };
 
   const handleSaveToLocalLibrary = async (forceCopy = false) => {
-    const originalWorkspace = workspaceRef.current;
-    const originalLineage = documentLineageRef.current;
-    const { code, mermaidConfig, currentLocalDiagramId, localDiagramRevision, currentFileName } = originalWorkspace.draft;
-    const isSameLinkedDocument = () => !forceCopy && currentLocalDiagramId !== null
-      && documentLineageRef.current === originalLineage
-      && workspaceRef.current.draft.currentLocalDiagramId === currentLocalDiagramId
-      && workspaceRef.current.draft.localDiagramRevision === localDiagramRevision;
+    const submitted = workspaceRef.current.draft;
+    const { code, mermaidConfig, currentLocalDiagramId, localDiagramRevision, currentFileName } = submitted;
+
     if (!code.trim()) {
       setGalleryStatus('Cannot save an empty diagram');
       return null;
@@ -296,37 +259,21 @@ export default function App() {
         });
       }
     } catch (error) {
-      if (error instanceof LocalDiagramConflictError && isSameLinkedDocument()) {
-        // Retain the working copy, but do not let a stale ID overwrite or resurrect a library item.
-        // Its full backing snapshot is no longer guaranteed to contain these settings.
-        commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, configDirty: true, isDirty: true });
+      if (error instanceof LocalDiagramConflictError) {
+        commitDraft(finishLibrarySave(workspaceRef.current.draft, submitted, forceCopy, null));
       }
       throw error;
     }
 
-    // Only an unchanged snapshot may adopt the saved content metadata.
-    if (workspaceRef.current === originalWorkspace) {
-      commitDraft({
-        currentLocalDiagramId: saved.id,
-        localDiagramRevision: saved.updatedAt,
-        currentFileName: titleToFileName(saved.title),
-        lastSavedAt: saved.updatedAt,
-        configDirty: false,
-        isDirty: false,
-      });
-    } else if (isSameLinkedDocument()) {
-      // The library committed this document's previous snapshot. Advance only
-      // its revision; keep later edits, filename, export timestamp and dirty state.
-      commitDraft({ localDiagramRevision: saved.updatedAt });
-    }
+    commitDraft(finishLibrarySave(workspaceRef.current.draft, submitted, forceCopy, {
+      id: saved.id, updatedAt: saved.updatedAt, fileName: titleToFileName(saved.title),
+    }));
+
     return saved;
   };
 
   const handleLocalDiagramDeleted = (id: string) => {
-    if (workspaceRef.current.draft.currentLocalDiagramId === id) {
-      // A source-only download cannot replace the deleted full snapshot.
-      commitDraft({ currentLocalDiagramId: null, localDiagramRevision: null, lastSavedAt: null, configDirty: true, isDirty: true });
-    }
+    commitDraft(unlinkDocument(workspaceRef.current.draft, id));
   };
 
   const handlePublishToGallery = async () => {
@@ -442,7 +389,7 @@ export default function App() {
             setRoute('editor');
             return;
           }
-          installWorkspace(getInitialAppState(EXAMPLES[0].code));
+          installWorkspace(loadWorkspace(EXAMPLES[0].code));
           setActiveTab('code');
           setGalleryStatus('');
         }

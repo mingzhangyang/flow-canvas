@@ -3,7 +3,7 @@ import { ChevronRight, FilePlus2, FolderOpen, Info, Library, Menu, Moon, Save, S
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { type MermaidRenderConfig } from '../MermaidViewer';
+import { type MermaidRenderConfig } from '../config/mermaid-config';
 import { ConfigPanel } from './ConfigPanel';
 import { LocalGalleryPanel } from './LocalGalleryPanel';
 import { type LocalDiagram } from '../utils/local-gallery';

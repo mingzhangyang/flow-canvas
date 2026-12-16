@@ -1,4 +1,4 @@
-import type { MermaidRenderConfig } from '../MermaidViewer';
+import type { MermaidRenderConfig } from '../config/mermaid-config';
 import { createSecureMermaidConfig, prepareMermaidSource, validateStaticSvg } from './mermaid-security';
 
 type MermaidApi = (typeof import('mermaid'))['default'];

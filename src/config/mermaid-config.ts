@@ -1,4 +1,12 @@
-import { type MermaidRenderConfig } from '../MermaidViewer';
+type MermaidTheme = 'default' | 'neutral' | 'dark' | 'forest' | 'base';
+type MermaidSecurityLevel = 'strict' | 'loose' | 'antiscript' | 'sandbox';
+
+export interface MermaidRenderConfig {
+  theme: MermaidTheme;
+  securityLevel: MermaidSecurityLevel;
+  fontFamily: string;
+  htmlLabels: boolean;
+}
 
 export const DEFAULT_MERMAID_CONFIG: MermaidRenderConfig = {
   theme: 'default',

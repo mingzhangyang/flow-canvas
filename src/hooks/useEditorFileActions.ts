@@ -1,8 +1,7 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
-import { buildShareUrl, DEFAULT_DIAGRAM_FILE_NAME } from '../utils/persistence';
-import { type MermaidRenderConfig } from '../MermaidViewer';
-
-export { DEFAULT_DIAGRAM_FILE_NAME } from '../utils/persistence';
+import { buildShareUrl } from '../utils/persistence';
+import { type MermaidRenderConfig } from '../config/mermaid-config';
+import { DEFAULT_DIAGRAM_FILE_NAME } from '../domain/document';
 
 interface UseEditorFileActionsParams {
   code: string;

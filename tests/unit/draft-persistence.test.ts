@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { createDraft, DRAFT_STORAGE_KEY, getInitialAppState, getInitialDarkMode, persistDarkMode, persistDraft, buildShareUrl, getShareSource } from '../../src/utils/persistence';
+import { loadWorkspace, createDraft, DRAFT_STORAGE_KEY, getInitialAppState, getInitialDarkMode, persistDarkMode, persistDraft, buildShareUrl, getShareSource } from '../../src/utils/persistence';
 
 class MemoryStorage {
   data = new Map<string, string>();
@@ -129,4 +129,18 @@ test('legacy dirty snapshots retain possible settings edits and clean ones remai
     assert.equal(recovered.configDirty, isDirty);
     assert.equal(recovered.isDirty, isDirty);
   }
+});
+
+test('legacy v2 recovery creates fresh runtime identity without extending the wire format', () => {
+  local.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
+    ...privateDraft, v: 2, code: '', configDirty: undefined, localDiagramRevision: undefined,
+  }));
+  const { draft } = loadWorkspace(defaultCode, root);
+  assert.equal(draft.code, '');
+  assert.equal(draft.configDirty, true);
+  assert.equal(draft.localDiagramRevision, null);
+  assert.equal(persistDraft(draft, null), true);
+  const stored = JSON.parse(local.getItem(DRAFT_STORAGE_KEY)!);
+  assert.equal('contentVersion' in stored || 'lineage' in stored, false);
+  assert.notEqual(loadWorkspace(defaultCode, root).draft.lineage, draft.lineage);
 });

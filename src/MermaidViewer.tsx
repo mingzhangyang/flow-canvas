@@ -3,16 +3,7 @@ import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pa
 import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { renderMermaid } from './utils/mermaid-render';
-
-type MermaidTheme = 'default' | 'neutral' | 'dark' | 'forest' | 'base';
-type MermaidSecurityLevel = 'strict' | 'loose' | 'antiscript' | 'sandbox';
-
-export interface MermaidRenderConfig {
-  theme: MermaidTheme;
-  securityLevel: MermaidSecurityLevel;
-  fontFamily: string;
-  htmlLabels: boolean;
-}
+import type { MermaidRenderConfig } from './config/mermaid-config';
 
 interface RenderSnapshot {
   code: string;

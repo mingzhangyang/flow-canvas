@@ -1,11 +1,11 @@
-import { type MermaidRenderConfig } from '../MermaidViewer';
-import { DEFAULT_MERMAID_CONFIG, normalizeRenderConfig } from '../config/mermaid-config';
+import { createSnapshot as createDraft, restoreDocument, type DiagramDocument, type DocumentSnapshot as DraftSnapshot } from '../domain/document';
+export { createDraft };
+import { type MermaidRenderConfig, DEFAULT_MERMAID_CONFIG, normalizeRenderConfig } from '../config/mermaid-config';
 
 const CODE_STORAGE_KEY = 'flowcanvas.code.v1';
 const CONFIG_STORAGE_KEY = 'flowcanvas.config.v1';
 export const DRAFT_STORAGE_KEY = 'flowcanvas.draft.v2';
 const SHARED_DRAFT_PREFIX = 'flowcanvas.shared-draft.v1:';
-export const DEFAULT_DIAGRAM_FILE_NAME = 'untitled.mmd';
 const THEME_STORAGE_KEY = 'flowcanvas.theme.v1';
 const SHARE_STATE_VERSION = 2;
 
@@ -15,41 +15,13 @@ interface ShareStatePayloadV2 {
   config?: Partial<MermaidRenderConfig>;
 }
 
-// A single record is committed for code, configuration and recovery metadata.
-// Local and shared drafts use different stores: a shared copy is tab-scoped.
-export interface DraftSnapshot {
-  code: string;
-  mermaidConfig: MermaidRenderConfig;
-  currentFileName: string;
-  currentLocalDiagramId: string | null;
-  // The library revision is independent of file-export timestamps.
-  localDiagramRevision: number | null;
-  lastSavedAt: number | null;
-  isDirty: boolean;
-  // Source-only downloads cannot discharge pending render settings.
-  configDirty: boolean;
-}
-
-export interface DraftWorkspace {
-  draft: DraftSnapshot;
+export interface DraftWorkspace<T extends DraftSnapshot = DraftSnapshot> {
+  draft: T;
   sharePath: string | null;
   pendingSharedId: string | null;
   loadError: string | null;
   storageWarning: string | null;
   volatile: boolean;
-}
-
-export function createDraft(code: string, mermaidConfig = DEFAULT_MERMAID_CONFIG): DraftSnapshot {
-  return {
-    code,
-    mermaidConfig: normalizeRenderConfig(mermaidConfig),
-    currentFileName: DEFAULT_DIAGRAM_FILE_NAME,
-    currentLocalDiagramId: null,
-    localDiagramRevision: null,
-    lastSavedAt: null,
-    isDirty: false,
-    configDirty: false,
-  };
 }
 
 function readStorage(key: string, shared = false): { value: string | null; failed: boolean } {
@@ -76,7 +48,17 @@ function storageKey(sharePath: string | null) {
 }
 
 export function persistDraft(draft: DraftSnapshot, sharePath: string | null) {
-  return writeStorage(storageKey(sharePath), JSON.stringify({ v: 2, ...draft, mermaidConfig: normalizeRenderConfig(draft.mermaidConfig) }), sharePath !== null);
+  return writeStorage(storageKey(sharePath), JSON.stringify({
+    v: 2,
+    code: draft.code,
+    mermaidConfig: normalizeRenderConfig(draft.mermaidConfig),
+    currentFileName: draft.currentFileName,
+    currentLocalDiagramId: draft.currentLocalDiagramId,
+    localDiagramRevision: draft.localDiagramRevision,
+    lastSavedAt: draft.lastSavedAt,
+    isDirty: draft.isDirty,
+    configDirty: draft.configDirty,
+  }), sharePath !== null);
 }
 
 function parseDraft(raw: string | null): DraftSnapshot | null {
@@ -208,6 +190,11 @@ export function getInitialAppState(defaultCode: string, location?: Pick<Location
     storageWarning: warning,
     volatile: false,
   };
+}
+
+export function loadWorkspace(...args: Parameters<typeof getInitialAppState>): DraftWorkspace<DiagramDocument> {
+  const workspace = getInitialAppState(...args);
+  return { ...workspace, draft: restoreDocument(workspace.draft) };
 }
 
 export function getInitialDarkMode() {
