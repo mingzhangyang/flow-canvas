@@ -2,16 +2,15 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { buildShareUrl } from '../utils/persistence';
 import { type MermaidRenderConfig } from '../config/mermaid-config';
 import { DEFAULT_DIAGRAM_FILE_NAME } from '../domain/document';
+import type { EditorGuard } from './workspace';
 
 interface UseEditorFileActionsParams {
   code: string;
   mermaidConfig: MermaidRenderConfig;
   currentFileName: string;
   confirmDiscardChanges: (action: string) => boolean;
-  beginFileRead: () => {
-    isCurrentNavigation: () => boolean;
-    isCurrentDocument: () => boolean;
-  };
+  beginFileRead: () => EditorGuard;
+  captureEditor: () => EditorGuard;
   replaceFile: (code: string, fileName: string) => void;
   onFileStatus: (message: string) => void;
   markSaved: (fileName: string) => void;
@@ -53,6 +52,7 @@ export function useEditorFileActions({
   currentFileName,
   confirmDiscardChanges,
   beginFileRead,
+  captureEditor,
   replaceFile,
   onFileStatus,
   markSaved,
@@ -133,16 +133,19 @@ export function useEditorFileActions({
   };
 
   const handleCopyShareLink = async () => {
+    const guard = captureEditor();
     const url = buildShareUrl(code, mermaidConfig);
 
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
+        if (!guard.isCurrentNavigation() || !guard.isCurrentDocument()) return;
         setShareStatus('Share link copied');
         return;
       }
       throw new Error('Clipboard unavailable');
     } catch {
+      if (!guard.isCurrentNavigation() || !guard.isCurrentDocument()) return;
       window.prompt('Copy this share link:', url);
       setShareStatus('Share link opened in prompt');
     }

@@ -176,3 +176,27 @@ test('a stale publication cannot close a newly opened mobile menu', async ({ pag
   await expect(menu).toHaveClass(/translate-y-0/);
   await expect(page).toHaveURL(/\/$/);
 });
+
+test('a failed clipboard write cannot prompt for a superseded document', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('textbox', { name: 'Mermaid code editor' }).first();
+  await expect(editor).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: () => new Promise<void>((_, reject) => {
+        document.documentElement.dataset.copy = 'pending';
+        window.addEventListener('reject-copy', () => reject(new Error('Denied')), { once: true });
+      }),
+    } });
+    window.prompt = () => {
+      document.documentElement.dataset.copy = 'prompted';
+      return null;
+    };
+  });
+  await page.keyboard.press('Control+Shift+c');
+  await expect(page.locator('html')).toHaveAttribute('data-copy', 'pending');
+  await page.keyboard.press('Control+n');
+  await expect(editor).toHaveValue('');
+  await page.evaluate(() => window.dispatchEvent(new Event('reject-copy')));
+  await expect(page.locator('html')).toHaveAttribute('data-copy', 'pending');
+});

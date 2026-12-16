@@ -1,0 +1,194 @@
+import { useEffect, useRef, useState } from 'react';
+import { getGalleryDiagram, type GalleryDiagramDetail } from '../api/gallery';
+import { openDocument, type DiagramDocument } from '../domain/document';
+import { titleToFileName } from '../utils/file-name';
+import { getShareSource, loadWorkspace, persistDraft } from '../utils/persistence';
+import { commitDocument, type DocumentActions, type EditorFeedback, type Workspace } from './workspace';
+
+type AppRoute = 'editor' | 'gallery' | 'about' | 'privacy' | 'terms';
+
+function getRouteFromPath(pathname: string): AppRoute {
+  if (pathname === '/gallery') return 'gallery';
+  if (pathname === '/about') return 'about';
+  if (pathname === '/privacy') return 'privacy';
+  if (pathname === '/terms') return 'terms';
+  return 'editor';
+}
+
+const galleryDraft = (diagram: GalleryDiagramDetail) =>
+  openDocument(diagram.code, diagram.config, titleToFileName(diagram.title));
+
+interface WorkspaceOptions extends EditorFeedback {
+  defaultCode: string;
+  closeMenu: () => void;
+}
+
+export function useWorkspaceController({
+  defaultCode, closeMenu, activateCodeTab, focusMobileEditor, reportStatus,
+}: WorkspaceOptions) {
+  const [workspace, setWorkspace] = useState(() => loadWorkspace(defaultCode));
+  const workspaceRef = useRef(workspace);
+
+  // Returning to the same URL must not revive work started before leaving it.
+  const navigationRef = useRef(0);
+  const { pendingSharedId, sharePath } = workspace;
+  const [route, setRoute] = useState<AppRoute>(() => getRouteFromPath(window.location.pathname));
+  // Update the ref synchronously so asynchronous work can reject stale completions.
+  // Storage writes happen outside React state updaters, including under StrictMode.
+  const installWorkspace = (next: Workspace) => {
+    workspaceRef.current = next;
+    setWorkspace(next);
+  };
+
+  const commitDraft = (draft: DiagramDocument) => {
+    const base = workspaceRef.current;
+    const next = commitDocument(base, draft, persistDraft);
+    if (next !== base) installWorkspace(next);
+  };
+
+  const confirmDiscardChanges = (action: string) => {
+    if (!workspaceRef.current.draft.isDirty && !workspaceRef.current.volatile) return true;
+    return window.confirm(`Discard unsaved changes before ${action}?`);
+  };
+
+  const confirmWorkspaceSwitch = () => !workspaceRef.current.volatile
+    || window.confirm('Autosave failed. Leave this diagram and discard the in-memory changes?');
+
+  // File reads distinguish edits from navigation so cancellation feedback
+  // can still be shown in the initiating editor.
+  const captureEditor = () => {
+    const expected = workspaceRef.current;
+    const navigation = navigationRef.current;
+    return {
+      isCurrentNavigation: () => navigationRef.current === navigation
+        && getRouteFromPath(window.location.pathname) === 'editor'
+        && (getShareSource(window.location)?.path ?? null) === expected.sharePath,
+      isCurrentDocument: () => workspaceRef.current === expected,
+    };
+  };
+
+  const beginFileRead = () => {
+    const current = workspaceRef.current;
+    if (current.pendingSharedId) {
+      installWorkspace({ ...current, pendingSharedId: null, loadError: 'Shared load interrupted. Reload to retry.' });
+    }
+    return captureEditor();
+  };
+
+  useEffect(() => {
+    if (!workspace.volatile) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [workspace.volatile]);
+
+  const navigateToPath = (path: '/' | '/gallery' | '/about' | '/privacy' | '/terms') => {
+    const target = path === '/' ? workspaceRef.current.sharePath ?? '/' : path;
+    if (window.location.pathname + window.location.search !== target) {
+      navigationRef.current += 1;
+      window.history.pushState(null, '', target);
+    }
+    setRoute(getRouteFromPath(path));
+    closeMenu();
+  };
+
+  const returnToLocalDraft = () => {
+    if (!confirmWorkspaceSwitch()) return;
+    installWorkspace(loadWorkspace(defaultCode, { pathname: '/', search: '' }));
+    navigateToPath('/');
+    activateCodeTab();
+    reportStatus('');
+  };
+  const navigateToGallery = () => navigateToPath('/gallery');
+
+  const handleLoadFromGallery = (diagram: GalleryDiagramDetail) => {
+    if (window.location.pathname !== '/gallery' || workspaceRef.current !== workspace) return false;
+    if (!confirmWorkspaceSwitch()) return false;
+    const path = `/d/${encodeURIComponent(diagram.id)}`;
+    const next = loadWorkspace(defaultCode, { pathname: path, search: '' });
+    if (!next.sharePath) {
+      reportStatus('Invalid shared diagram ID.');
+      return false;
+    }
+    // An existing tab-local working copy takes precedence over the published original.
+    if (next.pendingSharedId) {
+      installWorkspace({ ...next, draft: galleryDraft(diagram), pendingSharedId: null });
+    } else installWorkspace(next);
+    navigateToPath('/');
+    activateCodeTab();
+    focusMobileEditor();
+    reportStatus('');
+    return true;
+  };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      navigationRef.current += 1;
+      closeMenu();
+      const nextRoute = getRouteFromPath(window.location.pathname);
+      if (nextRoute === 'editor') {
+        const nextSharePath = getShareSource(window.location)?.path ?? null;
+        if (nextSharePath !== workspaceRef.current.sharePath) {
+          if (!confirmWorkspaceSwitch()) {
+            window.history.replaceState(null, '', workspaceRef.current.sharePath ?? '/');
+            setRoute('editor');
+            return;
+          }
+          installWorkspace(loadWorkspace(defaultCode));
+          activateCodeTab();
+          reportStatus('');
+        }
+      }
+      setRoute(nextRoute);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [defaultCode, closeMenu, activateCodeTab, reportStatus]);
+
+  useEffect(() => {
+    if (route !== 'editor' || !pendingSharedId) return;
+    const expected = workspaceRef.current;
+    let cancelled = false;
+    const isCurrent = () => !cancelled && workspaceRef.current === expected
+      && getShareSource(window.location)?.path === expected.sharePath;
+    const loadSharedDiagram = async () => {
+      try {
+        const diagram = await getGalleryDiagram(pendingSharedId);
+        if (!isCurrent()) return;
+        installWorkspace({ ...expected, draft: galleryDraft(diagram), pendingSharedId: null, loadError: null });
+        activateCodeTab();
+        focusMobileEditor();
+        reportStatus(`Loaded "${diagram.title}"`);
+      } catch (err: unknown) {
+        if (!isCurrent()) return;
+        installWorkspace({
+          ...expected,
+          pendingSharedId: null,
+          loadError: err instanceof Error ? err.message : 'Failed to load shared diagram',
+        });
+      }
+    };
+    void loadSharedDiagram();
+    return () => { cancelled = true; };
+  }, [route, pendingSharedId, sharePath, activateCodeTab, focusMobileEditor, reportStatus]);
+
+  const retrySharedLoad = () => {
+    const current = workspaceRef.current;
+    const source = getShareSource(window.location);
+    if (!source?.id || source.path !== current.sharePath) return;
+    installWorkspace({ ...current, loadError: null, pendingSharedId: source.id });
+  };
+
+  return {
+    route, workspace, navigateToPath, navigateToGallery, returnToLocalDraft, retrySharedLoad, handleLoadFromGallery,
+    documentActions: {
+      draft: workspace.draft,
+      readDraft: () => workspaceRef.current.draft,
+      isCurrentEditor: () => workspaceRef.current === workspace && getRouteFromPath(window.location.pathname) === 'editor',
+      captureEditor, commitDraft, confirmDiscardChanges, beginFileRead, navigateToGallery,
+    } satisfies DocumentActions,
+  };
+}
