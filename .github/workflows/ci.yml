@@ -8,7 +8,8 @@ on:
 
 jobs:
   build-and-lint:
-    runs-on: ubuntu-latest
+    # Playwright 1.59.1 supports Ubuntu 24.04 for browser dependencies.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
