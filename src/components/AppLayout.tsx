@@ -1,7 +1,8 @@
-import type { MermaidRenderConfig } from '../config/mermaid-config';
+import type { DiagramDocument } from '../domain/document';
+import { useMermaidRender } from '../hooks/useMermaidRender';
 import { type ReactNode, useSyncExternalStore } from 'react';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
-import { MermaidViewer, useMermaidRender } from '../MermaidViewer';
+import { MermaidViewer } from '../MermaidViewer';
 import { MobileTopBar, type MobileView } from './MobileTopBar';
 
 const DESKTOP_QUERY = '(min-width: 48rem)';
@@ -22,8 +23,7 @@ interface AppLayoutProps {
   onOpenMobileMenu: () => void;
   editorPanel: ReactNode;
   draftNotice?: ReactNode;
-  code: string;
-  mermaidConfig: MermaidRenderConfig;
+  draft: DiagramDocument;
   onCopyShareLink: () => void;
   shareStatus: string;
 }
@@ -34,13 +34,13 @@ export function AppLayout({
   onOpenMobileMenu,
   editorPanel,
   draftNotice,
-  code,
-  mermaidConfig,
+  draft,
   onCopyShareLink,
   shareStatus,
 }: AppLayoutProps) {
   const isDesktop = useSyncExternalStore(subscribeDesktop, isDesktopViewport, () => true);
-  const preview = useMermaidRender(code, mermaidConfig);
+  const { code, mermaidConfig } = draft;
+  const preview = useMermaidRender(draft);
 
   return (
     <div className="fc-app-glow relative flex h-[100dvh] flex-col overflow-hidden bg-background">
