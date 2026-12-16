@@ -364,17 +364,28 @@ test('switching documents during PNG encoding prevents a late download', async (
   await expectValidPreview(page, 'Take Umbrella');
   await page.evaluate(() => {
     const encode = HTMLCanvasElement.prototype.toBlob;
+    const click = HTMLAnchorElement.prototype.click;
     HTMLCanvasElement.prototype.toBlob = function (callback, type) {
       encode.call(this, blob => {
-        document.addEventListener('release-png', () => callback(blob), { once: true });
+        document.addEventListener('release-png', () => {
+          callback(blob);
+          // resolve() only queues the export continuation. Settle after it, and
+          // after a frame, so a late click cannot land behind the assertion.
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            document.documentElement.dataset.pngSettled = '1';
+          }));
+        }, { once: true });
         document.documentElement.dataset.png = 'held';
       }, type);
     };
-    const click = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () {
       if (this.download.endsWith('.png')) document.documentElement.dataset.png = 'downloaded';
       click.call(this);
     };
+    document.addEventListener('flowcanvas:restore-export', () => {
+      HTMLCanvasElement.prototype.toBlob = encode;
+      HTMLAnchorElement.prototype.click = click;
+    }, { once: true });
   });
   await page.getByRole('button', { name: 'Download as PNG' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-png', 'held');
@@ -383,6 +394,15 @@ test('switching documents during PNG encoding prevents a late download', async (
   });
   await expectValidPreview(page, 'Other document');
   await page.evaluate(() => document.dispatchEvent(new Event('release-png')));
+  await expect(page.locator('html')).toHaveAttribute('data-png-settled', '1');
   await expect(page.locator('html')).toHaveAttribute('data-png', 'held');
+  await expectValidPreview(page, 'Other document');
+
+  await page.evaluate(() => document.dispatchEvent(new Event('flowcanvas:restore-export')));
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download as PNG' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.png$/);
   await expectValidPreview(page, 'Other document');
 });
