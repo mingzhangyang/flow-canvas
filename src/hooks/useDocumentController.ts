@@ -18,16 +18,13 @@ export function useDocumentController(
 
   const files = useEditorFileActions({
     captureEditor,
-    code,
-    mermaidConfig,
-    currentFileName,
+    readDraft,
     confirmDiscardChanges,
     beginFileRead,
     replaceFile: (code, name) => commitDraft(openDocument(code, readDraft().mermaidConfig, name)),
-    markSaved: (fileName) => {
-      const current = readDraft();
-      commitDraft(fileDownloaded(current, fileName, Date.now()));
-      if (current.configDirty) reportStatus('File contains code only. Save to Local to keep your settings.');
+    markSaved: (saved, fileName) => {
+      commitDraft(fileDownloaded(saved, fileName, Date.now()));
+      if (saved.configDirty) reportStatus('File contains code only. Save to Local to keep your settings.');
     },
     onFileStatus: reportStatus,
     activateCodeTab,

@@ -8,6 +8,14 @@ import assert from 'node:assert/strict';
 
 const outDir = await mkdtemp(join(tmpdir(), 'fc-render-'));
 const legacy = process.argv.includes('--fc22');
+// FC2.5: more rounds give a usable p95. Three remains the default for quick runs.
+const roundsArg = process.argv.indexOf('--rounds');
+const rounds = roundsArg > 0 ? Number(process.argv[roundsArg + 1]) : 3;
+assert.ok(Number.isInteger(rounds) && rounds > 0, '--rounds needs a positive integer');
+// --throttle N slows the page's CPU N times through DevTools to approximate a constrained device.
+const throttleArg = process.argv.indexOf('--throttle');
+const throttle = throttleArg > 0 ? Number(process.argv[throttleArg + 1]) : 1;
+assert.ok(throttle >= 1, '--throttle needs a rate of at least 1');
 // Instrument only this temporary build. No source, config or SVG enters the trace.
 const probes = {
   name: 'bench-only', enforce: 'pre',
@@ -48,13 +56,22 @@ let browser, server;
 try {
   await build({ plugins: [probes], build: { outDir }, logLevel: 'error' });
   server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port: 4188, strictPort: true } });
-  browser = await chromium.launch();
+  // CHROMIUM_PATH selects a preinstalled browser when it differs from the lockfile's build.
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   console.log(process.version, browser.version());
   const rows = [];
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round < rounds; round++) {
     const page = await browser.newPage();
     page.on('pageerror', e => console.error(e.message));
+    if (throttle > 1) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+    }
     await page.addInitScript(() => {
+      // Main-thread tasks over 50 ms, as reported by the browser.
+      window.__long = [];
+      window.__longObserver = new PerformanceObserver(list => window.__long.push(...list.getEntries().map(e => e.duration)));
+      window.__longObserver.observe({ type: 'longtask', buffered: true });
       document.addEventListener('input', () => performance.mark('input'), true);
       document.addEventListener('load', e => {
         if (e.target.matches?.('.mermaid-wrapper img')) performance.mark('image');
@@ -65,7 +82,7 @@ try {
     const fill = code => editor.fill(code);
     const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     async function sample(name, act, outcome = 'image') {
-      if (name !== 'cold') await page.evaluate(() => performance.clearMarks());
+      if (name !== 'cold') await page.evaluate(() => { performance.clearMarks(); window.__long = []; });
       console.log(round,name);
       await act();
       if (outcome === 'image') await page.waitForFunction(() =>
@@ -78,12 +95,19 @@ try {
       const times = key => events.filter(([k]) => k === key).map(([,t]) => t);
       const last = key => times(key).at(-1);
       const counts = renderCounts(events);
+      // Observer callbacks are delivered asynchronously. takeRecords drains
+      // entries already queued for completed tasks instead of racing a timer.
+      const long = await page.evaluate(() => {
+        window.__long.push(...window.__longObserver.takeRecords().map(e => e.duration));
+        return window.__long;
+      });
       const { requests, starts } = counts;
       const row = {name, ...counts,
         load:last('loaded')-last('load'), debounce:last('ready')-last('request'),
         wait:last('take')-last('ready'), execute:last('done')-last('start'),
         validate:last('safe')-last('check'), preview:last('image')-(last('input') ?? last('request')),
-        navigation:name === 'cold' ? last('image') : NaN};
+        navigation:name === 'cold' ? last('image') : NaN,
+        longTasks:long.length, longMax:long.length ? Math.max(...long) : 0};
       if (outcome === 'image') assert.ok(row.validate >= 0 && row.execute >= 0 && requests && starts);
       if (outcome === 'idle') assert.equal(requests,0);
       assert.ok(row.active <= 1 && (legacy || row.pending <= 1));
@@ -94,6 +118,7 @@ try {
     }
     await sample('cold', () => page.goto('http://127.0.0.1:4188'));
     for (const size of [6,40,120]) await sample('flow'+size, () => fill(flow(size)));
+    await sample('wide60', () => fill('flowchart LR\nR --> ' + Array.from({length:60}, (_,i) => 'C'+i).join(' & ')));
     await sample('sequence', () => fill('sequenceDiagram\nAlice->>Bob: Hello\nBob-->>Alice: Hi'));
     await sample('class', () => fill('classDiagram\nAnimal <|-- Duck'));
     for (const [name,count,interval] of [['rapid',15,20],['sustained',40,80]]) {
@@ -140,6 +165,19 @@ try {
       const value = ['active','pending'].includes(k) ? values.at(-1) : (values[Math.floor(mid)]+values[Math.ceil(mid)-1])/2;
       return [k,Number.isFinite(value) ? +value.toFixed(1) : null];
     }))};
+  }));
+  // p95 by nearest rank. With fewer than 20 samples this is the maximum.
+  const p95 = values => values[Math.min(values.length - 1, Math.ceil(values.length * 0.95) - 1)];
+  console.table([...new Set(rows.map(r=>r.name))].map(name => {
+    const group = rows.filter(r=>r.name===name);
+    // Percentiles use only finite samples, indexed by that filtered length.
+    const sorted = key => group.map(r=>r[key]).filter(Number.isFinite).sort((a,b)=>a-b);
+    const p50 = values => values[Math.floor((values.length - 1) / 2)];
+    const fmt = v => v === undefined ? null : +v.toFixed(1);
+    return {name, n:group.length,
+      previewP50:fmt(p50(sorted('preview'))), previewP95:fmt(p95(sorted('preview'))),
+      executeP95:fmt(p95(sorted('execute'))), longTasksP95:p95(sorted('longTasks')) ?? 0,
+      longMaxP95:fmt(p95(sorted('longMax')))};
   }));
 } finally {
   await browser?.close();

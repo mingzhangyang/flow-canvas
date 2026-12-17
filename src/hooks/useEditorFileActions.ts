@@ -1,19 +1,17 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { buildShareUrl } from '../utils/persistence';
-import { type MermaidRenderConfig } from '../config/mermaid-config';
-import { DEFAULT_DIAGRAM_FILE_NAME } from '../domain/document';
+import { DEFAULT_DIAGRAM_FILE_NAME, type DiagramDocument } from '../domain/document';
+import { downloadBlob } from '../utils/download';
 import type { EditorGuard } from './workspace';
 
 interface UseEditorFileActionsParams {
-  code: string;
-  mermaidConfig: MermaidRenderConfig;
-  currentFileName: string;
+  readDraft: () => DiagramDocument;
   confirmDiscardChanges: (action: string) => boolean;
   beginFileRead: () => EditorGuard;
   captureEditor: () => EditorGuard;
   replaceFile: (code: string, fileName: string) => void;
   onFileStatus: (message: string) => void;
-  markSaved: (fileName: string) => void;
+  markSaved: (saved: DiagramDocument, fileName: string) => void;
   activateCodeTab: () => void;
   focusMobileEditor: () => void;
 }
@@ -34,22 +32,8 @@ function normalizeFileName(rawName: string, fallbackName = DEFAULT_DIAGRAM_FILE_
   return normalized;
 }
 
-function downloadTextFile(contents: string, fileName: string) {
-  const blob = new Blob([contents], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
 export function useEditorFileActions({
-  code,
-  mermaidConfig,
-  currentFileName,
+  readDraft,
   confirmDiscardChanges,
   beginFileRead,
   captureEditor,
@@ -113,27 +97,26 @@ export function useEditorFileActions({
     }
   };
 
-  const handleSaveFile = () => {
-    const fileName = normalizeFileName(currentFileName, DEFAULT_DIAGRAM_FILE_NAME);
-    downloadTextFile(code, fileName);
-    markSaved(fileName);
+  // Download and mark the same snapshot, so the saved flag always describes
+  // the bytes that were handed to the browser.
+  const saveSnapshot = (requestedName: string) => {
+    const saved = readDraft();
+    const fileName = normalizeFileName(requestedName, DEFAULT_DIAGRAM_FILE_NAME);
+    downloadBlob(new Blob([saved.code], { type: 'text/plain;charset=utf-8' }), fileName);
+    markSaved(saved, fileName);
     return true;
   };
 
-  const handleSaveAsFile = () => {
-    const requestedName = window.prompt('Save diagram as:', currentFileName || DEFAULT_DIAGRAM_FILE_NAME);
-    if (requestedName === null) {
-      return false;
-    }
+  const handleSaveFile = () => saveSnapshot(readDraft().currentFileName);
 
-    const fileName = normalizeFileName(requestedName, DEFAULT_DIAGRAM_FILE_NAME);
-    downloadTextFile(code, fileName);
-    markSaved(fileName);
-    return true;
+  const handleSaveAsFile = () => {
+    const requestedName = window.prompt('Save diagram as:', readDraft().currentFileName || DEFAULT_DIAGRAM_FILE_NAME);
+    return requestedName === null ? false : saveSnapshot(requestedName);
   };
 
   const handleCopyShareLink = async () => {
     const guard = captureEditor();
+    const { code, mermaidConfig } = readDraft();
     const url = buildShareUrl(code, mermaidConfig);
 
     try {
