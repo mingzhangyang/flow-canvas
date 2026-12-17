@@ -69,7 +69,7 @@ test('recovers repeatedly from syntax errors without leaking Mermaid elements', 
   }
 });
 
-test('saving an unchanged diagram preserves preview zoom, pan and export readiness', async ({ page }) => {
+test('saving an unchanged diagram preserves preview zoom, pan and export readiness', { tag: '@download' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   const editor = page.locator(editorSelector);
@@ -195,7 +195,7 @@ test('mobile preview retains the last valid diagram through code and preview swi
   await expect(page.locator(previewSelector)).toHaveCount(1);
 });
 
-test('PNG export failure leaves no temporary elements or preview error', async ({ page }) => {
+test('PNG export failure leaves no temporary elements or preview error', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
   const editor = page.locator(editorSelector);
   await editor.fill('flowchart TD\nA[PNG source] --> B[Ready]');
@@ -340,7 +340,7 @@ for (const action of ['clear', 'new', 'example', 'share']) {
   });
 }
 
-test('Save As and local library save preserve the verified image', async ({ page }) => {
+test('Save As and local library save preserve the verified image', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
   await page.locator(editorSelector).fill('flowchart TD\nA[Metadata] --> B');
   await expectValidPreview(page, 'Metadata');
@@ -360,7 +360,7 @@ test('Save As and local library save preserve the verified image', async ({ page
   await expect(image).toHaveAttribute('src', url!);
 });
 
-test('switching documents during PNG encoding prevents a late download', async ({ page }) => {
+test('switching documents during PNG encoding prevents a late download', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
   await expectValidPreview(page, 'Take Umbrella');
   await page.evaluate(() => {

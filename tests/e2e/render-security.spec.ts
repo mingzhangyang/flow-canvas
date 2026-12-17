@@ -61,7 +61,7 @@ test('permanent gallery share cannot load remote HTML images or elevate security
   await expectStaticPreview(page);
 });
 
-test('valid rendered SVG can be downloaded without active hyperlinks or injected DOM', async ({ page }) => {
+test('valid rendered SVG can be downloaded without active hyperlinks or injected DOM', { tag: '@download' }, async ({ page }) => {
   // Production CSP allows blob images but disallows fetch(blob:). Retain
   // the original Blob in this test so the exact preview bytes can be compared.
   await page.addInitScript(() => {

@@ -49,3 +49,4 @@ This document converts the review findings into an executable plan and tracks wh
 - [x] FC2.3 — [Refine render scheduling](fc2.3-render-scheduler.md) and [establish performance baselines](render-performance-baseline.md).
 - [x] FC2.4 — [Extract the export service and retain the SVG trust boundary](fc2.4-export-service.md).
 - [x] FC2.5 — [Verify architecture, behavior and performance across workflows](fc2.5-verification.md).
+  - [x] Follow-up — [Firefox/WebKit download tests and per-keystroke baseline for FC3.1](fc2.5-follow-up.md).
