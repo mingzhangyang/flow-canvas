@@ -40,7 +40,7 @@ async function expectNoLeaks(page: Page) {
     (window as typeof window & { __liveBlobUrls: Set<string> }).__liveBlobUrls.size)).toBeLessThanOrEqual(1);
 }
 
-test('one session crosses edit, recovery, save, share, library and export without crosstalk', async ({ page }) => {
+test('one session crosses edit, recovery, save, share, library and export without crosstalk', { tag: '@download' }, async ({ page }) => {
   test.setTimeout(120_000);
   const answers: string[] = [];
   page.on('dialog', (dialog) => dialog.accept(answers.shift() ?? ''));
@@ -110,7 +110,7 @@ test('one session crosses edit, recovery, save, share, library and export withou
   await expectNoLeaks(page);
 });
 
-test('long mixed editing keeps one image URL and no temporary DOM', async ({ page }) => {
+test('long mixed editing keeps one image URL and no temporary DOM', { tag: '@download' }, async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/');
   for (let i = 0; i < 12; i++) {

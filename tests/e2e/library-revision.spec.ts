@@ -59,7 +59,7 @@ async function verifyLostSettingsStayDirty(page: Page) {
   await expect(editor(page)).toHaveValue(original);
 }
 
-test('deleting the current full library copy preserves settings dirtiness after downloads', async ({ page }) => {
+test('deleting the current full library copy preserves settings dirtiness after downloads', { tag: '@download' }, async ({ page }) => {
   await createLocal(page, true);
   expect(await draft(page)).toMatchObject({ isDirty: false, configDirty: false, mermaidConfig: { fontFamily: 'Georgia, serif' } });
   await item(page).getByRole('button', { name: 'Delete', exact: true }).click();
@@ -74,7 +74,7 @@ test('deleting the current full library copy preserves settings dirtiness after 
 });
 
 for (const change of ['updated', 'deleted'] as const) {
-  test('a returned local draft cannot overwrite a ' + change + ' library record', async ({ page }) => {
+  test('a returned local draft cannot overwrite a ' + change + ' library record', { tag: '@download' }, async ({ page }) => {
     await createLocal(page, true);
     const before = await draft(page);
     expect(before).toMatchObject({ isDirty: false, configDirty: false, mermaidConfig: { fontFamily: 'Georgia, serif' } });
@@ -109,7 +109,7 @@ for (const change of ['updated', 'deleted'] as const) {
   });
 }
 
-test('file export does not replace the library revision; a normal update preserves metadata', async ({ page }) => {
+test('file export does not replace the library revision; a normal update preserves metadata', { tag: '@download' }, async ({ page }) => {
   await createLocal(page);
   const before = await draft(page);
   await page.getByRole('tab', { name: 'Editor' }).click();
@@ -262,7 +262,7 @@ test('a stale local list cannot delete a newer revision from another tab', async
   await expect(item(page)).toContainText(newer);
 });
 
-test('Save and Save As preserve unsaved settings across reload until a full save', async ({ page }) => {
+test('Save and Save As preserve unsaved settings across reload until a full save', { tag: '@download' }, async ({ page }) => {
   await createLocal(page);
   await page.getByRole('tab', { name: 'Config' }).click();
   await page.getByRole('button', { name: /^Georgia$/ }).click();

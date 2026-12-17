@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 for (const failure of ['decode', 'encode', 'click']) {
-  test('PNG releases resources and retries after ' + failure + ' failure', async ({ page }) => {
+  test('PNG releases resources and retries after ' + failure + ' failure', { tag: '@download' }, async ({ page }) => {
     await page.goto('/');
     const image = page.getByTestId('diagram-image');
     await expect(image).toBeVisible();
@@ -54,7 +54,7 @@ for (const failure of ['decode', 'encode', 'click']) {
   });
 }
 
-test('an edit aborts pending decode and cannot download the previous version', async ({ page }) => {
+test('an edit aborts pending decode and cannot download the previous version', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('diagram-image')).toBeVisible();
   const downloads: string[] = [];
@@ -84,7 +84,7 @@ test('an edit aborts pending decode and cannot download the previous version', a
   await expect(page.getByText('PNG export failed')).toHaveCount(0);
 });
 
-test('saving metadata during PNG encoding preserves the download and releases the bitmap', async ({ page }) => {
+test('saving metadata during PNG encoding preserves the download and releases the bitmap', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('diagram-image')).toBeVisible();
   await page.evaluate(() => {

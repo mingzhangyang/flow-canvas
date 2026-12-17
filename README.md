@@ -41,7 +41,8 @@ No external API key is required for current MVP functionality.
 - `npm run build`: production build
 - `npm run build:check`: production build + entry bundle budget validation
 - `npm run preview`: preview built output
-- `npm run test:e2e`: Playwright end-to-end tests
+- `npm run test:e2e`: Playwright end-to-end tests (all tests in Chromium; `@download` tests also in Firefox and WebKit)
+- `npm run bench:keystroke`: per-keystroke editor cost (see `docs/fc2.6-keystroke-baseline.md`)
 - `npm run clean`: remove `dist/`
 
 ## Cloudflare Worker + D1 Deployment
@@ -82,9 +83,11 @@ The worker serves:
 
 ## End-to-End Testing Setup
 
-Install Playwright Chromium once before running E2E locally:
+Install the Playwright browsers once before running E2E locally:
 
-`npx playwright install --with-deps chromium`
+`npx playwright install --with-deps chromium firefox webkit`
+
+Chromium runs every test. Firefox and WebKit run only tests tagged `@download`, which cover Save, Save As, SVG and PNG downloads. Pick one engine with `npm run test:e2e -- --project=chromium` (or `firefox`, `webkit`).
 
 ## Development Plan
 

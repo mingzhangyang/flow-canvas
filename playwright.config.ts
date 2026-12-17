@@ -20,6 +20,19 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    // Downloads revoke their object URL right after the click (utils/download.ts).
+    // Firefox and WebKit run every test tagged @download to confirm each engine
+    // has taken the bytes by then. Chromium runs the whole suite.
+    {
+      name: 'firefox',
+      grep: /@download/,
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
+      name: 'webkit',
+      grep: /@download/,
+      use: { ...devices['Desktop Safari'] },
+    },
   ],
   webServer: {
     command: process.env.FLOW_CANVAS_E2E_PREVIEW === '1'

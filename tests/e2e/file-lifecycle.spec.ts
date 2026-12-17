@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('supports autosave/new/open/save/share flows', async ({ page }) => {
+test('supports autosave/new/open/save/share flows', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
 
   const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
@@ -112,7 +112,7 @@ test('does not overwrite autosaved draft when opening shared link', async ({ pag
     .toBe(before);
 });
 
-test('supports keyboard shortcuts for save, save as, share, and new', async ({ page }) => {
+test('supports keyboard shortcuts for save, save as, share, and new', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
 
   const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
@@ -144,7 +144,7 @@ test('supports keyboard shortcuts for save, save as, share, and new', async ({ p
   await expect(editor).toHaveValue('');
 });
 
-test('exports SVG and PNG from preview controls', async ({ page }) => {
+test('exports SVG and PNG from preview controls', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
 
   const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
