@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+// FC2.5 keeps the ownership established in FC2.1–FC2.4 from drifting.
+// These are static source checks: they cannot prove runtime behavior, but they
+// fail fast when a module reaches past its boundary.
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const src = join(root, 'src');
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
+const files = new Map(walk(src).map((path) => [relative(src, path).replaceAll('\\', '/'), readFileSync(path, 'utf8')]));
+
+// Strip comments so explanations do not count as usage.
+const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+
+function importsOf(file: string) {
+  const text = code(files.get(file)!);
+  const specifiers = [...text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"]*?from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  return specifiers.flatMap((specifier) => {
+    if (!specifier.startsWith('.')) return [];
+    const base = join(dirname(join(src, file)), specifier);
+    const target = [base, base + '.ts', base + '.tsx', join(base, 'index.ts')].find((path) => existsSync(path) && statSync(path).isFile());
+    assert.ok(target, `${file} imports missing module ${specifier}`);
+    return [relative(src, target).replaceAll('\\', '/')];
+  });
+}
+
+const graph = new Map([...files.keys()].map((file) => [file, importsOf(file)]));
+
+function usersOf(pattern: RegExp) {
+  return [...files].filter(([, text]) => pattern.test(code(text))).map(([file]) => file).sort();
+}
+
+const owned: Array<[string, RegExp, string[]]> = [
+  ['Mermaid runtime import', /import\(\s*['"]mermaid['"]\s*\)|from\s+['"]mermaid['"]/, ['utils/mermaid-render.ts']],
+  ['shared render queue instance', /(?<!function\s+)createRenderQueue\(\s*\)/, ['utils/mermaid-render.ts']],
+  ['ValidatedSvg brand cast', /as\s+ValidatedSvg\b/, ['utils/mermaid-security.ts']],
+  ['innerHTML assignment', /\.innerHTML\s*=/, ['utils/mermaid-security.ts']],
+  ['inline HTML injection', /dangerouslySetInnerHTML|insertAdjacentHTML|outerHTML\s*=|document\.write/, []],
+  ['download anchor', /createElement\(\s*['"]a['"]\s*\)/, ['utils/download.ts']],
+  ['export canvas', /createElement\(\s*['"]canvas['"]\s*\)/, ['utils/diagram-export.ts']],
+  ['Web Storage', /\b(?:localStorage|sessionStorage)\b/, ['utils/persistence.ts']],
+  ['IndexedDB', /\bindexedDB\b/, ['utils/local-gallery.ts']],
+  ['history writes', /history\.(?:pushState|replaceState)/, ['hooks/useWorkspaceController.ts']],
+];
+
+for (const [name, pattern, allowed] of owned) {
+  test(`${name} stays in its owning module`, () => {
+    assert.deepEqual(usersOf(pattern), allowed);
+  });
+}
+
+test('the client import graph is acyclic', () => {
+  const state = new Map<string, 'visiting' | 'done'>();
+  const visit = (file: string, path: string[]) => {
+    if (state.get(file) === 'done') return;
+    assert.notEqual(state.get(file), 'visiting', 'import cycle: ' + [...path, file].join(' -> '));
+    state.set(file, 'visiting');
+    for (const next of graph.get(file)!) visit(next, [...path, file]);
+    state.set(file, 'done');
+  };
+  for (const file of graph.keys()) visit(file, []);
+});
+
+test('domain and config modules stay free of React, DOM and I/O layers', () => {
+  for (const [file, deps] of graph) {
+    if (!/^(domain|config)\//.test(file)) continue;
+    assert.ok(deps.every((dep) => dep.startsWith('config/')), `${file} imports ${deps.join(', ')}`);
+    assert.doesNotMatch(code(files.get(file)!), /from\s+['"]react|\bwindow\.|\bdocument\.|\bfetch\(/, file);
+  }
+});
+
+test('server code and client UI do not import each other', () => {
+  const server = (file: string) => file === 'worker.ts' || file.startsWith('server/');
+  const shared = new Set(['config/mermaid-config.ts', 'utils/mermaid-source.ts']);
+  for (const [file, deps] of graph) {
+    if (server(file)) {
+      for (const dep of deps) assert.ok(server(dep) || shared.has(dep), `${file} imports client module ${dep}`);
+    } else {
+      for (const dep of deps) assert.ok(!server(dep), `${file} imports server module ${dep}`);
+    }
+  }
+});
+
+test('only controllers and App reach workspace persistence', () => {
+  const importers = [...graph].filter(([, deps]) => deps.includes('utils/persistence.ts')).map(([file]) => file).sort();
+  assert.deepEqual(importers, ['App.tsx', 'hooks/useEditorFileActions.ts', 'hooks/useWorkspaceController.ts', 'hooks/workspace.ts']);
+});
+
+test('the viewer displays and delegates export without rendering or downloading itself', () => {
+  const viewer = graph.get('MermaidViewer.tsx')!;
+  assert.ok(!viewer.includes('utils/mermaid-render.ts'));
+  assert.ok(!viewer.includes('utils/download.ts'));
+  assert.ok(viewer.includes('hooks/useDiagramExport.ts'));
+  // Components never schedule renders directly; AppLayout owns the single subscription.
+  assert.deepEqual([...graph].filter(([, deps]) => deps.includes('hooks/useMermaidRender.ts')).map(([file]) => file),
+    ['components/AppLayout.tsx']);
+});

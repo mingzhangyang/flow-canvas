@@ -4,6 +4,7 @@ import { currentResult, type PreviewState } from './preview';
 import { renderMermaid } from './mermaid-render';
 import type { ValidatedSvg } from './mermaid-security';
 import { getSvgDimensions } from './svg-dimensions';
+import { downloadBlob } from './download';
 
 export type ExportFormat = 'svg' | 'png';
 
@@ -21,19 +22,7 @@ export function checkPngSize(width: number, height: number) {
   }
 }
 
-function download(blob: Blob, format: ExportFormat) {
-  const link = document.createElement('a');
-  const url = URL.createObjectURL(blob);
-  try {
-    link.href = url;
-    link.download = `flowchart-${Date.now()}.${format}`;
-    document.body.appendChild(link);
-    link.click();
-  } finally {
-    link.remove();
-    URL.revokeObjectURL(url);
-  }
-}
+const exportFileName = (format: ExportFormat) => `flowchart-${Date.now()}.${format}`;
 
 async function encodePng(svg: ValidatedSvg, signal: AbortSignal) {
   const { width, height } = getSvgDimensions(svg);
@@ -77,7 +66,7 @@ export async function exportDiagram(doc: DiagramDocument, preview: PreviewState,
   const result = currentResult(preview, doc);
   if (!result || signal.aborted) return false;
   if (format === 'svg') {
-    download(svgBlob(result.svg), format);
+    downloadBlob(svgBlob(result.svg), exportFileName(format));
     return true;
   }
 
@@ -86,6 +75,6 @@ export async function exportDiagram(doc: DiagramDocument, preview: PreviewState,
   if (svg === null || signal.aborted) return false;
   const blob = await encodePng(svg, signal);
   if (signal.aborted) return false;
-  download(blob, format);
+  downloadBlob(blob, exportFileName(format));
   return true;
 }

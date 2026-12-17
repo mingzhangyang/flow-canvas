@@ -239,6 +239,9 @@ for (const obsolete of [
 }
 
 test('mobile Preview opens a file with the keyboard shortcut', async ({ page }) => {
+  // Playwright enables chooser interception asynchronously after a listener is
+  // added. Subscribe before loading so a fast shortcut cannot outrun it.
+  const chooserPromise = page.waitForEvent('filechooser');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const editor = page.locator(editorSelector);
@@ -246,10 +249,8 @@ test('mobile Preview opens a file with the keyboard shortcut', async ({ page }) 
   await expect(editor).toHaveCount(0);
   await expect(page.locator('input[type="file"]')).toHaveCount(1);
 
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('ControlOrMeta+o'),
-  ]);
+  await page.keyboard.press('ControlOrMeta+o');
+  const chooser = await chooserPromise;
   const imported = 'flowchart TD\nA[Imported from Preview] --> B[Valid]';
   await chooser.setFiles({ name: 'mobile.mmd', mimeType: 'text/plain', buffer: Buffer.from(imported) });
   await expect(editor).toBeVisible();
