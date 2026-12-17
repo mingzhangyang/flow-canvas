@@ -70,8 +70,8 @@ try {
     await page.addInitScript(() => {
       // Main-thread tasks over 50 ms, as reported by the browser.
       window.__long = [];
-      new PerformanceObserver(list => window.__long.push(...list.getEntries().map(e => e.duration)))
-        .observe({ type: 'longtask', buffered: true });
+      window.__longObserver = new PerformanceObserver(list => window.__long.push(...list.getEntries().map(e => e.duration)));
+      window.__longObserver.observe({ type: 'longtask', buffered: true });
       document.addEventListener('input', () => performance.mark('input'), true);
       document.addEventListener('load', e => {
         if (e.target.matches?.('.mermaid-wrapper img')) performance.mark('image');
@@ -95,9 +95,12 @@ try {
       const times = key => events.filter(([k]) => k === key).map(([,t]) => t);
       const last = key => times(key).at(-1);
       const counts = renderCounts(events);
-      // Long tasks are delivered asynchronously; let the observer flush.
-      await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
-      const long = await page.evaluate(() => window.__long);
+      // Observer callbacks are delivered asynchronously. takeRecords drains
+      // entries already queued for completed tasks instead of racing a timer.
+      const long = await page.evaluate(() => {
+        window.__long.push(...window.__longObserver.takeRecords().map(e => e.duration));
+        return window.__long;
+      });
       const { requests, starts } = counts;
       const row = {name, ...counts,
         load:last('loaded')-last('load'), debounce:last('ready')-last('request'),
@@ -167,10 +170,12 @@ try {
   const p95 = values => values[Math.min(values.length - 1, Math.ceil(values.length * 0.95) - 1)];
   console.table([...new Set(rows.map(r=>r.name))].map(name => {
     const group = rows.filter(r=>r.name===name);
+    // Percentiles use only finite samples, indexed by that filtered length.
     const sorted = key => group.map(r=>r[key]).filter(Number.isFinite).sort((a,b)=>a-b);
+    const p50 = values => values[Math.floor((values.length - 1) / 2)];
     const fmt = v => v === undefined ? null : +v.toFixed(1);
     return {name, n:group.length,
-      previewP50:fmt(sorted('preview')[Math.floor((group.length - 1) / 2)]), previewP95:fmt(p95(sorted('preview'))),
+      previewP50:fmt(p50(sorted('preview'))), previewP95:fmt(p95(sorted('preview'))),
       executeP95:fmt(p95(sorted('execute'))), longTasksP95:p95(sorted('longTasks')) ?? 0,
       longMaxP95:fmt(p95(sorted('longMax')))};
   }));

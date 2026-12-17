@@ -22,15 +22,30 @@ const files = new Map(walk(src).map((path) => [relative(src, path).replaceAll('\
 // Strip comments so explanations do not count as usage.
 const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 
+// Static `import … from`, re-exports, side-effect `import './x'` and dynamic
+// `import('./x')` all create edges. A dynamic import must use a string literal
+// so that the graph stays complete.
+const IMPORT_FORMS = [
+  /(?:^|\n)\s*(?:import|export)\b[^'"]*?from\s+['"]([^'"]+)['"]/g,
+  /(?:^|\n)\s*import\s+['"]([^'"]+)['"]/g,
+  /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g,
+];
+
+export function specifiersOf(text: string) {
+  return IMPORT_FORMS.flatMap((form) => [...text.matchAll(form)].map((m) => m[1]));
+}
+
 function importsOf(file: string) {
   const text = code(files.get(file)!);
-  const specifiers = [...text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"]*?from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-  return specifiers.flatMap((specifier) => {
+  assert.doesNotMatch(text, /\bimport\(\s*[^'"\s]/, `${file} uses a non-literal dynamic import`);
+  return specifiersOf(text).flatMap((specifier) => {
     if (!specifier.startsWith('.')) return [];
     const base = join(dirname(join(src, file)), specifier);
     const target = [base, base + '.ts', base + '.tsx', join(base, 'index.ts')].find((path) => existsSync(path) && statSync(path).isFile());
     assert.ok(target, `${file} imports missing module ${specifier}`);
-    return [relative(src, target).replaceAll('\\', '/')];
+    const module = relative(src, target).replaceAll('\\', '/');
+    // Stylesheets and other assets exist but are not part of the module graph.
+    return files.has(module) ? [module] : [];
   });
 }
 
@@ -46,12 +61,31 @@ const owned: Array<[string, RegExp, string[]]> = [
   ['ValidatedSvg brand cast', /as\s+ValidatedSvg\b/, ['utils/mermaid-security.ts']],
   ['innerHTML assignment', /\.innerHTML\s*=/, ['utils/mermaid-security.ts']],
   ['inline HTML injection', /dangerouslySetInnerHTML|insertAdjacentHTML|outerHTML\s*=|document\.write/, []],
-  ['download anchor', /createElement\(\s*['"]a['"]\s*\)/, ['utils/download.ts']],
+  // DOM-created anchors, download assignments and JSX `<a download>`.
+  ['download anchor', /createElement\(\s*['"]a['"]\s*\)|\.download\s*=|<a\b[^>]*\sdownload\b/, ['utils/download.ts']],
   ['export canvas', /createElement\(\s*['"]canvas['"]\s*\)/, ['utils/diagram-export.ts']],
   ['Web Storage', /\b(?:localStorage|sessionStorage)\b/, ['utils/persistence.ts']],
   ['IndexedDB', /\bindexedDB\b/, ['utils/local-gallery.ts']],
   ['history writes', /history\.(?:pushState|replaceState)/, ['hooks/useWorkspaceController.ts']],
 ];
+
+test('the scanners recognize every import form and JSX download links', () => {
+  const sample = code([
+    "import { a } from './a';",
+    "import type { B } from './b';",
+    "export { c } from './c';",
+    "import './d.css';",
+    "const lazy = () => import('./e');",
+    "const pane = lazy(() => import( \"./f\" ));",
+    "// import './commented';",
+  ].join('\n'));
+  assert.deepEqual(specifiersOf(sample).sort(), ['./a', './b', './c', './d.css', './e', './f']);
+  const anchor = owned.find(([name]) => name === 'download anchor')![1];
+  assert.match('<a href={url} download="x.svg">', anchor);
+  assert.match('<a\n  download\n  href={url}>', anchor);
+  assert.doesNotMatch('<a href="/about">About</a>', anchor);
+  assert.doesNotMatch('<abbr title="download">', anchor);
+});
 
 for (const [name, pattern, allowed] of owned) {
   test(`${name} stays in its owning module`, () => {
@@ -91,7 +125,9 @@ test('server code and client UI do not import each other', () => {
   }
 });
 
-test('only controllers and App reach workspace persistence', () => {
+// App reads the theme preference, the workspace contract imports types only,
+// and the controller hooks own drafts, share links and history.
+test('only App, the workspace contract and controller hooks reach persistence', () => {
   const importers = [...graph].filter(([, deps]) => deps.includes('utils/persistence.ts')).map(([file]) => file).sort();
   assert.deepEqual(importers, ['App.tsx', 'hooks/useEditorFileActions.ts', 'hooks/useWorkspaceController.ts', 'hooks/workspace.ts']);
 });

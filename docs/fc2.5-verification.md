@@ -17,11 +17,13 @@ Baseline `f3b46c8` (FC2.4, PR #9). FC2.5 checks that the FC2.1–FC2.4 boundarie
 | `useMermaidRender` subscription | `components/AppLayout.tsx` |
 
 The test also checks these rules:
+- The dependency graph counts static, re-exported, side-effect and dynamic imports. A dynamic import must use a string literal.
+- Download links are detected whether created with `createElement('a')`, a `.download` assignment or JSX `<a download>`.
 - No module uses inline HTML injection.
 - The import graph has no cycles.
 - `domain/` and `config/` import only `config/`, with no React, DOM or fetch.
 - Worker and server code share only the config and source-policy modules with the client.
-- Only App and the controllers import persistence.
+- Only four modules import persistence: `App.tsx` (theme preference), `hooks/workspace.ts` (types only), `hooks/useWorkspaceController.ts` (drafts and share loading) and `hooks/useEditorFileActions.ts` (`buildShareUrl`).
 - The viewer neither renders nor downloads by itself.
 
 A deliberately planted `localStorage` call in `utils/preview.ts` failed the Web Storage rule as expected. These checks are static: they catch drift, not runtime misuse.
@@ -54,12 +56,12 @@ A second case alternates 13 valid and invalid edits and then exports. Both cases
 ### Method
 
 The benchmarks gained options:
-- `bench:render` takes `--rounds N` and `--throttle N` (DevTools CPU throttling). It also records long tasks (main-thread tasks over 50 ms, from the Long Tasks API) per sample.
+- `bench:render` takes `--rounds N` and `--throttle N` (DevTools CPU throttling). It also records long tasks (main-thread tasks over 50 ms, from the Long Tasks API) per sample. It drains queued entries with `takeRecords()` instead of waiting on a timer.
 - `bench:render` adds a 60-child fan-out (`wide60`) and prints a p50/p95 table.
-- `bench:export` takes `--samples N`, adds a 61-node fan-out and reports p95.
+- `bench:export` takes `--samples N`, adds a 61-node fan-out and reports p95. Each fresh page makes one uncounted warmup download, then at most four measured ones.
 - `CHROMIUM_PATH` selects a preinstalled browser when it differs from the lockfile's build.
 
-p95 is nearest-rank. Below 20 samples it is the maximum.
+p95 is nearest-rank. Below 20 samples it is the maximum. Percentiles use only finite samples, indexed by the filtered count.
 
 ```sh
 npm run bench:render -- --rounds 10
@@ -73,50 +75,52 @@ Host: Intel Xeon @ 2.3 GHz with 4 vCPUs, Node 22.23.5, headless Chromium 158.0.8
 
 | Scenario | Preview p50 | Preview p95 | Execute p50 | Execute p95 | Longest task p95 | FC2.3 preview p50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cold request | 211.1 | 293.2 | 99.4 | 147.1 | 72 | 293.4 |
-| Flow 6 | 200.6 | 215.3 | 36.8 | 48.0 | 0 | 204.1 |
-| Flow 40 | 312.6 | 354.8 | 137.7 | 176.6 | 179 | 312.1 |
-| Flow 120 | 578.8 | 812.5 | 373.2 | 586.7 | 609 | 612.7 |
-| Wide 60 | 371.4 | 471.2 | 189.5 | 273.4 | 280 | — |
-| Sequence | 202.6 | 207.3 | 34.8 | 42.8 | 0 | 204.3 |
-| Class | 202.6 | 223.0 | 44.3 | 56.3 | 0 | 221.0 |
-| Rapid (15 edits) | 192.3 | 206.6 | 28.8 | 36.6 | 0 | 200.2 |
-| Sustained (40 edits) | 197.7 | 220.7 | 34.0 | 49.4 | 0 | 209.2 |
-| Recovery | 192.0 | 205.4 | 31.3 | 39.1 | 0 | 193.7 |
-| Switch with hold | 1638.3 | 1659.1 | 34.5 | 49.3 | 0 | 1616.5 |
-| Backlog with hold | 581.4 | 601.9 | 48.9 | 67.6 | 66 | 568.2 |
-| Presets (8 clicks) | 284.1 | 327.9 | 62.7 | 77.4 | 122 | 277.9 |
+| Cold request | 207.7 | 239.7 | 98.9 | 112.4 | 71 | 293.4 |
+| Flow 6 | 203.5 | 221.9 | 38.1 | 52.4 | 0 | 204.1 |
+| Flow 40 | 329.5 | 370.6 | 156.6 | 185.7 | 187 | 312.1 |
+| Flow 120 | 538.8 | 679.8 | 338.9 | 457.7 | 477 | 612.7 |
+| Wide 60 | 413.7 | 455.1 | 218.2 | 267.3 | 256 | — |
+| Sequence | 200.5 | 213.1 | 33.4 | 51.9 | 0 | 204.3 |
+| Class | 204.1 | 223.0 | 45.1 | 52.7 | 0 | 221.0 |
+| Rapid (15 edits) | 191.6 | 207.4 | 29.4 | 39.9 | 0 | 200.2 |
+| Sustained (40 edits) | 190.6 | 208.3 | 28.6 | 42.1 | 0 | 209.2 |
+| Recovery | 191.7 | 208.3 | 29.6 | 34.5 | 0 | 193.7 |
+| Switch with hold | 1638.0 | 1653.8 | 37.3 | 45.7 | 0 | 1616.5 |
+| Backlog with hold | 576.7 | 594.4 | 45.2 | 64.1 | 70 | 568.2 |
+| Presets (8 clicks) | 265.4 | 298.0 | 47.8 | 75.9 | 81 | 277.9 |
 
-Navigation to the first valid image took 329.1 ms (median). Scheduler counts match FC2.3: one start for rapid and sustained bursts, one discard each for switch and backlog, and at most one waiting and one active job. Presets took one start per eight clicks (median), against two in FC2.3, within the noise noted there. All 20 invalid/recovery pairs recovered.
+Navigation to the first valid image took 310.8 ms (median). Scheduler counts match FC2.3: one start for rapid and sustained bursts, one discard each for switch and backlog, and at most one waiting and one active job. Presets took one or two starts per eight clicks (median 1.5), as in FC2.3. All 20 invalid/recovery pairs recovered.
 
 ### Render with 4× CPU throttling (5 rounds)
 
 | Scenario | Preview p50 | Preview p95 | Execute p50 | Longest task p95 | Starts |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Cold (navigation 1293.5) | 830.8 | 1297.1 | 383.4 | 487 | 1 |
-| Flow 6 | 429.0 | 514.7 | 183.7 | 212 | 1 |
-| Flow 40 | 949.8 | 1504.9 | 678.0 | 1138 | 1 |
-| Flow 120 | 2107.4 | 2711.4 | 1651.8 | 2312 | 1 |
-| Wide 60 | 1779.5 | 2167.8 | 1390.6 | 1805 | 1 |
-| Rapid (15 edits) | 364.7 | 400.0 | 140.4 | 152 | 1 |
-| Sustained (40 edits) | 379.5 | 529.4 | 153.0 | 496 | 1 |
-| Presets (8 clicks) | 581.9 | 672.8 | 260.6 | 547 | 7 |
+| Cold (navigation 978.3) | 651.8 | 814.7 | 320.7 | 295 | 1 |
+| Flow 6 | 367.5 | 480.9 | 147.3 | 192 | 1 |
+| Flow 40 | 882.9 | 908.4 | 603.9 | 626 | 1 |
+| Flow 120 | 1969.0 | 2795.0 | 1563.0 | 2434 | 1 |
+| Wide 60 | 1186.1 | 1251.3 | 853.4 | 936 | 1 |
+| Rapid (15 edits) | 377.9 | 470.5 | 150.2 | 221 | 1 |
+| Sustained (40 edits) | 343.4 | 394.0 | 128.8 | 135 | 1 |
+| Presets (8 clicks) | 531.6 | 581.7 | 227.4 | 353 | 7 |
 
-### Export (10 samples after one warmup; milliseconds)
+Throttled runs vary more between runs than unthrottled ones. An earlier five-round run, made before the review fixes, recorded 13–18 long tasks at p95 for the typing bursts. This run recorded 5–10.
+
+### Export (10 samples, each page's warmup excluded; milliseconds)
 
 | Diagram | SVG p50 | SVG p95 | PNG p50 | PNG p95 | PNG pixels |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Chain 6 | 0.9 | 1.7 | 92.3 | 160.1 | 55,468 |
-| Chain 40 | 1.0 | 2.4 | 251.1 | 311.1 | 428,328 |
-| Chain 120 | 1.3 | 2.5 | 540.3 | 634.2 | 1,376,090 |
-| Wide 61 | 1.2 | 1.6 | 369.9 | 474.6 | 1,437,806 |
+| Chain 6 | 0.6 | 0.9 | 65.5 | 72.1 | 55,468 |
+| Chain 40 | 0.8 | 1.1 | 183.6 | 214.5 | 428,328 |
+| Chain 120 | 1.1 | 1.5 | 425.3 | 455.9 | 1,376,090 |
+| Wide 61 | 0.8 | 1.1 | 295.7 | 364.5 | 1,437,806 |
 
-Byte counts at each size are consistent with FC2.4.
+Byte counts at each size are consistent with FC2.4. The first version of this benchmark rotated pages but excluded only the very first download, so each new page's first download counted as a sample. It reported a 120-node PNG p95 of 634.2 ms. Excluding a warmup on every page lowered it to 455.9 ms.
 
 ### Findings
 
-1. **Mermaid execution is one synchronous long task.** The longest task follows execution time closely. Unthrottled it is about 0.6 s at p95 for 120 nodes. With 4× throttling it reaches 1.1 s for 40 nodes and 2.3 s for 120. Input is blocked for that whole time. Debouncing stops bursts from repeating the cost, but a keystroke typed just after the timer fires waits for the full render. The queue cannot split this task. Mermaid needs DOM layout, so a Worker is not a direct option.
-2. **Keystrokes have their own main-thread cost.** With 4× throttling, typing produced 13–18 long tasks per burst at p95 (up to about 500 ms) with only one Mermaid start. Unthrottled it produced none. The cost is React re-rendering for each edit (App, editor, layout and viewer), not rendering the diagram.
+1. **Mermaid execution is one synchronous long task.** The longest task follows execution time closely. Unthrottled it is about 0.5 s at p95 for 120 nodes. With 4× throttling it reaches about 0.6 s for 40 nodes and 2.4 s for 120. Input is blocked for that whole time. Debouncing stops bursts from repeating the cost, but a keystroke typed just after the timer fires waits for the full render. The queue cannot split this task. Mermaid needs DOM layout, so a Worker is not a direct option.
+2. **Keystrokes have their own main-thread cost.** With 4× throttling, typing bursts produced 5–18 long tasks at p95 across two runs (up to about 500 ms), with only one Mermaid start. Unthrottled they produced none. The cost is React re-rendering for each edit (App, editor, layout and viewer), not rendering the diagram.
 3. **Preset debounce depends on device speed.** On a slow CPU, consecutive preset clicks arrived more than 200 ms apart, so seven of eight started a render. Waiting stayed bounded at one job and each render reflected a deliberate click. This matches the FC2.3 note that further tuning needs real input timing.
 4. **Browsers limit repeated downloads.** Chromium starts no more than ten downloads from one page in automation. The eleventh SVG click produced no download. `bench:export` now opens a fresh page every five downloads. Real users may see the browser's "multiple downloads" permission instead. The app reports that an export started, which is all it can know.
 5. **Synthetic tests cannot measure real typing rhythm.** Playwright `fill` sends several input events per action, so the measured intervals reflect the automation, not typing. Measuring real rhythm needs field data, which FlowCanvas intentionally does not collect.
@@ -130,4 +134,4 @@ Byte counts at each size are consistent with FC2.4.
 
 ## Verification
 
-Dependency installation, TypeScript, 69 unit tests (52 existing plus 17 new) and `build:check` passed. Entry gzip measured 172.24 KiB (−0.01 KiB from FC2.4, budget 220 KiB). The complete Chromium run passed 68/68 cases, including 2 new ones, with no retries. One run before the flaky-test fix reported the shortcut case as flaky. Its targeted repeats are described above. Against the production build, the workflow, export and security specs passed 14 cases. The development-only validator case is skipped there, as before.
+Dependency installation, TypeScript, 70 unit tests (52 existing plus 18 new) and `build:check` passed. Entry gzip measured 172.24 KiB (−0.01 KiB from FC2.4, budget 220 KiB). The complete Chromium run passed 68/68 cases, including 2 new ones, with no retries. One run before the flaky-test fix reported the shortcut case as flaky. Its targeted repeats are described above. Against the production build, the workflow, export and security specs passed 14 cases. The development-only validator case is skipped there, as before.
