@@ -266,3 +266,24 @@ test('Use copy from the public gallery opens a new local document, not the share
   });
   await expect(page.getByText('Shared copy · Separate from your local draft.')).toHaveCount(0);
 });
+
+test('a thumbnail that failed for a transient reason renders on retry; a parse error stays failed', async ({ page }) => {
+  const items = [
+    publicItem(3, { title: 'Botanical flow' }),
+    publicItem(5, { title: 'Broken', code: 'flowchart TD\n    A --> (((' }),
+  ];
+  await page.route('**/api/gallery?*', (route) => route.fulfill({ json: { items, page: 1, limit: 24, hasMore: false } }));
+  // The first load of the chart-theme styles fails as a dropped connection would.
+  let failed = 0;
+  await page.route(/chart-themes/, (route) => {
+    if (failed++ === 0) return route.abort('connectionreset');
+    return route.continue();
+  });
+  await page.goto('/gallery');
+  const thumb = page.getByRole('article', { name: 'Botanical flow' }).locator('[data-thumbnail]');
+  await expect(thumb).toHaveAttribute('data-thumbnail', 'ready', { timeout: 15_000 });
+  expect(failed).toBeGreaterThan(1);
+  const broken = page.getByRole('article', { name: 'Broken' });
+  await expect(broken.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', 'failed');
+  await expect(broken).toContainText('Preview unavailable');
+});

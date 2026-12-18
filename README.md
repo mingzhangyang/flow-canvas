@@ -61,7 +61,7 @@ No external API key is required for current MVP functionality.
 This project now includes:
 
 - Worker API entry: `src/worker.ts`
-- D1 migration: `migrations/0001_diagrams.sql`
+- D1 migrations: `migrations/0001_diagrams.sql`, `migrations/0002_gallery_sort_indexes.sql` (gallery sort indexes)
 - Wrangler config: `wrangler.jsonc`
 
 ### 1. Create D1 database

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRenderQueue } from '../../src/utils/render-queue';
-import { createThumbnailService, thumbnailKey, thumbnailSource } from '../../src/utils/thumbnails';
-import { THUMBNAIL_CODE_MAX } from '../../src/utils/mermaid-source';
+import { createThumbnailService, isLastingRenderFailure, thumbnailKey, thumbnailSource } from '../../src/utils/thumbnails';
+import { DiagramSecurityError, THUMBNAIL_CODE_MAX } from '../../src/utils/mermaid-source';
+import { GANTT_MAX_WIDTH, GANTT_MIN_WIDTH, axisLabelLength, ganttLayoutWidth } from '../../src/utils/gantt-width';
+import { createSecureMermaidConfig } from '../../src/utils/mermaid-security';
 import { THUMBNAIL_CODE_MAX as SERVER_LIMIT } from '../../src/server/validation';
 import { DEFAULT_MERMAID_CONFIG as config } from '../../src/config/mermaid-config';
 import type { ValidatedSvg } from '../../src/utils/mermaid-security';
@@ -160,4 +162,68 @@ test('thumbnails: code over the shared 8,000-character limit is never rendered',
   assert.deepEqual(await service.request({ code: atLimit + 'x', config }), { ok: false });
   assert.equal(calls.length, 0);
   assert.deepEqual(service.stats(), { active: 0, waiting: 0, cached: 0 });
+});
+
+test('thumbnails: parse and policy errors are lasting; anything else may be transient', () => {
+  const named = (name: string, message = 'x') => Object.assign(new Error(message), { name });
+  for (const lasting of [
+    new DiagramSecurityError('blocked'),
+    named('MermaidParseError'),
+    named('UnknownDiagramError', 'No diagram type detected'),
+    Object.assign(new Error('x'), { hash: { line: 2 } }),
+    new Error('Parse error on line 3:'),
+    new Error('Lexical error on line 1.'),
+  ]) assert.ok(isLastingRenderFailure(lasting), String(lasting));
+  for (const transient of [
+    new TypeError('Failed to fetch dynamically imported module: /assets/mermaid.js'),
+    new Error('Load failed'),
+    named('AbortError', 'The operation was aborted.'),
+    named('TimeoutError', 'Render timed out'),
+    'string thrown',
+    undefined,
+  ]) assert.ok(!isLastingRenderFailure(transient), String(transient));
+});
+
+test('thumbnails: transient failures are reported and not remembered, so a retry renders again', async () => {
+  const { calls, render } = fakeRenderer();
+  const service = createThumbnailService(render, { yieldTask: immediately });
+  const first = service.request({ code: 'flaky', config });
+  calls[0].done.reject(new TypeError('Failed to fetch dynamically imported module'));
+  assert.deepEqual(await first, { ok: false, transient: true });
+  await tick();
+  const second = service.request({ code: 'flaky', config });
+  assert.equal(calls.length, 2, 'rendered again');
+  calls[1].done.resolve(svg('flaky'));
+  assert.deepEqual(await second, { ok: true, svg: svg('flaky'), theme: config.theme });
+  // A lasting failure stays failed without another render.
+  const broken = service.request({ code: 'broken', config });
+  calls[2].done.reject(new DiagramSecurityError('blocked'));
+  assert.deepEqual(await broken, { ok: false });
+  assert.deepEqual(await service.request({ code: 'broken', config }), { ok: false });
+  assert.equal(calls.length, 3);
+});
+
+test('gantt layout width: adapts to the axis format and task labels, within 300-1200 px', () => {
+  assert.equal(ganttLayoutWidth('flowchart TD\nA-->B'), null);
+  assert.equal(ganttLayoutWidth(''), null);
+  assert.equal(axisLabelLength('%Y-%m-%d'), 10);
+  assert.equal(axisLabelLength('%b %d'), 6);
+  assert.equal(axisLabelLength('%-d %B'), 12);
+  // Default axis format: ten ticks of 10 characters.
+  assert.equal(ganttLayoutWidth('gantt\n  A task :a1, 2026-01-01, 3d'), Math.round(10 * (10 * 6.5 + 12) + 150));
+  // A short axis format needs less room than the default.
+  const short = ganttLayoutWidth('gantt\n  axisFormat %d\n  A :a1, 2026-01-01, 3d')!;
+  assert.ok(short >= GANTT_MIN_WIDTH && short < 920, String(short));
+  assert.equal(ganttLayoutWidth('gantt\n  axisFormat %d\n  A :a1, 2026-01-01, 3d'), Math.round(10 * (2 * 6.5 + 12) + 150));
+  // Long task labels widen the chart, up to the cap.
+  assert.equal(ganttLayoutWidth(`gantt\n  axisFormat %d\n  ${'x'.repeat(200)} :a1, 2026-01-01, 3d`), GANTT_MAX_WIDTH);
+  // Front matter, comments and keyword lines are skipped.
+  const decorated = '---\ntitle: Plan\n---\n%% note\n\ngantt\n  title A very very very long title that is not a task\n  dateFormat YYYY-MM-DD\n  axisFormat %b %d\n  section Build: phase\n  Ship :s1, 2026-01-01, 3d';
+  assert.equal(ganttLayoutWidth(decorated), Math.round(10 * (6 * 6.5 + 12) + 150));
+});
+
+test('gantt layout width reaches Mermaid only for Gantt charts', () => {
+  assert.deepEqual(createSecureMermaidConfig(config, 'svg', undefined, { ganttWidth: 660 }).gantt, { useWidth: 660 });
+  assert.equal(createSecureMermaidConfig(config, 'svg', undefined, { ganttWidth: null }).gantt, undefined);
+  assert.equal(createSecureMermaidConfig(config, 'svg').gantt, undefined);
 });

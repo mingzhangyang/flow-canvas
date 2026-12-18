@@ -7,7 +7,7 @@ import { normalizeRenderConfig, type ChartTheme, type MermaidRenderConfig } from
 import type { ValidatedSvg } from './mermaid-security';
 import type { RenderOptions } from './preview';
 import { renderMermaid } from './mermaid-render';
-import { THUMBNAIL_CODE_MAX } from './mermaid-source';
+import { DiagramSecurityError, THUMBNAIL_CODE_MAX } from './mermaid-source';
 
 export interface ThumbnailSource {
   code: string;
@@ -16,7 +16,23 @@ export interface ThumbnailSource {
 
 export type Thumbnail =
   | { ok: true; svg: ValidatedSvg; theme: ChartTheme }
-  | { ok: false };
+  /** `transient`: the failure may not repeat (a chunk failed to load, a timeout); it is not cached. */
+  | { ok: false; transient?: true };
+
+/**
+ * FC4.2 (review): failures that will repeat for the same source and settings:
+ * the source gate or SVG validation (DiagramSecurityError) and Mermaid's
+ * parsers (jison errors carry `hash`; Langium parsers throw MermaidParseError;
+ * an unknown header is UnknownDiagramError). Anything else — a lazy chunk that
+ * failed to load, a network or timeout error — is transient and retried.
+ */
+export function isLastingRenderFailure(error: unknown) {
+  if (error instanceof DiagramSecurityError) return true;
+  if (!(error instanceof Error)) return false;
+  if (error.name === 'MermaidParseError' || error.name === 'UnknownDiagramError') return true;
+  if ('hash' in error && typeof (error as { hash?: unknown }).hash === 'object') return true;
+  return /^(?:Parse error|Lexical error|Lexer error|Parsing failed|Parser error)/i.test(error.message);
+}
 
 type Renderer = (code: string, config: MermaidRenderConfig, kind: 'svg', options: RenderOptions) => Promise<ValidatedSvg | null>;
 
@@ -89,7 +105,8 @@ export function createThumbnailService(render: Renderer, {
           const value: Thumbnail = { ok: true, svg, theme: config.theme };
           remember(key, value);
           resolve(value);
-        }, () => {
+        }, (error: unknown) => {
+          if (!isLastingRenderFailure(error)) return resolve({ ok: false, transient: true });
           const value: Thumbnail = { ok: false };
           remember(key, value);
           resolve(value);

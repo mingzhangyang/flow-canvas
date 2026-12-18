@@ -34,6 +34,20 @@ function loadArtStyle(config: MermaidRenderConfig): Promise<ChartThemeStyle | un
   return themesLoader.then((themes) => themes[theme]);
 }
 
+// The Gantt width helper is a small chunk of its own, loaded beside Mermaid,
+// and only for Gantt charts (the header check here is a cheap pre-filter).
+let ganttLoader: Promise<typeof import('./gantt-width')['ganttLayoutWidth']> | null = null;
+function ganttWidth(source: string): Promise<number | null> {
+  if (!/(?:^|\n)\s*gantt\b/.test(source)) return Promise.resolve(null);
+  if (!ganttLoader) {
+    ganttLoader = import('./gantt-width').then((mod) => mod.ganttLayoutWidth).catch((error) => {
+      ganttLoader = null;
+      throw error;
+    });
+  }
+  return ganttLoader.then((layoutWidth) => layoutWidth(source));
+}
+
 // Mermaid has global configuration. Serialize initialization and rendering together,
 // including export, and skip queued requests that no longer belong to the editor.
 // FC3.2: `shouldStart` is checked once the queue has taken the job and Mermaid
@@ -49,8 +63,8 @@ export function renderMermaid(
   const render = async () => {
     if (isCancelled()) return null;
     const source = prepareMermaidSource(code);
-    const [mermaid, art] = await Promise.all([loadMermaid(), loadArtStyle(config)]);
-    const secureConfig = createSecureMermaidConfig(config, kind, art);
+    const [mermaid, art, ganttLayout] = await Promise.all([loadMermaid(), loadArtStyle(config), ganttWidth(source)]);
+    const secureConfig = createSecureMermaidConfig(config, kind, art, { ganttWidth: ganttLayout });
     if (isCancelled() || !shouldStart()) return null;
 
     const id = `mermaid-${kind}-${Date.now()}-${idCounter++}`;

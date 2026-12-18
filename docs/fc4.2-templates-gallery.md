@@ -17,13 +17,14 @@ Plan: [implementation-plan.md](implementation-plan.md#fc42-plan--templates-and-g
 
 - `utils/thumbnails.ts`: a service that admits at most 2 requests at once, yields a macrotask between renders, and keeps an LRU of 48 validated results (failures included) keyed by code and normalized settings. Nothing is stored.
 - `utils/render-queue.ts`: background jobs start only when no foreground job is waiting. Thumbnails are background; the editor preview and exports are foreground, so they wait for at most the thumbnail already running.
-- `components/DiagramThumbnail.tsx`: an `IntersectionObserver` (200 px margin) requests the thumbnail near the viewport and aborts it when the card leaves before it starts. The image is `<img alt="">` from an object URL of the validated SVG (revoked on change and unmount), on the theme's `chartGround`, fading in. States: pending, ready, "Preview unavailable" (render or policy failure), "Open to preview" (no code in the list).
+- `components/DiagramThumbnail.tsx`: an `IntersectionObserver` (200 px margin) requests the thumbnail near the viewport and aborts it when the card leaves before it starts. The image is `<img alt="">` from an object URL of the validated SVG (revoked on change and unmount), on the theme's `chartGround`, fading in. States: pending, ready, "Preview unavailable" (parse or policy failure), "Open to preview" (no code in the list). A failure that is not a parse or policy error (a chunk that failed to load, a dropped connection, a cancelled render) is not cached and is retried after 1, 3 and 9 s while the card stays near the viewport; the card shows the placeholder meanwhile and "Preview unavailable" only after the last retry. Scrolling the card away and back starts over. Parse errors (`MermaidParseError`, `UnknownDiagramError`, jison errors with `hash`, "Parse error…" messages) and FC1.3 policy errors are cached as failed (PR #18 review, P3).
 - The path is the preview's: `renderMermaid` → `prepareMermaidSource` → strict config → `validateStaticSvg` → inert image. Art themes load their lazy style chunk as before.
 
 ### Galleries
 
-- `GET /api/gallery` summaries gain `config` (only when canonical) and `code` (only when ≤ 8,000 characters). `previewCode` stays. New `sort=updated|created|name` parameter (name is case-insensitive A→Z, ties by id); anything else is a 400. The SQL was checked against SQLite (`node:sqlite`) with the migration schema.
-- `domain/gallery-view.ts`: sort, tag filter and tag collection (DOM-free).
+- `GET /api/gallery` summaries gain `config` (only when canonical) and `code` (only when ≤ 8,000 characters). `previewCode` stays. New `sort=updated|created|name` parameter (name is `lower(title)` A→Z, ties by id); anything else is a 400. The SQL was checked against SQLite (`node:sqlite`) with the migration schema.
+- `domain/gallery-view.ts`: sort, tag filter and tag collection (DOM-free). The name sort uses the same key as the Worker: ASCII letters folded to lower case (SQLite's `lower()` without ICU, as in D1), compared by Unicode code point (= SQLite's UTF-8 byte order), ties by id. Both galleries therefore list names in one order. Chinese titles come after Latin ones and sort by code point, which follows the Unicode radical-stroke layout rather than pinyin; accented Latin letters sort after `z`; numbers compare digit by digit (`gamma 10` before `gamma 9`) (PR #18 review, P3).
+- `migrations/0002_gallery_sort_indexes.sql`: indexes `(visibility, created_at DESC, id DESC)` and `(visibility, lower(title), id)`, so the Newest and Name sorts read a page in index order. `EXPLAIN QUERY PLAN` in SQLite shows a covering-index search with no temporary sort for both (PR #18 review, P3).
 - Shared `GalleryCard` and `GalleryFilters`. The search row of each gallery gains **Sort** and **Tag** selects; tags on cards toggle the filter. No new toolbar.
 - Public gallery: **Use copy** (primary), **Open** (formerly Load: the shared copy at `/d/:id`), copy-link icon. Sort and tag go to the API; the tag list holds tags seen in loaded pages plus the active one. The page is now a lazy route chunk (3.38 KiB gzip).
 - Local library: **Open** (formerly Load: linked, Update Local writes back), **Use copy**, copy-code and delete icons. Filtering and sorting are in memory over all items. Thumbnails use the same 8,000-character limit as the public list (`THUMBNAIL_CODE_MAX` in `utils/mermaid-source.ts`, shared by the Worker and `thumbnailSource()`); a larger item shows "Open to preview" and never reaches Mermaid (PR #18 review, P2).
@@ -31,7 +32,7 @@ Plan: [implementation-plan.md](implementation-plan.md#fc42-plan--templates-and-g
 
 ### Other
 
-- Gantt charts render at Mermaid's fallback width (`gantt.useWidth: 1200`) instead of the width of the offscreen render host, which had no width and made every Gantt chart cramped (labels overlapping, axis ticks colliding). The SVG still scales to fit.
+- Gantt charts are laid out at a width that adapts to the chart (`utils/gantt-width.ts`, passed as `gantt.useWidth`). Before FC4.2 every Gantt chart was laid out at Mermaid's 300 px floor, because the offscreen render host has no width; axis ticks collided and labels overlapped. The width is enough for ten axis ticks in the chart's own `axisFormat` (default `%Y-%m-%d`) or two of its longest task labels side by side, whichever is wider, plus Mermaid's 150 px side padding, kept within 300–1200 px. The product launch template comes out at about 660 px; a chart with the default axis format at 920 px; a chart with a short axis format such as `%d` at 400 px. A fixed 1200 px (the first version of this PR) was dropped after review because it widened every existing chart by the same amount (PR #18 review, P3). The SVG still scales to fit the preview; exports keep the SVG's own size. Other diagram types are unaffected.
 
 ## Behavior changes
 
@@ -40,8 +41,10 @@ Plan: [implementation-plan.md](implementation-plan.md#fc42-plan--templates-and-g
 3. A template focuses the editor after opening (examples did not).
 4. Gallery and library cards show a rendered thumbnail instead of the first 280 characters of code. The public card no longer shows the item id.
 5. **Load** is renamed **Open** in both galleries; Copy (local) and Copy Link (public) and Delete are icon buttons with accessible names (`Copy code of …`, `Copy link to …`, `Delete …`).
-6. Gantt previews and exports are wider (see Other). Existing Gantt documents look different, and better.
+6. Gantt previews and exports are wider than the old 300 px layout, by as much as the chart needs (see Other): typically 400–920 px, at most 1200 px. Existing Gantt documents keep their content but get a readable axis.
 7. `/gallery` loads its page code on first visit (a lazy chunk), with a blank background for that moment.
+8. The name sort is ASCII case-insensitive code-point order in both galleries (it was locale-aware with natural numbers in the Local library). See `domain/gallery-view.ts` above.
+9. A thumbnail that failed for a transient reason is retried instead of showing "Preview unavailable" until reload.
 
 ## Results
 
@@ -74,5 +77,6 @@ Starts and blocked keys are unchanged within noise. The typing path is untouched
 - Firefox and WebKit (browsers not installed in this environment).
 - The Worker against a real D1 / Wrangler instance (`tests/integration/worker.mjs` needs Wrangler); the list SQL was run against SQLite instead.
 - Real devices, touch scrolling of thumbnails, and screen readers.
-- Very large public galleries (thousands of rows) for `sort=created`, which has no index.
+- Very large public galleries (thousands of rows) on real D1; the new indexes were checked with `EXPLAIN QUERY PLAN` in local SQLite only.
+- Firefox and WebKit retrying a failed dynamic import of the same chunk locally (CI runs the retry E2E on all three browsers).
 - Thumbnail behavior on slow CPUs beyond the unit tests of admission and the 4× typing bench.

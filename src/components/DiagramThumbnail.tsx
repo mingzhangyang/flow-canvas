@@ -8,11 +8,17 @@ import { thumbnailKey, thumbnailService, type Thumbnail, type ThumbnailSource } 
 // near the viewport, through the shared thumbnail service (FC1.3 path, behind
 // the editor's renders). The image is an inert <img> of the validated SVG, on
 // the theme's ground, like the preview. Decorative: the card title names it.
+// FC4.2 (review): a transient failure (not a parse or policy error) is retried
+// after 1, 3 and 9 s while the card stays near the viewport; after that the
+// card says "Preview unavailable" until it scrolls out of view and back.
+export const THUMBNAIL_RETRY_DELAYS = [1000, 3000, 9000];
+
 export function DiagramThumbnail({ source }: { source: ThumbnailSource | null }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [isNear, setIsNear] = useState(false);
   const [result, setResult] = useState<{ key: string; value: Thumbnail } | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [retry, setRetry] = useState<{ key: string; count: number } | null>(null);
   const key = source ? thumbnailKey(source) : null;
   const current = result && result.key === key ? result.value : null;
 
@@ -30,15 +36,33 @@ export function DiagramThumbnail({ source }: { source: ThumbnailSource | null })
     return () => observer.disconnect();
   }, []);
 
+  const attempt = retry && retry.key === key ? retry.count : 0;
+
+  // Leaving the viewport forgets a transient failure, so coming back retries.
+  useEffect(() => {
+    if (isNear) return;
+    setRetry(null);
+    setResult((previous) => previous && !previous.value.ok && 'transient' in previous.value ? null : previous);
+  }, [isNear]);
+
   useEffect(() => {
     if (!source || !key || !isNear || current) return;
     const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     void thumbnailService().request(source, controller.signal).then((value) => {
-      if (value && !controller.signal.aborted) setResult({ key, value });
+      if (!value || controller.signal.aborted) return;
+      if (!value.ok && 'transient' in value && attempt < THUMBNAIL_RETRY_DELAYS.length) {
+        timer = setTimeout(() => setRetry({ key, count: attempt + 1 }), THUMBNAIL_RETRY_DELAYS[attempt]);
+        return;
+      }
+      setResult({ key, value });
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
     // `source` is identified by `key`.
-  }, [key, isNear, current]);
+  }, [key, isNear, current, attempt]);
 
   const svg = current?.ok ? current.svg : null;
   useEffect(() => {
