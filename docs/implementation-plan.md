@@ -57,6 +57,11 @@ This document converts the review findings into an executable plan and tracks wh
 - [x] FC3.2 — [Keep typing responsive while large diagrams render](fc3.2-large-diagrams.md): adaptive render delay, start gate, paused preview for very slow diagrams, large-render hint. The [plan](#fc32-plan--keep-typing-responsive-while-large-diagrams-render) is kept as written; results and differences are in the linked document.
 - [x] FC3.3 — [Editing workflow and mobile](fc3.3-editing-workflow.md): saved split width, mobile editing, quick insert, view shortcuts, full-screen preview and restored view. The [plan](#fc33-plan--editing-workflow-and-mobile) is kept as written; results and differences are in the linked document. Real-device and screen-reader testing remain open. The entry bundle ended at +3.73 KiB gzip, over the ≤ 3 KiB target; this was recorded and accepted in the PR #16 review (see the note under the plan's acceptance criteria).
 
+## Stage FC4 - Visual design
+
+- [x] FC4.1 — [Chart theme art directions](fc4.1-chart-themes.md): four chart-only themes (Editorial, Blueprint, Botanical, Midnight), export on the theme ground with a transparent option, reduced motion. The [plan](#fc41-plan--chart-theme-art-directions) is kept as written; results are in the linked document. Entry bundle +1.21 KiB gzip (178.47 → 179.68 KiB), over the ≤ 1 KiB target; see the note under the plan's acceptance criteria. Real-device and screen-reader testing remain open.
+  - [ ] Follow-up — interface polish (editor, preview canvas, settings, empty states, mobile) using the recorded spacing, radius and motion tokens.
+
 ### FC3.1 plan — CodeMirror 6 editor
 
 Baseline `c17d33e` (FC2.5 follow-up, PR #11). The per-keystroke numbers to beat are in [fc2.5-follow-up.md](fc2.5-follow-up.md#per-keystroke-cost-baseline-for-fc31).
@@ -453,3 +458,79 @@ Existing specs pass unchanged in intent.
 - **Browser full screen differs between engines.** The app's own full-window layout is the part that is tested; the Fullscreen API call is best effort and its failure is ignored.
 - **Manual zoom now persists across renders.** A diagram that grows may extend past the view; Fit (button or Alt+0) brings it back. This is the trade for not losing the zoom at every pause.
 - **No real-device or screen-reader pass.** Touch targets, wrapping and keyboard resizing are checked in emulation only.
+
+### FC4.1 plan — Chart theme art directions
+
+Baseline `a6dae77` (FC3.3, PR #16). The theme values come from the approved mockup and are listed in [fc4.1-chart-themes.md](fc4.1-chart-themes.md).
+
+#### Baseline
+
+- The Theme control offers Mermaid's five themes (`default`, `neutral`, `dark`, `forest`, `base`). There are no art-direction presets beyond Safe/Present/Minimal.
+- The preview image is drawn straight on the app canvas. A dark Mermaid theme sits on the light canvas, and a light theme on the dark one.
+- SVG and PNG exports have a transparent background. There are no export options.
+- No `prefers-reduced-motion` handling; `fc-reveal`, spinners and Tailwind transitions always run.
+
+#### Goals
+
+1. Four chart themes — Editorial, Blueprint, Botanical, Midnight — selectable in the existing Theme control, stored and restored like today's theme (drafts, library, share links, publish, Worker validation).
+2. Chart-only: no change to the app interface's colors, spacing or components.
+3. Text in each theme reaches 4.5:1 against nodes and ground, checked by a unit test.
+4. Exports are painted on the theme's ground by default; a persisted "Transparent background" option turns that off. The FC1.3 boundary holds: only re-validated SVG is downloaded or rasterized.
+5. `prefers-reduced-motion: reduce` turns off app animations and transitions.
+6. The theme definitions do not bloat the entry chunk (target ≤ 1 KiB gzip growth).
+
+#### Scope and non-goals
+
+In scope: theme definitions and their Mermaid config mapping; preview ground; export ground and option; reduced-motion CSS; unit and end-to-end tests; the interface tokens written down in the spec.
+
+Not in scope: restyling the app UI (recorded as a follow-up); web fonts; per-document custom colors; theme thumbnails in the picker; JavaScript-driven zoom animations under reduced motion.
+
+#### Design decisions
+
+1. **One theme field.** The new values extend `MermaidRenderConfig['theme']` (`ChartTheme`). `THEME_OPTIONS` lists them after Mermaid's themes, so `normalizeRenderConfig`, `isPublicConfig` and the Worker accept them with no format change. Older clients normalize an unknown theme to `default`.
+2. **Mapped to Mermaid `base`.** `createSecureMermaidConfig` maps an art theme to `theme: 'base'`, its `themeVariables`, `themeCSS` and `flowchart.curve`. The theme font applies when the font setting is `inherit`. Mermaid themes produce exactly today's config.
+3. **Lazy definitions.** `config/chart-themes.ts` holds the variables and CSS and is imported dynamically by `utils/mermaid-render.ts` only for art themes. Ground colors and labels stay in `config/mermaid-config.ts`.
+4. **Ground.** `chartGround(theme)` gives each theme's ground. The verified preview records the theme it was rendered with, and the viewer paints the image's ground from it.
+5. **Export.** `withSvgGround(svg, color)` (in `utils/mermaid-security.ts`) inserts a `viewBox`-sized `<rect>` and re-runs `validateStaticSvg`. SVG export applies it synchronously; PNG export applies it to the re-rendered SVG before rasterizing. With "Transparent background" on, neither applies it.
+6. **Export preference.** `flowcanvas.export.v1` `{ v: 1, transparent }`, parsed field by field in `domain/export-settings.ts`, read and written only by `utils/persistence.ts` (through `hooks/useExportSettings.ts`). The checkbox lives in an Export section of the Config tab.
+7. **Reduced motion** is a global CSS rule in `index.css`.
+
+#### Steps
+
+1. Spec and this plan.
+2. `config/chart-themes.ts`, theme options and grounds, `createSecureMermaidConfig` mapping, lazy load in `renderMermaid`.
+3. Contrast unit test and config-mapping tests.
+4. `withSvgGround`, export option, preference storage, viewer ground.
+5. Reduced-motion rule.
+6. End-to-end tests: choose each art theme and reload; export SVG with ground and transparent; PNG export with an art theme.
+7. Run lint, unit, `build:check`, end-to-end, `bench:typing`; record entry size.
+
+#### Test cases
+
+Unit:
+- Every art theme: all contrast pairs in the spec ≥ 4.5:1.
+- `createSecureMermaidConfig`: art theme → `base` with its variables, CSS, curve and font; explicit font wins; Mermaid themes unchanged (no `themeCSS`).
+- `normalizeRenderConfig`/`isPublicConfig` accept the new themes and still reject unknown ones.
+- `parseExportSettings`: defaults, valid record, bad field, bad JSON, wrong version.
+- Architecture: chart-themes is loaded only dynamically from `utils/mermaid-render.ts`.
+
+End-to-end (Chromium):
+- Each art theme can be chosen, renders, and is restored after reload.
+- SVG export has the ground `<rect>` by default and none with Transparent background; the option survives reload.
+- PNG export works with a dark art theme, and its corner pixel is the ground (and transparent with the option).
+
+#### Acceptance criteria
+
+- Lint, unit tests and `build:check` pass; entry growth ≤ 1 KiB gzip, recorded here and in the spec.
+- Chromium passes the full end-to-end suite; Firefox and WebKit pass the `@download` and `@editor` tests.
+- `bench:typing` unchanged within noise (the typing path is untouched).
+- The PR states that real-device and screen-reader testing were not done.
+
+> **Recorded after implementation.** Entry bundle **178.47 → 179.68 KiB gzip (+1.21 KiB)**, 0.21 KiB over the target. The theme styles themselves are lazy (a 1.23 KiB gzip chunk loaded only for art themes); the growth is the option list and grounds, `withSvgGround`, the export preference and the Export section. Nothing was cut to meet the target; the 220 KiB budget is unaffected. Firefox and WebKit end-to-end runs were not possible in the implementation environment (only Chromium installed) and are left to CI.
+
+#### Risks
+
+- **Mermaid internals.** Selectors in themeCSS (`.node polygon`, `.flowchart-link`, `.actor`) follow Mermaid 11's markup; an upgrade may rename them. The themes still render, with Mermaid's defaults.
+- **CSS geometry properties.** `rx`/`ry` in CSS (Botanical) work in Chromium, Firefox and WebKit, but non-browser SVG tools may ignore them and draw square corners.
+- **Fonts differ by platform.** System stacks fall back differently on Linux, macOS and Windows; label sizes are measured at render time, so layout stays consistent per machine but not across machines.
+- **Preview ground on Mermaid themes.** The preview of `dark` now sits on `#333333` and light themes on white; this is a visible change for existing users, intended so the preview matches the export.
