@@ -71,7 +71,7 @@ export async function exportDiagram(doc: DiagramDocument, preview: PreviewState,
   }
 
   const config = normalizeRenderConfig({ ...doc.mermaidConfig, htmlLabels: false });
-  const svg = await renderMermaid(doc.code, config, 'png', signal);
+  const svg = await renderMermaid(doc.code, config, 'png', { signal });
   if (svg === null || signal.aborted) return false;
   const blob = await encodePng(svg, signal);
   if (signal.aborted) return false;

@@ -18,7 +18,8 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Responsive editor/preview layout for desktop and mobile
 - Built-in example diagrams
 - Keyboard shortcuts (`Cmd/Ctrl+S`, `Cmd/Ctrl+Shift+S`, `Cmd/Ctrl+O`, `Cmd/Ctrl+N`, `Cmd/Ctrl+Shift+C`)
-- Editor shortcuts: `Cmd/Ctrl+Z` undo, `Cmd/Ctrl+Shift+Z` or `Ctrl+Y` redo, `Cmd/Ctrl+/` toggle `%%` comment, `Tab`/`Shift+Tab` indent, `Cmd/Ctrl+F` search. Press `Esc` then `Tab` to move focus out of the editor. On macOS, use `Cmd` for app shortcuts while typing: inside the editor `Ctrl+N`, `Ctrl+O`, `Ctrl+F` and similar keys keep their native macOS text meaning (next line, split line, next character).
+- Editor shortcuts: `Cmd/Ctrl+Z` undo, `Cmd/Ctrl+Shift+Z` or `Ctrl+Y` redo, `Cmd/Ctrl+/` toggle `%%` comment, `Tab`/`Shift+Tab` indent, `Cmd/Ctrl+F` search, `Cmd/Ctrl+Enter` render the preview now (it replaces CodeMirror's insert-blank-line on that key; `Enter` still inserts a line). Press `Esc` then `Tab` to move focus out of the editor. On macOS, use `Cmd` for app shortcuts while typing: inside the editor `Ctrl+N`, `Ctrl+O`, `Ctrl+F` and similar keys keep their native macOS text meaning (next line, split line, next character).
+- Large diagrams: the preview waits for a pause about as long as the diagram takes to render (up to 1.5 s), so rendering does not interrupt typing. Diagrams that take 2 s or more to render pause live preview; press **Render now** or `Cmd/Ctrl+Enter` to update it.
 
 ## Prerequisites
 
@@ -45,6 +46,7 @@ No external API key is required for current MVP functionality.
 - `npm run test:unit`: unit tests (`node --test` with `tsx`)
 - `npm run test:e2e`: Playwright end-to-end tests (all tests in Chromium; `@download` and `@editor` tests also in Firefox and WebKit)
 - `npm run bench:keystroke`: per-keystroke editor cost (see `docs/fc2.5-follow-up.md` and `docs/fc3.1-codemirror-editor.md`)
+- `npm run bench:typing`: key delay while typing with pauses on large diagrams (baseline for FC3.2)
 - `npm run clean`: remove `dist/`
 
 ## Cloudflare Worker + D1 Deployment

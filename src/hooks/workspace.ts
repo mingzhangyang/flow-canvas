@@ -24,12 +24,16 @@ export interface EditorSync {
   setPending(pending: boolean): void;
   isPending(): boolean;
   subscribe(listener: () => void): () => void;
+  /** FC3.2: the editor asks the preview to render now (Mod-Enter). */
+  requestRender(): void;
+  onRenderRequest(listener: () => void): () => void;
 }
 
 export function createEditorSync(): EditorSync {
   let flushEditor: (() => void) | null = null;
   let pending = false;
   const listeners = new Set<() => void>();
+  const renderListeners = new Set<() => void>();
   return {
     bind(flush) {
       flushEditor = flush;
@@ -47,6 +51,11 @@ export function createEditorSync(): EditorSync {
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    requestRender: () => renderListeners.forEach((listener) => listener()),
+    onRenderRequest(listener) {
+      renderListeners.add(listener);
+      return () => renderListeners.delete(listener);
     },
   };
 }

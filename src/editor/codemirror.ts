@@ -16,6 +16,8 @@ export interface MermaidEditorOptions {
   /** Called after every change made by the user. Reading the text is left to the caller. */
   onEdit: () => void;
   onBlur: () => void;
+  /** Mod-Enter: render the preview now. */
+  onRenderRequest: () => void;
   label: string;
   describedBy: string;
   placeholderText: string;
@@ -93,7 +95,12 @@ function extensions(options: MermaidEditorOptions): Extension[] {
     // App shortcuts (Mod-S, Shift-Mod-S, Mod-O, Mod-N, Shift-Mod-C) are not
     // bound here, so they reach the window listener. Escape then Tab leaves the
     // editor (CodeMirror's tab-focus escape).
-    keymap.of([...searchKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
+    // FC3.2: Mod-Enter renders the preview now. It replaces CodeMirror's
+    // insertBlankLine on Mod-Enter; Enter still inserts a line.
+    keymap.of([
+      { key: 'Mod-Enter', run: () => { options.onRenderRequest(); return true; } },
+      ...searchKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap,
+    ]),
     EditorView.contentAttributes.of({
       'aria-label': options.label,
       'aria-describedby': options.describedBy,

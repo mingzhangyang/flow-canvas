@@ -102,6 +102,7 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
         doc: latest.current.value,
         onEdit: () => buffer.edit(editor.text),
         onBlur: buffer.flush,
+        onRenderRequest: sync.requestRender,
         label: LABEL,
         describedBy: hintId,
         placeholderText: PLACEHOLDER,
@@ -131,7 +132,7 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
       surfaceRef.current = null;
       surface.destroy();
     };
-  }, [status, buffer, hintId]);
+  }, [status, buffer, hintId, sync]);
 
   // Text from outside: a new document resets the editor, a same-document
   // change is applied unless the editor holds newer, unsynced text.
@@ -168,6 +169,12 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
           ref={textareaRef}
           onInput={() => buffer.edit(() => textareaRef.current?.value ?? '')}
           onBlur={buffer.flush}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              sync.requestRender();
+            }
+          }}
           className={`${surfaceClass} flex-1 resize-none whitespace-pre border-none p-5 outline-none focus-visible:ring-0`}
           spellCheck={false}
           autoCapitalize="off"

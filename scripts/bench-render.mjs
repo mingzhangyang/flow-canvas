@@ -77,7 +77,8 @@ try {
         if (e.target.matches?.('.mermaid-wrapper img')) performance.mark('image');
       }, true);
     });
-    const editor = page.locator('textarea[aria-label="Mermaid code editor"]');
+    // FC3.1 replaced the textarea with CodeMirror; find the editor by role.
+    const editor = page.getByRole('textbox', { name: 'Mermaid code editor' });
     const flow = n => 'flowchart TD\n' + Array.from({length:n-1}, (_,i) => 'N'+i+' --> N'+(i+1)).join('\n');
     const fill = code => editor.fill(code);
     const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
