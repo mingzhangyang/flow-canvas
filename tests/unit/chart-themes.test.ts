@@ -53,6 +53,23 @@ test('text in every art theme reaches 4.5:1 against nodes and ground', () => {
   }
 });
 
+// Node outlines are shapes, not text: WCAG 1.4.11 asks 3:1. Cluster borders and
+// lifelines are decorative separators and stay as approved in the mockup.
+test('node borders in every art theme reach 3:1 against the node and the ground', () => {
+  for (const theme of ART) {
+    const v = CHART_THEMES[theme].themeVariables as Record<string, string>;
+    for (const [name, border, surface] of [
+      ['primaryBorderColor', v.primaryBorderColor, v.primaryColor],
+      ['primaryBorderColor', v.primaryBorderColor, chartGround(theme)],
+      ['actorBorder', v.actorBorder, v.actorBkg],
+      ['actorBorder', v.actorBorder, chartGround(theme)],
+    ]) {
+      const ratio = contrast(border, surface);
+      assert.ok(ratio >= 3, `${theme}: ${name} ${border} on ${surface} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
 test('art themes use the approved curves, fonts and sizes', () => {
   assert.deepEqual(ART.map((theme) => CHART_THEMES[theme].curve), ['linear', 'step', 'basis', 'monotoneX']);
   assert.deepEqual(ART.map(chartGround), ['#ffffff', '#0b3d91', '#f4f7f1', '#0e1116']);

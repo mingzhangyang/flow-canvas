@@ -24,7 +24,7 @@ export function checkPngSize(width: number, height: number) {
 
 const exportFileName = (format: ExportFormat) => `flowchart-${Date.now()}.${format}`;
 
-async function encodePng(svg: ValidatedSvg, signal: AbortSignal) {
+async function encodePng(svg: ValidatedSvg, signal: AbortSignal, ground: string | null) {
   const { width, height } = getSvgDimensions(svg);
   checkPngSize(width, height);
   const image = new Image();
@@ -42,6 +42,12 @@ async function encodePng(svg: ValidatedSvg, signal: AbortSignal) {
     canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas context unavailable.');
+    // FC4.1: fill the whole canvas first, so no engine's scaling or rounding
+    // can leave a transparent edge.
+    if (ground) {
+      context.fillStyle = ground;
+      context.fillRect(0, 0, width, height);
+    }
     context.drawImage(image, 0, 0, width, height);
     // toBlob snapshots the bitmap synchronously. Release our canvas and
     // decode URL in finally even if the browser delays its callback.
@@ -71,7 +77,8 @@ export async function exportDiagram(doc: DiagramDocument, preview: PreviewState,
   const result = currentResult(preview, doc);
   if (!result || signal.aborted) return false;
   // FC4.1: the ground is added to validated SVG and re-validated.
-  const grounded = (svg: ValidatedSvg) => transparent ? svg : withSvgGround(svg, chartGround(result.theme));
+  const ground = transparent ? null : chartGround(result.theme);
+  const grounded = (svg: ValidatedSvg) => ground === null ? svg : withSvgGround(svg, ground);
   if (format === 'svg') {
     downloadBlob(svgBlob(grounded(result.svg)), exportFileName(format));
     return true;
@@ -80,7 +87,7 @@ export async function exportDiagram(doc: DiagramDocument, preview: PreviewState,
   const config = normalizeRenderConfig({ ...doc.mermaidConfig, htmlLabels: false });
   const svg = await renderMermaid(doc.code, config, 'png', { signal });
   if (svg === null || signal.aborted) return false;
-  const blob = await encodePng(grounded(svg), signal);
+  const blob = await encodePng(grounded(svg), signal, ground);
   if (signal.aborted) return false;
   downloadBlob(blob, exportFileName(format));
   return true;

@@ -99,7 +99,8 @@ const midnight: ChartThemeStyle = {
     background: '#0e1116',
     primaryColor: '#1a2030', actorBkg: '#1a2030',
     primaryTextColor: '#e6eaf2', textColor: '#e6eaf2',
-    primaryBorderColor: '#3b4a6b', actorBorder: '#3b4a6b',
+    // Raised from the mockup's #3b4a6b (1.84:1 on the node) to reach 3:1 for shapes.
+    primaryBorderColor: '#5f719a', actorBorder: '#5f719a',
     lineColor: '#8a97b3', signalColor: '#8a97b3',
     secondaryColor: '#151a26', tertiaryColor: '#151a26',
     clusterBkg: '#131826', clusterBorder: '#2c3650',
@@ -107,7 +108,7 @@ const midnight: ChartThemeStyle = {
     noteBorderColor: '#7dd3fc', activationBorderColor: '#7dd3fc',
     noteTextColor: '#e6eaf2', titleColor: '#e6eaf2',
     edgeLabelBackground: '#0e1116',
-    actorTextColor: '#e6eaf2', actorLineColor: '#3b4a6b',
+    actorTextColor: '#e6eaf2', actorLineColor: '#5f719a',
     signalTextColor: '#e6eaf2',
     labelBoxBkgColor: '#1e2a3f', labelBoxBorderColor: '#7dd3fc', labelTextColor: '#e6eaf2',
     loopTextColor: '#e6eaf2', sequenceNumberColor: '#0e1116',

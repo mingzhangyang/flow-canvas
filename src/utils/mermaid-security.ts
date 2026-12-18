@@ -50,8 +50,12 @@ export function withSvgGround(svg: ValidatedSvg, color: string): ValidatedSvg {
   if (root.namespaceURI !== SVG_NS || root.localName !== 'svg') throw new DiagramSecurityError('Expected an SVG diagram.');
   const box = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
   const rect = doc.createElementNS(SVG_NS, 'rect');
+  // Overhang the viewBox by its own size on every side: when a viewer's box
+  // (or a PNG canvas rounded to whole pixels) letterboxes the drawing, the
+  // bands outside the viewBox are painted too. The root <svg> clips the rest.
   const [x, y, width, height] = box.length === 4 && box.every(Number.isFinite) && box[2] > 0 && box[3] > 0
-    ? box.map(String) : ['0', '0', '100%', '100%'];
+    ? [box[0] - box[2], box[1] - box[3], box[2] * 3, box[3] * 3].map(String)
+    : ['-100%', '-100%', '300%', '300%'];
   for (const [name, value] of Object.entries({ x, y, width, height })) rect.setAttribute(name, value);
   rect.setAttribute('data-flowcanvas-ground', '');
   // Inline style beats Mermaid's stylesheet rules for rect elements.

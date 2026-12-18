@@ -80,9 +80,9 @@ themeCSS:
 | Curve | `monotoneX` |
 | Font | `system-ui,"Segoe UI",` + `CJK_SANS` |
 
-Variables: `darkMode true`; `background #0e1116`; `primaryColor`, `actorBkg #1a2030`; `primaryTextColor`, `textColor #e6eaf2`; `primaryBorderColor`, `actorBorder #3b4a6b`; `lineColor`, `signalColor #8a97b3`; `secondaryColor`, `tertiaryColor #151a26`; `clusterBkg #131826`; `clusterBorder #2c3650`; `noteBkgColor`, `activationBkgColor #1e2a3f`; `noteBorderColor`, `activationBorderColor #7dd3fc`.
+Variables: `darkMode true`; `background #0e1116`; `primaryColor`, `actorBkg #1a2030`; `primaryTextColor`, `textColor #e6eaf2`; `primaryBorderColor`, `actorBorder #5f719a` (raised from the mockup's `#3b4a6b`, which was 1.84:1 on the node, after the PR #17 review); `lineColor`, `signalColor #8a97b3`; `secondaryColor`, `tertiaryColor #151a26`; `clusterBkg #131826`; `clusterBorder #2c3650`; `noteBkgColor`, `activationBkgColor #1e2a3f`; `noteBorderColor`, `activationBorderColor #7dd3fc`.
 
-Sequence (derived): `actorTextColor #e6eaf2`, `actorLineColor #3b4a6b`, `signalTextColor #e6eaf2`, `labelBoxBkgColor #1e2a3f`, `labelBoxBorderColor #7dd3fc`, `labelTextColor #e6eaf2`, `loopTextColor #e6eaf2`, `sequenceNumberColor #0e1116`, `noteTextColor #e6eaf2`, `edgeLabelBackground #0e1116`.
+Sequence (derived): `actorTextColor #e6eaf2`, `actorLineColor #5f719a`, `signalTextColor #e6eaf2`, `labelBoxBkgColor #1e2a3f`, `labelBoxBorderColor #7dd3fc`, `labelTextColor #e6eaf2`, `loopTextColor #e6eaf2`, `sequenceNumberColor #0e1116`, `noteTextColor #e6eaf2`, `edgeLabelBackground #0e1116`.
 
 themeCSS: none.
 
@@ -106,6 +106,8 @@ Text must reach at least 4.5:1 (WCAG AA, normal text) against the surface it sit
 | `labelTextColor` | `labelBoxBkgColor` |
 | `sequenceNumberColor` | `signalColor` |
 
+Node outlines are shapes, so `primaryBorderColor` and `actorBorder` must reach 3:1 (WCAG 1.4.11) against the node fill and the ground; the same test checks this. Cluster borders and lifelines are decorative separators and stay as in the mockup.
+
 ## Ground colors and export
 
 Every theme has a ground, the color the chart is designed on:
@@ -118,8 +120,8 @@ Every theme has a ground, the color the chart is designed on:
 
 - **Preview.** The preview image is drawn on its ground, so dark themes stay readable on the light app canvas (and light themes on the dark one). This is the chart's own surface, not an app restyle.
 - **Export.** SVG and PNG exports are painted on the ground by default. An **Export → Transparent background** checkbox in the Config tab leaves the background transparent (the behaviour before FC4.1). The choice is a global preference stored in `localStorage` as `flowcanvas.export.v1` (`{ v: 1, transparent }`), read and written only through `utils/persistence.ts`.
-- **Safety boundary (FC1.3).** The ground is added by `withSvgGround(svg, color)` in `utils/mermaid-security.ts`: it accepts only a `#rrggbb` color, inserts one `<rect>` with an inline fill covering the `viewBox` as the first child of the root, serializes, and passes the result through `validateStaticSvg` again. Only that re-validated string is downloaded or rasterized. Rendering is unchanged: Mermaid output still goes through the same validation, and the preview keeps showing the validated image without the ground baked in.
-- **SVG** export stays synchronous with the click. **PNG** export re-renders with HTML labels off as before, adds the ground to that SVG the same way, then rasterizes.
+- **Safety boundary (FC1.3).** The ground is added by `withSvgGround(svg, color)` in `utils/mermaid-security.ts`: it accepts only a `#rrggbb` color, inserts one `<rect>` with an inline fill as the first child of the root, covering the `viewBox` and overhanging it by its own width and height on every side (so letterbox bands in a viewer or a rounded PNG canvas are painted; the root clips the rest), serializes, and passes the result through `validateStaticSvg` again. Only that re-validated string is downloaded or rasterized. Rendering is unchanged: Mermaid output still goes through the same validation, and the preview keeps showing the validated image without the ground baked in.
+- **SVG** export stays synchronous with the click. **PNG** export re-renders with HTML labels off as before, adds the ground to that SVG the same way, fills the whole canvas with the ground color, then draws the image on it. The canvas fill is what guarantees opaque edges: before the PR #17 review fix, the canvas was rounded to whole pixels and the edge rows stayed partly transparent (fully so in WebKit).
 
 ## Lazy loading
 
@@ -134,7 +136,7 @@ The four themes' variables and CSS live in `config/chart-themes.ts`, a chunk loa
 For the later interface pass. Nothing in this PR uses them.
 
 - **Spacing scale:** 4, 8, 12, 16, 24, 32, 48, 64 px.
-- **Radius tiers:**
+- **Radius tiers (proposal, not decided; to be settled in the follow-up):**
   - `sm` 6 px — chips, small controls, inputs;
   - `md` 10 px — buttons, menu items, list rows;
   - `lg` 16 px — cards, panels, popovers;
@@ -160,11 +162,13 @@ Measured on one host (Intel Xeon @ 2.30 GHz, 4 vCPUs, Node 22.23.5, headless Chr
 | Check | Result |
 |---|---|
 | `npm run lint` | Pass. |
-| `npm run test:unit` | 130 pass, including `chart-themes.test.ts` (contrast, mapping, storage) and `export-settings.test.ts`. |
-| `npm run build:check` | Pass, entry 179.68 KiB gzip of the 220 KiB budget. |
+| `npm run test:unit` | 131 pass, including `chart-themes.test.ts` (contrast, mapping, storage) and `export-settings.test.ts`. |
+| `npm run build:check` | Pass, entry 179.72 KiB gzip of the 220 KiB budget. |
 | End-to-end, Chromium | Full suite passes (111 tests, Vite dev server, the preinstalled Chromium 158 through a local config because the pinned Playwright expects another build), including `chart-themes.spec.ts` (7 tests, also run 3× in a row without a failure). |
 | End-to-end, Firefox and WebKit | **Not run.** Only Chromium is installed in this environment; CI runs the `@download` tests (three new ones here) on both engines. |
 | `bench:typing` 1× and 4× | Unchanged within noise (table below). |
+
+**PR #17 review fixes.** CI failed the default PNG test on all three engines: the top-left pixel of the Midnight PNG was partly transparent (alpha 253 in Chromium, 216 in Firefox, 2 in WebKit), because the canvas is rounded to whole pixels and the ground covered only the `viewBox`. This host's Chromium did not reproduce it. Fixes: the canvas is filled with the ground before drawing, the ground `<rect>` overhangs the `viewBox`, and the test now checks all four corners and the middle of each edge. The Midnight node border was raised to `#5f719a` (3.34:1 on the node, 3.89:1 on the ground), and a unit test checks node borders at 3:1. Entry +0.04 KiB from the fixes.
 
 One existing test changed in intent: `render-security.spec.ts` checked that the downloaded SVG is byte-identical to the preview. It now checks that the default export is the preview plus exactly one ground `<rect>` (compared through the same parser and serializer, because re-validation reorders namespace attributes), and that the transparent export is still byte-identical.
 
@@ -173,9 +177,9 @@ One existing test changed in intent: `render-security.spec.ts` checked that the 
 | | Entry (gzip) |
 |---|---|
 | `a6dae77` (FC3.3) | 178.47 KiB |
-| FC4.1 | 179.68 KiB (**+1.21 KiB**) |
+| FC4.1 | 179.72 KiB (**+1.25 KiB**) |
 
-The four themes' variables and CSS are a separate chunk (`chart-themes-*.js`, 4.0 KB raw, 1.23 KiB gzip) that is fetched only when an art theme is rendered; lazy loading keeps about as much out of the entry as was added to it. The entry growth is the theme options and grounds, `withSvgGround`, the export preference store and the Export section of the Config tab. The ≤ 1 KiB target in the plan was missed by 0.21 KiB; nothing was cut to meet it.
+The four themes' variables and CSS are a separate chunk (`chart-themes-*.js`, 4.0 KB raw, 1.23 KiB gzip) that is fetched only when an art theme is rendered; lazy loading keeps about as much out of the entry as was added to it. The entry growth is the theme options and grounds, `withSvgGround`, the export preference store and the Export section of the Config tab. The ≤ 1 KiB target in the plan was missed by 0.25 KiB; nothing was cut to meet it.
 
 ### bench:typing
 

@@ -10,7 +10,7 @@ const THEMES = [
   { value: 'editorial', label: /^Editorial/, ground: '#ffffff', border: '#111111' },
   { value: 'blueprint', label: /^Blueprint/, ground: '#0b3d91', border: '#cfe2ff' },
   { value: 'botanical', label: /^Botanical/, ground: '#f4f7f1', border: '#4f7a4a' },
-  { value: 'midnight', label: /^Midnight/, ground: '#0e1116', border: '#3b4a6b' },
+  { value: 'midnight', label: /^Midnight/, ground: '#0e1116', border: '#5f719a' },
 ] as const;
 
 async function seed(page: Page, theme: string, exportSettings?: object) {
@@ -102,7 +102,7 @@ for (const transparent of [false, true]) {
     const [download] = await Promise.all([page.waitForEvent('download'),
       page.getByRole('button', { name: 'Download as PNG' }).click()]);
     const bytes = await readFile((await download.path())!);
-    const corner = await page.evaluate(async (data) => {
+    const edges = await page.evaluate(async (data) => {
       const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
       const canvas = document.createElement('canvas');
       canvas.width = image.width;
@@ -110,9 +110,14 @@ for (const transparent of [false, true]) {
       const ctx = canvas.getContext('2d')!;
       ctx.drawImage(image, 0, 0);
       image.close();
-      return [...ctx.getImageData(0, 0, 1, 1).data];
+      const [w, h] = [canvas.width - 1, canvas.height - 1];
+      const mid = (n: number) => Math.floor(n / 2);
+      // Four corners and the middle of each edge, so a one-sided gap shows.
+      const points = [[0, 0], [w, 0], [0, h], [w, h], [mid(w), 0], [mid(w), h], [0, mid(h)], [w, mid(h)]];
+      return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
     }, bytes.toString('base64'));
-    expect(corner).toEqual(transparent ? [0, 0, 0, 0] : [0x0e, 0x11, 0x16, 255]);
+    const expected = transparent ? [0, 0, 0, 0] : [0x0e, 0x11, 0x16, 255];
+    expect(edges).toEqual(Array(8).fill(expected));
   });
 }
 
@@ -138,7 +143,7 @@ test('the export ground keeps the static SVG boundary', async ({ page }) => {
   });
   expect(result.rejected).toEqual(Array(5).fill(true));
   expect(result.revalidated).toBe(true);
-  expect(result.first).toEqual(['rect', '-8', '-4', '100', '50', 'fill:#0B3D91;stroke:none']);
+  expect(result.first).toEqual(['rect', '-108', '-54', '300', '150', 'fill:#0B3D91;stroke:none']);
   expect(result.count).toBe(2);
 });
 

@@ -59,7 +59,7 @@ This document converts the review findings into an executable plan and tracks wh
 
 ## Stage FC4 - Visual design
 
-- [x] FC4.1 — [Chart theme art directions](fc4.1-chart-themes.md): four chart-only themes (Editorial, Blueprint, Botanical, Midnight), export on the theme ground with a transparent option, reduced motion. The [plan](#fc41-plan--chart-theme-art-directions) is kept as written; results are in the linked document. Entry bundle +1.21 KiB gzip (178.47 → 179.68 KiB), over the ≤ 1 KiB target; see the note under the plan's acceptance criteria. Real-device and screen-reader testing remain open.
+- [x] FC4.1 — [Chart theme art directions](fc4.1-chart-themes.md): four chart-only themes (Editorial, Blueprint, Botanical, Midnight), export on the theme ground with a transparent option, reduced motion. The [plan](#fc41-plan--chart-theme-art-directions) is kept as written; results are in the linked document. Entry bundle +1.25 KiB gzip (178.47 → 179.72 KiB), over the ≤ 1 KiB target; see the note under the plan's acceptance criteria. Real-device and screen-reader testing remain open.
   - [ ] Follow-up — interface polish (editor, preview canvas, settings, empty states, mobile) using the recorded spacing, radius and motion tokens.
 
 ### FC3.1 plan — CodeMirror 6 editor
@@ -526,7 +526,7 @@ End-to-end (Chromium):
 - `bench:typing` unchanged within noise (the typing path is untouched).
 - The PR states that real-device and screen-reader testing were not done.
 
-> **Recorded after implementation.** Entry bundle **178.47 → 179.68 KiB gzip (+1.21 KiB)**, 0.21 KiB over the target. The theme styles themselves are lazy (a 1.23 KiB gzip chunk loaded only for art themes); the growth is the option list and grounds, `withSvgGround`, the export preference and the Export section. Nothing was cut to meet the target; the 220 KiB budget is unaffected. Firefox and WebKit end-to-end runs were not possible in the implementation environment (only Chromium installed) and are left to CI.
+> **Recorded after implementation.** Entry bundle **178.47 → 179.72 KiB gzip (+1.25 KiB)**, 0.25 KiB over the target. The theme styles themselves are lazy (a 1.23 KiB gzip chunk loaded only for art themes); the growth is the option list and grounds, `withSvgGround`, the export preference and the Export section. Nothing was cut to meet the target; the 220 KiB budget is unaffected. Firefox and WebKit end-to-end runs were not possible in the implementation environment (only Chromium installed) and are left to CI. The PR #17 review fixes (opaque PNG edges, Midnight node border at 3:1) added 0.04 KiB.
 
 #### Risks
 
