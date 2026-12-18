@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { expect } from './editor-helpers';
+import { expect, fillEditor } from './editor-helpers';
 
 const KEY = 'flowcanvas.draft.v2';
 const SHARE_KEY = 'flowcanvas.shared-draft.v1:';
@@ -21,7 +21,7 @@ async function localRaw(page: Page) {
 
 async function prepareLocal(page: Page) {
   await page.goto('/');
-  await editor(page).fill(localCode);
+  await fillEditor(editor(page), localCode);
   await expect.poll(async () => JSON.parse((await localRaw(page)) || 'null')?.code).toBe(localCode);
   return await localRaw(page);
 }
@@ -41,7 +41,7 @@ test('permanent share, its edits, reload and returning to local draft remain iso
   await page.goto(sharedPath);
   await expect(editor(page)).toHaveEditorText(sharedCode);
   await expect.poll(() => localRaw(page)).toBe(before);
-  await editor(page).fill(editedCode);
+  await fillEditor(editor(page), editedCode);
   await expectSharedDraft(page, sharedPath, editedCode);
   await expect.poll(() => localRaw(page)).toBe(before);
   await page.reload();
@@ -67,7 +67,7 @@ for (const kind of ['state', 'legacy'] as const) {
     await expect.poll(() => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) || 'null')?.mermaidConfig.fontFamily, SHARE_KEY + path)).toBe('Georgia, serif');
     await expect.poll(() => localRaw(page)).toBe(before);
     await page.getByRole('tab', { name: 'Editor' }).click();
-    await editor(page).fill(editedCode);
+    await fillEditor(editor(page), editedCode);
     await page.reload();
     await expect(editor(page)).toHaveEditorText(editedCode);
     await page.getByRole('tab', { name: 'Config' }).click();
@@ -113,7 +113,7 @@ test('a delayed permanent share response cannot replace user edits', async ({ pa
     await requested;
     await expect(page.getByText('Loading shared diagram...', { exact: true })).toBeVisible();
     await expect(editor(page)).toHaveEditorText('');
-    await editor(page).fill(editedCode);
+    await fillEditor(editor(page), editedCode);
     await expectSharedDraft(page, sharedPath, editedCode);
   } finally {
     release();
@@ -148,7 +148,7 @@ test('recovers filename, code, config, dirty status and intentionally empty new 
   await page.getByRole('tab', { name: 'Config' }).click();
   await page.getByRole('button', { name: /^Georgia$/ }).click();
   await page.getByRole('tab', { name: 'Editor' }).click();
-  await editor(page).fill(editedCode);
+  await fillEditor(editor(page), editedCode);
   const before = await localRaw(page);
   expect(JSON.parse(before!).currentFileName).toBe('research.mmd');
   expect(JSON.parse(before!).isDirty).toBe(true);
@@ -192,12 +192,12 @@ test('storage write failure retains old snapshot, warns persistently and recover
     };
     (window as typeof window & { restoreStorage?: () => void }).restoreStorage = () => { Storage.prototype.setItem = original; };
   }, KEY);
-  await editor(page).fill(editedCode);
+  await fillEditor(editor(page), editedCode);
   await expect(editor(page)).toHaveEditorText(editedCode);
   await expect(page.getByRole('alert').filter({ hasText: 'Autosave failed' })).toBeVisible();
   await expect.poll(() => localRaw(page)).toBe(before);
   await page.evaluate(() => (window as typeof window & { restoreStorage?: () => void }).restoreStorage?.());
-  await editor(page).fill(editedCode + '\nF --> G');
+  await fillEditor(editor(page), editedCode + '\nF --> G');
   await expect(page.getByText(/Autosave failed/)).toHaveCount(0);
   await page.reload();
   await expect(editor(page)).toHaveEditorText(editedCode + '\nF --> G');
@@ -209,7 +209,7 @@ test('unavailable storage on startup does not prevent editing', async ({ page })
   });
   await page.goto('/');
   await expect(page.getByRole('alert').filter({ hasText: 'Draft storage is unavailable' })).toBeVisible();
-  await editor(page).fill(editedCode);
+  await fillEditor(editor(page), editedCode);
   await expect(editor(page)).toHaveEditorText(editedCode);
   await expect(page.getByRole('alert').filter({ hasText: 'Autosave failed' })).toBeVisible();
 });
@@ -226,7 +226,7 @@ test('a slow file read cannot replace a newer edit', async ({ page }) => {
   });
   await page.locator('input[type=file]').setInputFiles({ name: 'late.mmd', mimeType: 'text/plain', buffer: Buffer.from('late') });
   await expect.poll(() => page.evaluate(() => typeof (window as typeof window & { releaseFile?: () => void }).releaseFile)).toBe('function');
-  await editor(page).fill(editedCode);
+  await fillEditor(editor(page), editedCode);
   await page.evaluate(() => (window as typeof window & { releaseFile?: () => void }).releaseFile?.());
   await expect(page.getByText(/File open cancelled because the document changed/)).toBeVisible();
   await expect(editor(page)).toHaveEditorText(editedCode);

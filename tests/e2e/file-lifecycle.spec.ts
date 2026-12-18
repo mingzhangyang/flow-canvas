@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, type Page } from '@playwright/test';
-import { expect, editor as codeEditor, primaryModifier } from './editor-helpers';
+import { expect, editor as codeEditor, primaryModifier, fillEditor } from './editor-helpers';
 
 function toBase64Url(value: string) {
   return Buffer.from(value, 'utf-8')
@@ -36,7 +36,7 @@ test('supports autosave/new/open/save/share flows', { tag: '@download' }, async 
   await expect(editor).toBeVisible();
 
   const source = 'graph TD\nA[Start] --> B[Done]';
-  await editor.fill(source);
+  await fillEditor(editor, source);
   await expect
     .poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('flowcanvas.draft.v2') || 'null')?.code))
     .toBe(source);
@@ -79,7 +79,7 @@ test('supports autosave/new/open/save/share flows', { tag: '@download' }, async 
   });
   expect(copied).toContain('?state=');
 
-  await editor.fill('graph LR\nX --> Z');
+  await fillEditor(editor, 'graph LR\nX --> Z');
   page.once('dialog', (dialog) => dialog.accept());
   await openActionsMenu(page);
   await page.getByRole('button', { name: 'New' }).click();
@@ -101,7 +101,7 @@ test('does not overwrite autosaved draft when opening shared link', async ({ pag
   }));
 
   await page.goto('/');
-  await codeEditor(page).fill(localDraft);
+  await fillEditor(codeEditor(page), localDraft);
   // FC3.1: the editor syncs after a short pause; wait for the autosave.
   await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('flowcanvas.draft.v2') ?? '{}').code))
     .toBe(localDraft);
@@ -122,7 +122,7 @@ test('supports keyboard shortcuts for save, save as, share, and new', { tag: '@d
   const mod = await primaryModifier(page);
 
   const editor = codeEditor(page);
-  await editor.fill('graph TD\nA --> B');
+  await fillEditor(editor, 'graph TD\nA --> B');
 
   const saveDownloadPromise = page.waitForEvent('download');
   await page.keyboard.press(`${mod}+KeyS`);
@@ -144,7 +144,7 @@ test('supports keyboard shortcuts for save, save as, share, and new', { tag: '@d
   });
   expect(copied).toContain('?state=');
 
-  await editor.fill('graph TD\nA --> C');
+  await fillEditor(editor, 'graph TD\nA --> C');
   page.once('dialog', (dialog) => dialog.accept());
   await page.keyboard.press(`${mod}+KeyN`);
   await expect(editor).toHaveEditorText('');
@@ -154,7 +154,7 @@ test('exports SVG and PNG from preview controls', { tag: '@download' }, async ({
   await page.goto('/');
 
   const editor = codeEditor(page);
-  await editor.fill('graph TD\nA --> B\nB --> C');
+  await fillEditor(editor, 'graph TD\nA --> B\nB --> C');
   await expect(page.locator('.mermaid-wrapper img').first()).toBeVisible();
 
   const svgDownloadPromise = page.waitForEvent('download');
@@ -192,7 +192,7 @@ test('supports mobile editor and menu interactions', async ({ page }) => {
   await mobileViewSelector.getByRole('button', { name: 'Code' }).click();
   const editor = codeEditor(page).filter({ visible: true });
   await expect(editor).toBeVisible();
-  await editor.fill('graph TD\nMobile --> Preview');
+  await fillEditor(editor, 'graph TD\nMobile --> Preview');
 
   await openActionsMenu(page);
   const mobileDialog = page.getByRole('dialog', { name: 'Editor actions' });
@@ -219,7 +219,7 @@ test('supports local IndexedDB library save, load, and delete', async ({ page })
 
   const editor = codeEditor(page);
   const original = 'graph TD\nLocal --> Library';
-  await editor.fill(original);
+  await fillEditor(editor, original);
 
   await page.getByRole('tab', { name: 'Local' }).click();
   await page.getByRole('button', { name: 'Save Local' }).click();
@@ -228,7 +228,7 @@ test('supports local IndexedDB library save, load, and delete', async ({ page })
   await expect(page.getByText('#local').first()).toBeVisible();
 
   await page.getByRole('tab', { name: 'Editor' }).click();
-  await editor.fill('graph TD\nChanged --> Draft');
+  await fillEditor(editor, 'graph TD\nChanged --> Draft');
 
   await page.getByRole('tab', { name: 'Local' }).click();
   await page.getByRole('button', { name: 'Load', exact: true }).click();

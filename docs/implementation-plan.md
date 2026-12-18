@@ -53,7 +53,7 @@ This document converts the review findings into an executable plan and tracks wh
 
 ## Stage FC3 - Editor
 
-- [ ] FC3.1 — Replace the textarea with CodeMirror 6 and stop re-rendering the app on every keystroke.
+- [x] FC3.1 — [Replace the textarea with CodeMirror 6 and stop re-rendering the app on every keystroke](fc3.1-codemirror-editor.md). The plan below is kept as written; results and differences are in the linked document.
 
 ### FC3.1 plan — CodeMirror 6 editor
 

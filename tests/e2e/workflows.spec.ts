@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, type Page } from '@playwright/test';
-import { expect } from './editor-helpers';
+import { expect, fillEditor } from './editor-helpers';
 
 // FC2.5: one continuous session crosses every FC2 boundary (document model,
 // controllers, render scheduling and export) instead of testing each alone.
@@ -47,7 +47,7 @@ test('one session crosses edit, recovery, save, share, library and export withou
   page.on('dialog', (dialog) => dialog.accept(answers.shift() ?? ''));
 
   await page.goto('/');
-  await editor(page).fill(flow('Alpha'));
+  await fillEditor(editor(page), flow('Alpha'));
   await expect(svgButton(page)).toBeEnabled();
 
   // Save downloads the bytes it marks as saved.
@@ -57,13 +57,13 @@ test('one session crosses edit, recovery, save, share, library and export withou
   await expect.poll(async () => (await stored(page))?.isDirty).toBe(false);
 
   // A syntax error keeps the same-lineage image but cannot be exported.
-  await editor(page).fill('flowchart TD\nBroken[');
+  await fillEditor(editor(page), 'flowchart TD\nBroken[');
   await expect(page.getByTestId('preview-error')).toBeVisible();
   await expect(page.getByText('Showing last valid preview')).toBeVisible();
   await expect(svgButton(page)).toBeDisabled();
   await expect.poll(async () => (await stored(page))?.isDirty).toBe(true);
 
-  await editor(page).fill(flow('Beta'));
+  await fillEditor(editor(page), flow('Beta'));
   await expect(page.getByTestId('preview-error')).toHaveCount(0);
   await expect(svgButton(page)).toBeEnabled();
   const svg = await downloadText(page, () => svgButton(page).click());
@@ -77,7 +77,7 @@ test('one session crosses edit, recovery, save, share, library and export withou
   const localBefore = await page.evaluate((key) => localStorage.getItem(key), KEY);
   await page.goto(shareUrl);
   await expect(editor(page)).toHaveEditorText(flow('Beta'));
-  await editor(page).fill(flow('Gamma'));
+  await fillEditor(editor(page), flow('Gamma'));
   await expect(svgButton(page)).toBeEnabled();
   const shared = await downloadText(page, () => svgButton(page).click());
   expect(shared.bytes.toString()).toContain('Gamma start');
@@ -92,7 +92,7 @@ test('one session crosses edit, recovery, save, share, library and export withou
   await page.getByRole('button', { name: 'Save Local' }).click();
   await expect(page.getByText('Journey').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Editor' }).click();
-  await editor(page).fill(flow('Delta'));
+  await fillEditor(editor(page), flow('Delta'));
   await expect(svgButton(page)).toBeEnabled();
   await page.getByRole('tab', { name: 'Local' }).click();
   await page.getByRole('button', { name: 'Load', exact: true }).click();
@@ -115,10 +115,10 @@ test('long mixed editing keeps one image URL and no temporary DOM', { tag: '@dow
   test.setTimeout(120_000);
   await page.goto('/');
   for (let i = 0; i < 12; i++) {
-    await editor(page).fill(i % 3 === 2 ? `flowchart TD\nBad${i}[` : flow('Step' + i));
+    await fillEditor(editor(page), i % 3 === 2 ? `flowchart TD\nBad${i}[` : flow('Step' + i));
     if (i % 4 === 0) await expect(page.getByTestId('preview-error').or(svgButton(page))).toBeVisible();
   }
-  await editor(page).fill(flow('Final'));
+  await fillEditor(editor(page), flow('Final'));
   await expect(svgButton(page)).toBeEnabled();
   await expect(page.getByTestId('preview-error')).toHaveCount(0);
   const svg = await downloadText(page, () => svgButton(page).click());

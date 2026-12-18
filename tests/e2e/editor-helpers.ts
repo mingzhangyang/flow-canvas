@@ -20,9 +20,25 @@ export async function primaryModifier(page: Page) {
   return page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta' : 'Control'));
 }
 
-/** Replaces the whole text, as a user selecting all and typing would. */
+/**
+ * Replaces the whole text, as a user selecting all and typing would.
+ * Playwright's fill() selects with a DOM range; in Firefox that sometimes
+ * races CodeMirror restoring its own selection on focus, and the text is
+ * inserted without replacing. Select-all through the editor's own shortcut
+ * instead. The basic fallback editor is a textarea and uses fill().
+ */
 export async function fillEditor(target: Locator, text: string) {
-  await target.fill(text);
+  if (await target.evaluate((element) => element instanceof HTMLTextAreaElement)) {
+    await target.fill(text);
+    return;
+  }
+  const page = target.page();
+  await target.focus();
+  await page.keyboard.press(`${await primaryModifier(page)}+KeyA`);
+  if (text) await page.keyboard.insertText(text);
+  else await page.keyboard.press('Delete');
+  // Long documents and very long lines are only partly rendered; check the rest.
+  if (text.split('\n').length <= 30 && text.length <= 5000) await expect(target).toHaveEditorText(text);
 }
 
 /**

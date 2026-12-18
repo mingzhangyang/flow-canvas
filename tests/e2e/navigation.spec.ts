@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { expect, editor as codeEditor } from './editor-helpers';
+import { expect, editor as codeEditor, fillEditor } from './editor-helpers';
 
 function galleryItem(id: string) {
   return { id, title: id, tags: [], description: '', previewCode: 'graph TD', code: 'graph TD\nA --> B',
@@ -61,7 +61,7 @@ test('a gallery detail cannot reopen a diagram after leaving and returning', asy
 test('returning to the editor does not revive a pending file import', async ({ page }) => {
   await page.goto('/');
   const editor = page.getByRole('textbox', { name: 'Mermaid code editor' });
-  await editor.fill('graph LR\nKeep --> Me');
+  await fillEditor(editor, 'graph LR\nKeep --> Me');
   await page.evaluate(() => {
     File.prototype.text = () => new Promise<string>(resolve => {
       window.addEventListener('release-import', () => resolve('late'), { once: true });
@@ -106,7 +106,7 @@ test('a late publish result cannot navigate away from the selected page', async 
 test('superseded file reads cannot overwrite the latest import feedback or content', async ({ page }) => {
   await page.goto('/');
   const editor = page.getByRole('textbox', { name: 'Mermaid code editor' });
-  await editor.fill('graph LR\nKeep --> Me');
+  await fillEditor(editor, 'graph LR\nKeep --> Me');
   await page.evaluate(() => {
     File.prototype.text = function () {
       return new Promise<string>((resolve, reject) => {

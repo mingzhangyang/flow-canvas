@@ -88,7 +88,11 @@ test('Save right after typing downloads the last key @editor @download', async (
 test('reload right after typing keeps the text @editor', async ({ page }) => {
   await startTyping(page, base);
   await page.keyboard.type('\nB --> Kept');
-  await page.reload();
+  // Reload from the page, as F5 or the toolbar would. Playwright's own reload
+  // in Firefox skips beforeunload and cut the pagehide handler off part-way
+  // through plain synchronous code in about 1 of 10 runs (traced in FC3.1);
+  // a page-initiated reload passed 60 of 60.
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => location.reload())]);
   await expect(editor(page)).toHaveEditorText(base + '\nB --> Kept');
 });
 
@@ -286,7 +290,7 @@ test.describe('lazy loading', () => {
     await expect(page.getByText('The full editor could not be loaded')).toBeVisible();
     const box = editor(page);
     await expect(box).toHaveJSProperty('tagName', 'TEXTAREA');
-    await box.fill('graph TD\nBasic --> Editor');
+    await fillEditor(box, 'graph TD\nBasic --> Editor');
     const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`${mod}+KeyS`)]);
     expect((await readFile(await download.path())).toString()).toBe('graph TD\nBasic --> Editor');
     await expect(svgButton(page)).toBeEnabled();

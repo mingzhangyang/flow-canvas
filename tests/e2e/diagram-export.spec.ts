@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fillEditor } from './editor-helpers';
 
 for (const failure of ['decode', 'encode', 'click']) {
   test('PNG releases resources and retries after ' + failure + ' failure', { tag: '@download' }, async ({ page }) => {
@@ -77,7 +78,7 @@ test('an edit aborts pending decode and cannot download the previous version', {
   await png.click();
   await expect(page.locator('html')).toHaveAttribute('data-decode', 'waiting');
   await expect(png).toBeDisabled();
-  await page.getByRole('textbox', { name: 'Mermaid code editor' }).fill('graph TD\nEdited --> B');
+  await fillEditor(page.getByRole('textbox', { name: 'Mermaid code editor' }), 'graph TD\nEdited --> B');
   await expect(page.locator('html')).toHaveAttribute('data-decode', 'cancelled');
   await expect(png).toBeEnabled();
   expect(downloads).toEqual([]);
