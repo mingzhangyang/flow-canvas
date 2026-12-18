@@ -14,6 +14,24 @@ async function showEditor(page: Page) {
   await page.getByRole('tab', { name: 'Editor' }).click();
 }
 const item = (page: Page) => page.locator('article').filter({ has: page.getByRole('heading', { name: 'Revision test', exact: true }) });
+// FC4.2: cards show a rendered thumbnail, not the code, so read the stored record.
+const libraryCode = (page: Page) => page.evaluate(() => new Promise<string | null>((resolve, reject) => {
+  const open = indexedDB.open('flowcanvas.local-gallery.v1', 1);
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const db = open.result;
+    const request = db.transaction('diagrams').objectStore('diagrams').getAll();
+    request.onsuccess = () => {
+      db.close();
+      resolve((request.result as Array<{ title: string; code: string }>).find((r) => r.title === 'Revision test')?.code ?? null);
+    };
+    request.onerror = () => { db.close(); reject(request.error); };
+  };
+}));
+async function expectLibraryCode(page: Page, code: string) {
+  await expect(item(page)).toBeVisible();
+  await expect.poll(() => libraryCode(page)).toBe(code);
+}
 const draft = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), KEY);
 
 async function createLocal(page: Page, customSettings = false) {
@@ -69,7 +87,7 @@ async function verifyLostSettingsStayDirty(page: Page) {
 test('deleting the current full library copy preserves settings dirtiness after downloads', { tag: '@download' }, async ({ page }) => {
   await createLocal(page, true);
   expect(await draft(page)).toMatchObject({ isDirty: false, configDirty: false, mermaidConfig: { fontFamily: 'Georgia, serif' } });
-  await item(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await item(page).getByRole('button', { name: 'Delete' }).click();
   await expect(item(page)).toHaveCount(0);
   await expect.poll(() => draft(page)).toMatchObject({
     currentLocalDiagramId: null, localDiagramRevision: null, isDirty: true, configDirty: true,
@@ -87,14 +105,14 @@ for (const change of ['updated', 'deleted'] as const) {
     expect(before).toMatchObject({ isDirty: false, configDirty: false, mermaidConfig: { fontFamily: 'Georgia, serif' } });
     await openShared(page);
     if (change === 'updated') {
-      await item(page).getByRole('button', { name: 'Load', exact: true }).click();
+      await item(page).getByRole('button', { name: 'Open', exact: true }).click();
       await expect(editor(page)).toHaveEditorText(original);
       await fillEditor(editor(page), newer);
       await localTab(page).click();
       await page.getByRole('button', { name: 'Update Local', exact: true }).click();
-      await expect(item(page)).toContainText(newer);
+      await expectLibraryCode(page, newer);
     } else {
-      await item(page).getByRole('button', { name: 'Delete', exact: true }).click();
+      await item(page).getByRole('button', { name: 'Delete' }).click();
       await expect(item(page)).toHaveCount(0);
     }
     await page.getByRole('button', { name: 'Return to local draft' }).click();
@@ -108,7 +126,7 @@ for (const change of ['updated', 'deleted'] as const) {
     await verifyLostSettingsStayDirty(page);
     await localTab(page).click();
     await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-    if (change === 'updated') await expect(item(page)).toContainText(newer);
+    if (change === 'updated') await expectLibraryCode(page, newer);
     else await expect(page.getByText(/Local library is empty/)).toBeVisible();
     await page.getByRole('button', { name: 'Save Copy', exact: true }).click();
     await expect.poll(async () => (await draft(page)).currentLocalDiagramId).not.toBeNull();
@@ -127,7 +145,7 @@ test('file export does not replace the library revision; a normal update preserv
   expect((await draft(page)).localDiagramRevision).toBe(before.localDiagramRevision);
   await localTab(page).click();
   await page.getByRole('button', { name: 'Update Local', exact: true }).click();
-  await expect(item(page)).toContainText(newer);
+  await expectLibraryCode(page, newer);
   await expect(item(page)).toContainText('Keep metadata');
   await expect.poll(async () => (await draft(page)).localDiagramRevision).toBeGreaterThan(before.localDiagramRevision);
   expect((await draft(page)).currentLocalDiagramId).toBe(before.currentLocalDiagramId);
@@ -147,7 +165,7 @@ test('a recovered snapshot without a library revision fails closed', async ({ pa
   await localTab(page).click();
   await page.getByRole('button', { name: 'Update Local', exact: true }).click();
   await expect(page.getByText(/unknown revision/)).toBeVisible();
-  await expect(item(page)).toContainText(original);
+  await expectLibraryCode(page, original);
   expect(await draft(page)).toMatchObject({ code: newer, currentLocalDiagramId: null, localDiagramRevision: null, isDirty: true });
 });
 
@@ -210,9 +228,9 @@ test('an in-flight update advances the revision without marking newer edits save
   expect(after).toEqual({ ...edited, localDiagramRevision: after.localDiagramRevision });
   expect(after).toMatchObject({ code: latest, currentLocalDiagramId: before.currentLocalDiagramId, isDirty: true });
   await localTab(page).click();
-  await expect(item(page)).toContainText(newer);
+  await expectLibraryCode(page, newer);
   await page.getByRole('button', { name: 'Update Local', exact: true }).click();
-  await expect(item(page)).toContainText(latest);
+  await expectLibraryCode(page, latest);
   await expect.poll(async () => (await draft(page)).localDiagramRevision).toBeGreaterThan(after.localDiagramRevision);
   expect(await draft(page)).toMatchObject({ currentLocalDiagramId: before.currentLocalDiagramId, isDirty: false });
 });
@@ -225,7 +243,7 @@ test('reloading the same library ID and revision replaces the pending save linea
   await localTab(page).click();
   await expect(item(page)).toBeVisible();
   await delayNextLibraryOpen(page, () => page.getByRole('button', { name: 'Update Local', exact: true }).click());
-  await item(page).getByRole('button', { name: 'Load', exact: true }).click();
+  await item(page).getByRole('button', { name: 'Open', exact: true }).click();
   await expect(editor(page)).toHaveEditorText(original);
   const reloaded = await draft(page);
   expect(reloaded).toMatchObject({ currentLocalDiagramId: before.currentLocalDiagramId, localDiagramRevision: before.localDiagramRevision });
@@ -234,7 +252,7 @@ test('reloading the same library ID and revision replaces the pending save linea
   await expect(page.getByText('Saved "Revision test" locally', { exact: true })).toBeVisible();
   expect(await draft(page)).toEqual(reloaded);
   await localTab(page).click();
-  await expect(item(page)).toContainText(newer);
+  await expectLibraryCode(page, newer);
   await page.getByRole('button', { name: 'Update Local', exact: true }).click();
   await expect(page.getByText(/unknown revision/)).toBeVisible();
   expect(await draft(page)).toMatchObject({ code: original, currentLocalDiagramId: null, isDirty: true });
@@ -266,11 +284,11 @@ test('a stale local list cannot delete a newer revision from another tab', async
   await fillEditor(editor(other), newer);
   await localTab(other).click();
   await other.getByRole('button', { name: 'Update Local' }).click();
-  await expect(item(other)).toContainText(newer);
+  await expectLibraryCode(other, newer);
   await item(page).getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText(/Local diagram changed/)).toBeVisible();
   await page.getByRole('button', { name: 'Refresh' }).click();
-  await expect(item(page)).toContainText(newer);
+  await expectLibraryCode(page, newer);
 });
 
 test('Save and Save As preserve unsaved settings across reload until a full save', { tag: '@download' }, async ({ page }) => {

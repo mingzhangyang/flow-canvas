@@ -154,7 +154,9 @@ test.describe('desktop', () => {
     await expect.poll(async () => (await stored(page))?.code).toBe(base + '\n    B --> C');
   });
 
-  test('a starter opens as a new document behind the discard prompt, and fills a blank document in place @editor', async ({ page }) => {
+  // FC4.2: templates replaced starters. A template always opens as a new
+  // document, also from a blank one, so a library link is never reused.
+  test('a template opens as a new document behind the discard prompt, also from a blank document @editor', async ({ page }) => {
     await page.goto('/');
     // A dirty document linked to a library copy, as after Save to Local and more edits.
     await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({
@@ -170,39 +172,46 @@ test.describe('desktop', () => {
     const prompts: string[] = [];
     page.once('dialog', (dialog) => { prompts.push(dialog.message()); return dialog.dismiss(); });
     let menu = await openMenu(page);
-    await openInsert(menu);
-    await expect(menu.getByText('Opens as a new document, like Examples.')).toBeVisible();
-    await menu.getByRole('region', { name: 'New diagram' }).getByRole('button', { name: 'Sequence' }).click();
-    await expect.poll(() => prompts).toEqual(['Discard unsaved changes before starting a new sequence diagram?']);
+    await menu.getByRole('button', { name: 'Templates' }).click();
+    await expect(menu.getByText('Each opens as a new document.')).toBeVisible();
+    await menu.getByRole('region', { name: 'System architecture templates' }).getByRole('button', { name: 'Web platform architecture' }).click();
+    await expect.poll(() => prompts).toEqual(['Discard unsaved changes before opening the "Web platform architecture" template?']);
     await expect(box).toHaveEditorText('flowchart TD\n    A[Kept] --> B');
     expect(await stored(page)).toMatchObject({ currentFileName: 'research.mmd', currentLocalDiagramId: 'local-123' });
 
     // Accepting opens a new document: no file name or library identity carries over.
     page.once('dialog', (dialog) => dialog.accept());
     menu = await openMenu(page);
-    await openInsert(menu);
-    await menu.getByRole('region', { name: 'New diagram' }).getByRole('button', { name: 'Sequence' }).click();
-    await expect.poll(async () => (await stored(page))?.code).toMatch(/^sequenceDiagram\n/);
-    expect(await stored(page)).toMatchObject({ currentFileName: 'untitled.mmd', currentLocalDiagramId: null, localDiagramRevision: null });
+    await menu.getByRole('button', { name: 'Templates' }).click();
+    await menu.getByRole('button', { name: 'Web platform architecture' }).click();
+    await expect.poll(async () => (await stored(page))?.code).toMatch(/^architecture-beta\n/);
+    expect(await stored(page)).toMatchObject({ currentFileName: 'untitled.mmd', currentLocalDiagramId: null, localDiagramRevision: null, isDirty: false });
     await expect(svgButton(page)).toBeEnabled();
+    await expect(page.getByTestId('preview-error')).toHaveCount(0);
     // The syntax list follows the new diagram type.
     menu = await openMenu(page);
     await openInsert(menu);
-    await expect(menu.getByText('Syntax · Sequence')).toBeVisible();
+    await expect(menu.getByText('Syntax · System architecture')).toBeVisible();
+    await expect(menu.getByRole('region', { name: 'New diagram' })).toHaveCount(0);
 
-    // A blank document takes the starter in place, as one undo step, with no prompt.
+    // A blank, clean document opens a template with no prompt, as a new document.
     await page.keyboard.press('Escape');
-    await fillEditor(box, '');
-    await expect.poll(async () => (await stored(page))?.code).toBe('');
-    page.once('dialog', () => { throw new Error('no prompt expected for a blank document'); });
+    await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({
+      v: 2, code: '', mermaidConfig: { theme: 'midnight', securityLevel: 'strict', fontFamily: 'inherit', htmlLabels: true },
+      currentFileName: 'linked.mmd', currentLocalDiagramId: 'local-456', localDiagramRevision: 9, lastSavedAt: 9,
+      isDirty: false, configDirty: false,
+    })), DRAFT);
+    await page.reload();
+    page.once('dialog', () => { throw new Error('no prompt expected for a clean blank document'); });
     menu = await openMenu(page);
-    await openInsert(menu);
-    await expect(menu.getByText('Opens as a new document, like Examples.')).toHaveCount(0);
-    await menu.getByRole('region', { name: 'New diagram' }).getByRole('button', { name: 'Pie' }).click();
-    await expect.poll(async () => (await stored(page))?.code).toMatch(/^pie title/);
+    await menu.getByRole('button', { name: 'Templates' }).click();
+    await menu.getByRole('button', { name: 'First-week onboarding' }).click();
+    await expect.poll(async () => (await stored(page))?.code).toMatch(/^journey\n/);
+    // Render settings stay; the library link does not.
+    expect(await stored(page)).toMatchObject({
+      currentFileName: 'untitled.mmd', currentLocalDiagramId: null, mermaidConfig: { theme: 'midnight' },
+    });
     await expect(box).toBeFocused();
-    await page.keyboard.press(`${await primaryModifier(page)}+KeyZ`);
-    await expect(box).toHaveEditorText('');
     page.removeAllListeners('dialog');
   });
 
@@ -214,8 +223,8 @@ test.describe('desktop', () => {
     await expect.poll(async () => typeof (await view(page))?.zoom).toBe('number');
     page.once('dialog', (dialog) => dialog.accept());
     const menu = await openMenu(page);
-    await menu.getByRole('button', { name: 'Examples' }).click();
-    await menu.getByRole('button', { name: 'Sequence Diagram' }).click();
+    await menu.getByRole('button', { name: 'Templates' }).click();
+    await menu.getByRole('button', { name: 'Sign-in with OAuth (PKCE)' }).click();
     await expect.poll(async () => (await view(page))?.zoom).toBe('fit');
     await expect(svgButton(page)).toBeEnabled();
     const fitted = await settledScale(page);

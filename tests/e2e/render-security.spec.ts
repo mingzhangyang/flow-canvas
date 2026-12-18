@@ -216,7 +216,7 @@ test('normalizes legacy IndexedDB settings and commits only validated font input
     });
   }, { code: normal, config });
   await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(editor(page)).toHaveEditorText(normal);
   await page.getByRole('tab', { name: 'Config' }).click();
   const font = page.getByLabel('Font Family');

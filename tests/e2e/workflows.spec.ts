@@ -95,7 +95,7 @@ test('one session crosses edit, recovery, save, share, library and export withou
   await fillEditor(editor(page), flow('Delta'));
   await expect(svgButton(page)).toBeEnabled();
   await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
   await page.getByRole('tab', { name: 'Editor' }).click();
   await expect(editor(page)).toHaveEditorText(flow('Beta'));
   await expect.poll(async () => (await stored(page))?.isDirty).toBe(false);

@@ -7,7 +7,12 @@ export { DiagramSecurityError, MAX_DIAGRAM_TEXT_SIZE, prepareMermaidSource } fro
 // The editor, not a document, owns Mermaid configuration. The secure keys
 // extend Mermaid's defaults; the source gate rejects configuration directives
 // before Mermaid parses them. Never pass unvalidated configuration through.
-export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png', art?: ChartThemeStyle) {
+export interface SecureLayout {
+  /** FC4.2: the Gantt layout width (utils/gantt-width.ts); omitted for other diagrams. */
+  ganttWidth?: number | null;
+}
+
+export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png', art?: ChartThemeStyle, layout: SecureLayout = {}) {
   const config = normalizeRenderConfig(input);
   const htmlLabels = kind === 'svg' && config.htmlLabels;
   // FC4.1: an art theme is Mermaid's `base` theme with its own variables,
@@ -26,7 +31,7 @@ export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png', a
       'secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges',
       'suppressErrorRendering', 'dompurifyConfig', 'themeCSS', 'theme',
       'themeVariables', 'fontFamily', 'htmlLabels', 'flowchart',
-      'arrowMarkerAbsolute',
+      'arrowMarkerAbsolute', 'gantt',
     ],
     theme: isArtTheme(config.theme) ? 'base' as const : config.theme,
     fontFamily,
@@ -35,6 +40,10 @@ export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png', a
     htmlLabels,
     flowchart: style ? { htmlLabels, curve: style.curve } : { htmlLabels },
     arrowMarkerAbsolute: false,
+    // FC4.2: Gantt sizes itself from its container, the offscreen render host,
+    // which has no width (Mermaid then falls back to 300 px). The renderer
+    // passes a width that fits the chart instead (utils/gantt-width.ts).
+    ...(layout.ganttWidth ? { gantt: { useWidth: layout.ganttWidth } } : {}),
   };
 }
 

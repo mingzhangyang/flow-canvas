@@ -1,8 +1,12 @@
 import { isPublicConfig } from '../config/mermaid-config';
-import { prepareMermaidSource, DiagramSecurityError } from '../utils/mermaid-source';
+import { prepareMermaidSource, DiagramSecurityError, THUMBNAIL_CODE_MAX } from '../utils/mermaid-source';
 import { ApiError } from './http';
 
 export const MAX_BYTES = 192 * 1024;
+/** FC4.2: list summaries carry the full code up to this length, for thumbnails. */
+export { THUMBNAIL_CODE_MAX };
+export const GALLERY_SORTS = ['updated', 'created', 'name'] as const;
+export type GallerySortKey = typeof GALLERY_SORTS[number];
 
 function invalid(message: string): never {
   throw new ApiError(400, message);
@@ -90,7 +94,7 @@ export function galleryQuery(url: URL) {
   const params = url.searchParams;
   const seen = new Set<string>();
   for (const key of params.keys()) {
-    if (seen.has(key) || !['limit', 'page', 'q', 'tag'].includes(key)) invalid('Invalid query parameters');
+    if (seen.has(key) || !['limit', 'page', 'q', 'sort', 'tag'].includes(key)) invalid('Invalid query parameters');
     seen.add(key);
   }
   function integer(key: string, fallback: number, max: number) {
@@ -103,6 +107,8 @@ export function galleryQuery(url: URL) {
   const limit = integer('limit', 24, 60);
   const offset = (page - 1) * limit;
   if (offset > 10000) invalid('Page too deep');
+  const sort = params.get('sort') ?? 'updated';
+  if (!(GALLERY_SORTS as readonly string[]).includes(sort)) invalid('Invalid sort');
   return { page, limit, offset, q: text(params.get('q') ?? '', 'query', 100),
-    tag: params.has('tag') ? tag(params.get('tag')) : '' };
+    tag: params.has('tag') ? tag(params.get('tag')) : '', sort: sort as GallerySortKey };
 }

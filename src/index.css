@@ -57,6 +57,11 @@
   .fc-reveal {
     animation: fc-reveal 420ms cubic-bezier(.2,.8,.2,1) both;
   }
+
+  /* FC4.2: a thumbnail fades in when its render arrives. */
+  .fc-thumb-in {
+    animation: fc-thumb-in 240ms ease-out both;
+  }
 }
 
 @layer base {
@@ -274,6 +279,11 @@
   html {
     @apply font-sans;
     }
+}
+
+@keyframes fc-thumb-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes fc-reveal {

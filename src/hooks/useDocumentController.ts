@@ -2,8 +2,7 @@ import { type Dispatch, type SetStateAction, useState } from 'react';
 import { publishDiagramToGallery } from '../api/gallery';
 import type { MermaidRenderConfig } from '../config/mermaid-config';
 import { editCode, editConfig, fileDownloaded, finishLibrarySave, openDocument, unlinkDocument } from '../domain/document';
-import { EXAMPLES } from '../examples';
-import { titleToFileName } from '../utils/file-name';
+import { copyFileName, titleToFileName } from '../utils/file-name';
 import { LocalDiagramConflictError, saveLocalDiagram, type LocalDiagram } from '../utils/local-gallery';
 import { useEditorFileActions } from './useEditorFileActions';
 import type { DocumentActions, EditorFeedback } from './workspace';
@@ -30,23 +29,24 @@ export function useDocumentController(
     focusMobileEditor,
   });
 
-  const handleExampleChange = (name: string) => {
-    if (!confirmDiscardChanges(`loading the "${name}" example`)) {
-      return;
-    }
-    const example = EXAMPLES.find((item) => item.name === name);
-    if (example) {
-      commitDraft(openDocument(example.code, readDraft().mermaidConfig));
-    }
+  // FC4.2: a template always opens as a new untitled document with the
+  // current render settings. It never edits the current document, which keeps
+  // its file name, library link and text; unsaved work is behind the prompt.
+  const handleOpenTemplate = (label: string, code: string) => {
+    if (!confirmDiscardChanges(`opening the "${label}" template`)) return false;
+    commitDraft(openDocument(code, readDraft().mermaidConfig));
+    activateCodeTab();
+    focusMobileEditor();
+    return true;
   };
 
-  // FC3.3: a starter for a document that already has text opens as a new
-  // document, like an example. Returns false for a blank document, which takes
-  // the starter in place (one undo step, nothing to lose).
-  const handleOpenStarter = (label: string, code: string) => {
-    if (!readDraft().code.trim()) return false;
-    if (!confirmDiscardChanges(`starting a new ${label.toLowerCase()} diagram`)) return true;
-    commitDraft(openDocument(code, readDraft().mermaidConfig));
+  // FC4.2: one-click reuse. A gallery or library diagram opens as a new
+  // document with its own settings, unlinked from its source, so saving it
+  // can never write over the original.
+  const handleReuseDiagram = (diagram: { title: string; code: string; config: MermaidRenderConfig }) => {
+    if (!isCurrentEditor()) return false;
+    if (!confirmDiscardChanges(`opening a copy of "${diagram.title}"`)) return false;
+    commitDraft(openDocument(diagram.code, diagram.config, copyFileName(diagram.title)));
     activateCodeTab();
     focusMobileEditor();
     return true;
@@ -178,7 +178,7 @@ export function useDocumentController(
   };
 
   return {
-    ...files, isPublishingToGallery, handlePublishToGallery, handleExampleChange, handleOpenStarter, handleCodeChange,
+    ...files, isPublishingToGallery, handlePublishToGallery, handleOpenTemplate, handleReuseDiagram, handleCodeChange,
     handleMermaidConfigChange, handleLoadFromLocalLibrary, handleSaveToLocalLibrary, handleLocalDiagramDeleted,
   };
 }

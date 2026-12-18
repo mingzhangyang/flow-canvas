@@ -1,26 +1,21 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useLatestRequest } from '../hooks/useLatestRequest';
-import { Copy, Download, RefreshCw, Search } from 'lucide-react';
+import { CopyPlus, ExternalLink, Link2, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { GalleryCard, GalleryFilters } from './GalleryCard';
+import { thumbnailSource } from '../utils/thumbnails';
+import { collectTags, type GallerySort } from '../domain/gallery-view';
 import { getGalleryDiagram, listGalleryDiagrams, type GalleryDiagramDetail, type GalleryDiagramSummary } from '../api/gallery';
 
 interface GalleryPanelProps {
   onLoadDiagram: (diagram: GalleryDiagramDetail) => boolean;
+  /** FC4.2: open a copy as a new local document. */
+  onReuseDiagram: (diagram: GalleryDiagramDetail) => boolean;
   onStatusChange: (message: string) => void;
   variant?: 'panel' | 'page';
 }
 
-function formatTimestamp(timestamp: number) {
-  return new Date(timestamp).toLocaleString([], {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
-export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' }: GalleryPanelProps) {
+export function GalleryPanel({ onLoadDiagram, onReuseDiagram, onStatusChange, variant = 'panel' }: GalleryPanelProps) {
   const [items, setItems] = useState<GalleryDiagramSummary[]>([]);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -28,6 +23,11 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [loadingDiagramId, setLoadingDiagramId] = useState('');
+  const [sort, setSort] = useState<GallerySort>('updated');
+  const [tag, setTag] = useState('');
+  // Tags seen in any loaded page, so the list does not shrink to the active filter.
+  const [seenTags, setSeenTags] = useState<string[]>([]);
+  const tags = useMemo(() => collectTags([{ tags: seenTags }], tag), [seenTags, tag]);
 
   const isPage = variant === 'page';
   const hasItems = items.length > 0;
@@ -35,13 +35,13 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
   const submittedQuery = useRef('');
   const listLimit = isPage ? 24 : 40;
 
-  const emptyMessage = submittedQuery.current
+  const emptyMessage = submittedQuery.current || tag
     ? 'No diagrams match your search.'
     : isPage
       ? 'Gallery is empty. Publish a diagram from the editor to start building the collection.'
       : 'Gallery is empty. Publish your first diagram from the menu.';
 
-  const loadList = async (targetPage = 1, append = false) => {
+  const loadList = async (targetPage = 1, append = false, filter: { sort: GallerySort; tag: string } = { sort, tag }) => {
     const isCurrent = beginRequest();
     if (!append) {
       submittedQuery.current = query.trim();
@@ -52,8 +52,11 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
     setIsLoading(true);
     setError('');
     try {
-      const payload = await listGalleryDiagrams({ q: submittedQuery.current || undefined, limit: listLimit, page: targetPage });
+      const payload = await listGalleryDiagrams({
+        q: submittedQuery.current || undefined, tag: filter.tag || undefined, sort: filter.sort, limit: listLimit, page: targetPage,
+      });
       if (!isCurrent()) return;
+      setSeenTags((prev) => collectTags([{ tags: prev }, ...payload.items]));
       setItems((prev) => append ? [...prev, ...payload.items] : payload.items);
       setPage(payload.page);
       setHasMore(payload.hasMore);
@@ -73,6 +76,12 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
     void loadList(1, false);
   };
 
+  const changeFilter = (next: { sort: GallerySort; tag: string }) => {
+    setSort(next.sort);
+    setTag(next.tag);
+    void loadList(1, false, next);
+  };
+
   const handleCopyShareLink = async (id: string) => {
     const link = `${window.location.origin}/d/${id}`;
     try {
@@ -88,15 +97,15 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
     }
   };
 
-  const handleLoadDiagram = async (id: string) => {
+  const handleLoadDiagram = async (id: string, reuse = false) => {
     setLoadingDiagramId(id);
     const isCurrent = beginRequest();
     try {
       const diagram = await getGalleryDiagram(id);
       if (!isCurrent()) return;
-      const loaded = onLoadDiagram(diagram);
+      const loaded = reuse ? onReuseDiagram(diagram) : onLoadDiagram(diagram);
       if (loaded) {
-        onStatusChange(`Loaded "${diagram.title}" from gallery`);
+        onStatusChange(reuse ? `Opened a copy of "${diagram.title}"` : `Loaded "${diagram.title}" from gallery`);
       }
     } catch (err: any) {
       if (isCurrent()) onStatusChange(err?.message || 'Failed to load diagram');
@@ -126,11 +135,18 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
+          <GalleryFilters
+            sort={sort}
+            onSortChange={(next) => changeFilter({ sort: next, tag })}
+            tag={tag}
+            tags={tags}
+            onTagChange={(next) => changeFilter({ sort, tag: next })}
+          />
         </form>
         <p className="mt-2 text-xs text-muted-foreground">
           {isPage
-            ? 'Use Load to open a gallery diagram in the editor, or copy a permanent link for sharing.'
-            : 'Public gallery stored in D1. Click Load to open a diagram in the editor.'}
+            ? 'Use copy starts a new document from a diagram. Open views the published original as a shared copy.'
+            : 'Public gallery stored in D1. Use copy starts a new document from a diagram.'}
         </p>
       </section>
 
@@ -144,50 +160,35 @@ export function GalleryPanel({ onLoadDiagram, onStatusChange, variant = 'panel' 
         <section className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">Loading gallery...</section>
       ) : hasItems ? (
         <>
-          <section className={`grid gap-3 ${isPage ? 'sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
-            {items.map((item) => (
-              <article key={item.id} className={`fc-surface fc-brand-wash flex flex-col transition-transform duration-200 hover:-translate-y-1 ${isPage ? 'p-4' : 'p-3'}`}>
-              <div className="flex items-start justify-between gap-2">
-                <h3 className={`min-w-0 break-words font-semibold tracking-tight ${isPage ? 'text-base' : 'text-sm'}`}>{item.title}</h3>
-                <span className="fc-chip bg-muted text-muted-foreground">{item.id}</span>
-              </div>
-              <p className={`mt-1 break-words text-muted-foreground ${isPage ? 'min-h-10 text-sm' : 'min-h-8 text-xs'}`}>{item.description || 'No description'}</p>
-
-              <pre className={`mt-2 overflow-auto rounded-md border bg-background/70 p-2 text-[11px] text-muted-foreground ${isPage ? 'max-h-36 flex-1' : 'max-h-28'}`}>
-                {item.previewCode}
-              </pre>
-
-              <div className="mt-2 flex flex-wrap gap-1">
-                {item.tags.length > 0 ? item.tags.map((tag) => (
-                  <span key={tag} className="fc-chip bg-primary/12 text-primary">#{tag}</span>
-                )) : <span className="text-[11px] text-muted-foreground">No tags</span>}
-              </div>
-
-              <p className="mt-2 text-[11px] text-muted-foreground">Updated {formatTimestamp(item.updatedAt)}</p>
-
-              <div className="mt-3 flex gap-1.5">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="flex-1 bg-background/85 hover:bg-primary/10"
-                  onClick={() => void handleLoadDiagram(item.id)}
-                  disabled={loadingDiagramId === item.id}
+          <section aria-label="Gallery diagrams" className={`grid gap-3 ${isPage ? 'sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
+            {items.map((item) => {
+              const busy = loadingDiagramId === item.id;
+              return (
+                <GalleryCard
+                  key={item.id}
+                  title={item.title}
+                  description={item.description}
+                  tags={item.tags}
+                  updatedAt={item.updatedAt}
+                  source={thumbnailSource(item.code, item.config)}
+                  activeTag={tag}
+                  onTag={(next) => changeFilter({ sort, tag: next })}
+                  size={isPage ? 'page' : 'panel'}
                 >
-                  <Download className="h-3 w-3" />
-                  {loadingDiagramId === item.id ? 'Loading...' : 'Load'}
-                </Button>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="flex-1 bg-background/85 hover:bg-primary/10"
-                  onClick={() => void handleCopyShareLink(item.id)}
-                >
-                  <Copy className="h-3 w-3" />
-                  Copy Link
-                </Button>
-              </div>
-              </article>
-            ))}
+                  <Button size="xs" className="flex-1" title="Open a copy as a new document" onClick={() => void handleLoadDiagram(item.id, true)} disabled={busy}>
+                    <CopyPlus className="h-3 w-3" />
+                    {busy ? 'Loading...' : 'Use copy'}
+                  </Button>
+                  <Button size="xs" variant="outline" className="flex-1 bg-background/85 hover:bg-primary/10" title="Open the published diagram as a shared copy" onClick={() => void handleLoadDiagram(item.id)} disabled={busy}>
+                    <ExternalLink className="h-3 w-3" />
+                    Open
+                  </Button>
+                  <Button size="icon-xs" variant="outline" className="bg-background/85 hover:bg-primary/10" aria-label={`Copy link to ${item.title}`} title="Copy link" onClick={() => void handleCopyShareLink(item.id)}>
+                    <Link2 className="h-3 w-3" />
+                  </Button>
+                </GalleryCard>
+              );
+            })}
           </section>
 
           {hasMore ? (

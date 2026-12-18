@@ -9,6 +9,7 @@ interface GalleryPageProps {
   onToggleTheme: () => void;
   onNavigate: (path: '/' | '/gallery' | '/about' | '/privacy' | '/terms') => void;
   onLoadDiagram: (diagram: GalleryDiagramDetail) => boolean;
+  onReuseDiagram: (diagram: GalleryDiagramDetail) => boolean;
   onStatusChange: (message: string) => void;
 }
 
@@ -18,6 +19,7 @@ export function GalleryPage({
   onToggleTheme,
   onNavigate,
   onLoadDiagram,
+  onReuseDiagram,
   onStatusChange,
 }: GalleryPageProps) {
   return (
@@ -62,17 +64,18 @@ export function GalleryPage({
             <p className="fc-pill mb-3 inline-flex border bg-background/80 text-muted-foreground">Community diagrams</p>
             <h1 className="max-w-3xl text-4xl font-semibold tracking-[-0.045em] sm:text-6xl">Browse reusable Mermaid diagrams.</h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-              Search public diagrams, copy permanent links, or load a diagram into the editor when you want to adapt it.
+              Search, filter by tag, and start a new document from any diagram with Use copy.
             </p>
           </div>
           <div className="fc-surface-soft fc-brand-wash p-4 text-sm text-muted-foreground">
-            Gallery entries are public and stored in D1. Open a card in the editor before making changes so the original gallery item remains untouched.
+            Gallery entries are public and stored in D1. Use copy and Open both leave the published original untouched.
           </div>
         </div>
 
         <GalleryPanel
           variant="page"
           onLoadDiagram={onLoadDiagram}
+          onReuseDiagram={onReuseDiagram}
           onStatusChange={onStatusChange}
         />
 

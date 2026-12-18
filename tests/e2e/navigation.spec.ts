@@ -45,7 +45,7 @@ test('a gallery detail cannot reopen a diagram after leaving and returning', asy
     await route.fulfill({ json: { item } });
   });
   await page.goto('/gallery');
-  await Promise.all([page.waitForRequest(/api\/diagrams/), page.getByRole('button', { name: 'Load', exact: true }).click()]);
+  await Promise.all([page.waitForRequest(/api\/diagrams/), page.getByRole('button', { name: 'Open', exact: true }).click()]);
   await page.getByRole('button', { name: 'Editor', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goBack();

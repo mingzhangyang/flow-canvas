@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import { EXAMPLES } from './examples';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { DEFAULT_DIAGRAM } from './default-diagram';
 import { EditorPanel, type EditorTab } from './components/EditorPanel';
 import { type MobileView } from './components/MobileTopBar';
 import { AppLayout, useIsDesktop } from './components/AppLayout';
 import { createEditorCommands, type EditorCommand } from './editor/commands';
 import { useViewState } from './hooks/useViewState';
-import { GalleryPage } from './components/GalleryPage';
 import { InfoPage } from './components/InfoPage';
 import { useDocumentController } from './hooks/useDocumentController';
 import { useWorkspaceController } from './hooks/useWorkspaceController';
 import { getInitialDarkMode, persistDarkMode } from './utils/persistence';
+
+// FC4.2: the public gallery is a route chunk of its own.
+const GalleryPage = lazy(() => import('./components/GalleryPage').then((module) => ({ default: module.GalleryPage })));
 
 export default function App() {
   // FC3.3: the side tab and mobile view come back from the last visit.
@@ -28,8 +30,8 @@ export default function App() {
   const feedback = { activateCodeTab, focusMobileEditor, reportStatus: setGalleryStatus };
   const {
     route, workspace, documentActions, navigateToGallery, navigateToPath,
-    handleLoadFromGallery, retrySharedLoad, returnToLocalDraft, editorSync,
-  } = useWorkspaceController({ ...feedback, defaultCode: EXAMPLES[0].code, closeMenu });
+    handleLoadFromGallery, handleReuseFromGallery, retrySharedLoad, returnToLocalDraft, editorSync,
+  } = useWorkspaceController({ ...feedback, defaultCode: DEFAULT_DIAGRAM, closeMenu });
   const { draft, sharePath, pendingSharedId, storageWarning, loadError } = workspace;
   const { code, lineage, mermaidConfig, isDirty, currentFileName, currentLocalDiagramId, lastSavedAt } = draft;
   const {
@@ -41,7 +43,7 @@ export default function App() {
     handleSaveFile,
     handleSaveAsFile,
     handleCopyShareLink,
-    handleExampleChange, handleOpenStarter, handleCodeChange, handleMermaidConfigChange, handleLoadFromLocalLibrary,
+    handleOpenTemplate, handleReuseDiagram, handleCodeChange, handleMermaidConfigChange, handleLoadFromLocalLibrary,
     handleSaveToLocalLibrary, handleLocalDiagramDeleted, handlePublishToGallery, isPublishingToGallery,
   } = useDocumentController(documentActions, feedback);
 
@@ -131,9 +133,7 @@ export default function App() {
       editorSync={editorSync}
       editorCommands={editorCommands}
       onEditorCommand={handleEditorCommand}
-      onStarter={(starter, inPlace) => {
-        if (!handleOpenStarter(starter.label, starter.code)) handleEditorCommand(inPlace);
-      }}
+      onOpenTemplate={(template) => { if (handleOpenTemplate(template.label, template.code)) focusCode(); }}
       wrapEditor={!isDesktop}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
@@ -143,8 +143,6 @@ export default function App() {
       onOpenFile={handleOpenFile}
       onSaveFile={handleSaveFile}
       onSaveAsFile={handleSaveAsFile}
-      examples={EXAMPLES}
-      onExampleChange={handleExampleChange}
       isDark={isDark}
       onToggleTheme={toggleTheme}
       onCodeChange={handleCodeChange}
@@ -152,6 +150,7 @@ export default function App() {
       onOpenGalleryPage={navigateToGallery}
       onOpenInfoPage={navigateToPath}
       onLoadFromLocalLibrary={handleLoadFromLocalLibrary}
+      onReuseLocalDiagram={handleReuseDiagram}
       onSaveToLocalLibrary={() => handleSaveToLocalLibrary(false)}
       onSaveCopyToLocalLibrary={() => handleSaveToLocalLibrary(true)}
       onLocalDiagramDeleted={handleLocalDiagramDeleted}
@@ -169,14 +168,17 @@ export default function App() {
 
   if (route === 'gallery') {
     return (
-      <GalleryPage
-        isDark={isDark}
-        status={galleryStatus}
-        onToggleTheme={toggleTheme}
-        onNavigate={navigateToPath}
-        onLoadDiagram={handleLoadFromGallery}
-        onStatusChange={setGalleryStatus}
-      />
+      <Suspense fallback={<main className="min-h-[100dvh] bg-background" aria-busy="true" />}>
+        <GalleryPage
+          isDark={isDark}
+          status={galleryStatus}
+          onToggleTheme={toggleTheme}
+          onNavigate={navigateToPath}
+          onLoadDiagram={handleLoadFromGallery}
+          onReuseDiagram={handleReuseFromGallery}
+          onStatusChange={setGalleryStatus}
+        />
+      </Suspense>
     );
   }
 

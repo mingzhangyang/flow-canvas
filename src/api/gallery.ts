@@ -1,4 +1,5 @@
 import { type MermaidRenderConfig, normalizeRenderConfig, isPublicConfig } from '../config/mermaid-config';
+import type { GallerySort } from '../domain/gallery-view';
 
 export interface GalleryDiagramSummary {
   id: string;
@@ -6,6 +7,9 @@ export interface GalleryDiagramSummary {
   description: string;
   tags: string[];
   previewCode: string;
+  /** FC4.2: full code when short enough for a thumbnail. */
+  code?: string;
+  config?: MermaidRenderConfig;
   createdAt: number;
   updatedAt: number;
 }
@@ -59,15 +63,22 @@ async function expectOk<T>(response: Response, publishing = false): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function listGalleryDiagrams(params?: { q?: string; tag?: string; page?: number; limit?: number }) {
+export async function listGalleryDiagrams(params?: { q?: string; tag?: string; sort?: GallerySort; page?: number; limit?: number }) {
   const url = new URL('/api/gallery', window.location.origin);
   if (params?.q) url.searchParams.set('q', params.q);
   if (params?.tag) url.searchParams.set('tag', params.tag);
+  if (params?.sort && params.sort !== 'updated') url.searchParams.set('sort', params.sort);
   if (params?.page) url.searchParams.set('page', String(params.page));
   if (params?.limit) url.searchParams.set('limit', String(params.limit));
 
   const response = await fetch(url.toString());
-  return expectOk<GalleryListResponse>(response);
+  const payload = await expectOk<GalleryListResponse>(response);
+  // Server data is untrusted: keep only strings as code and canonical settings.
+  return { ...payload, items: payload.items.map(({ code, config, ...item }) => ({
+    ...item,
+    ...(typeof code === 'string' ? { code } : {}),
+    ...(config ? { config: normalizeRenderConfig(config) } : {}),
+  })) };
 }
 
 export async function getGalleryDiagram(id: string) {

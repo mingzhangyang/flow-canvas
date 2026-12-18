@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getGalleryDiagram, type GalleryDiagramDetail } from '../api/gallery';
 import { openDocument, type DiagramDocument } from '../domain/document';
-import { titleToFileName } from '../utils/file-name';
+import { copyFileName, titleToFileName } from '../utils/file-name';
 import { getShareSource, loadWorkspace, persistDraft } from '../utils/persistence';
 import { commitDocument, createEditorSync, type DocumentActions, type EditorFeedback, type Workspace } from './workspace';
 
@@ -135,6 +135,25 @@ export function useWorkspaceController({
     return true;
   };
 
+  // FC4.2: Use copy from the public gallery opens the diagram as a new
+  // document in the local draft (never as the /d/:id shared copy), behind the
+  // same checks as leaving a workspace and discarding unsaved changes.
+  const handleReuseFromGallery = (diagram: GalleryDiagramDetail) => {
+    const current = latest();
+    if (window.location.pathname !== '/gallery' || current !== workspace) return false;
+    if (!confirmWorkspaceSwitch()) return false;
+    const local = current.sharePath === null ? current : loadWorkspace(defaultCode, { pathname: '/', search: '' });
+    if ((local.draft.isDirty || local.volatile)
+      && !window.confirm(`Discard unsaved changes before opening a copy of "${diagram.title}"?`)) return false;
+    const next = commitDocument(local, openDocument(diagram.code, diagram.config, copyFileName(diagram.title)), persistDraft);
+    installWorkspace(next);
+    navigateToPath('/');
+    activateCodeTab();
+    focusMobileEditor();
+    reportStatus('');
+    return true;
+  };
+
   useEffect(() => {
     const handlePopState = () => {
       // Keystrokes from before Back/Forward belong to the workspace being left.
@@ -196,7 +215,7 @@ export function useWorkspaceController({
   };
 
   return {
-    route, workspace, navigateToPath, navigateToGallery, returnToLocalDraft, retrySharedLoad, handleLoadFromGallery,
+    route, workspace, navigateToPath, navigateToGallery, returnToLocalDraft, retrySharedLoad, handleLoadFromGallery, handleReuseFromGallery,
     editorSync,
     documentActions: {
       draft: workspace.draft,

@@ -184,8 +184,8 @@ test('a fast render resumes live preview and a new document starts live @editor'
   await setRenderSlowdown(page, 0);
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Open menu' }).first().click();
-  await page.getByRole('button', { name: 'Examples' }).click();
-  await page.getByRole('button', { name: 'Sequence Diagram' }).click();
+  await page.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'Sign-in with OAuth (PKCE)' }).click();
   await expect(svgButton(page)).toBeEnabled();
   await expect(paused(page)).toHaveCount(0);
 });

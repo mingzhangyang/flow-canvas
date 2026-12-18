@@ -69,6 +69,9 @@ const owned: Array<[string, RegExp, string[]]> = [
   ['history writes', /history\.(?:pushState|replaceState)/, ['hooks/useWorkspaceController.ts']],
   // FC3.3: one module enters and leaves the browser's full screen.
   ['Fullscreen API', /\b(?:requestFullscreen|exitFullscreen)\b/, ['components/AppLayout.tsx']],
+  // FC4.2: one component decides which thumbnails are near the viewport.
+  ['IntersectionObserver', /\bIntersectionObserver\b/, ['components/DiagramThumbnail.tsx']],
+  ['thumbnail service instance', /(?<!function\s+)createThumbnailService\(/, ['utils/thumbnails.ts']],
   // FC3.1: CodeMirror is loaded at runtime by one module; the tokenizer uses types only.
   ['CodeMirror runtime import', /^\s*import\s+(?!type\b)[^'"]*?from\s+['"]@(?:codemirror|lezer)\//m, ['editor/codemirror.ts']],
   ['CodeMirror type import', /^\s*import\s+type\b[^'"]*?from\s+['"]@(?:codemirror|lezer)\//m, ['editor/mermaid-tokens.ts']],
@@ -189,7 +192,9 @@ test('the edit buffer and the tokenizer stay free of React, DOM and I/O', () => 
 // bundle, so they must not pull CodeMirror in, and they stay unit-testable.
 test('snippets and editor commands stay free of React, DOM, I/O and CodeMirror', () => {
   // The snippet data is a chunk of its own: only the loader imports it, dynamically.
-  const importers = [...files].filter(([, text]) => /['"][./]*(?:editor\/)?snippets['"]/.test(code(text))).map(([file]) => file).sort();
+  // Type-only imports are erased from the bundle.
+  const runtime = (text: string) => code(text).replace(/^\s*import\s+type\b.*$/gm, '');
+  const importers = [...files].filter(([, text]) => /['"][./]*(?:editor\/)?snippets['"]/.test(runtime(text))).map(([file]) => file).sort();
   assert.deepEqual(importers, ['editor/snippet-loader.ts']);
   assert.deepEqual(graph.get('editor/snippets.ts'), ['editor/commands.ts']);
   assert.deepEqual(graph.get('editor/commands.ts'), []);
@@ -206,4 +211,37 @@ test('the preview scheduler stays free of React and DOM', () => {
   // Only types, config and the DOM-free edit-buffer constant.
   assert.deepEqual([...graph.get('utils/preview.ts')!].sort(),
     ['config/mermaid-config.ts', 'domain/document.ts', 'editor/edit-buffer.ts', 'utils/mermaid-security.ts']);
+});
+
+// FC4.2: the template library and the gallery route stay out of the entry chunk.
+test('templates and the gallery page are imported only dynamically, each by one module', () => {
+  const [staticImport, sideEffect, dynamicImport] = IMPORT_FORMS;
+  const lazyModules: Array<[RegExp, string, string]> = [
+    [/(?:^|\/)templates\/library$|^\.\/library$/, 'templates/library.ts', 'templates/loader.ts'],
+    [/(?:^|\/)components\/GalleryPage$|^\.\/GalleryPage$/, 'components/GalleryPage.tsx', 'App.tsx'],
+  ];
+  for (const [target, self, loader] of lazyModules) {
+    let loaders = 0;
+    for (const [file, text] of files) {
+      if (file === self) continue;
+      const source = code(text);
+      const find = (form: RegExp) => [...source.matchAll(form)]
+        .filter((m) => !/^\s*import\s+type\b/.test(m[0])).map((m) => m[1]).filter((s) => target.test(s));
+      assert.deepEqual([...find(staticImport), ...find(sideEffect)], [], `${file} imports ${self} statically`);
+      if (find(dynamicImport).length) {
+        assert.equal(file, loader, `${file} loads ${self}`);
+        loaders += 1;
+      }
+    }
+    assert.equal(loaders, 1, self);
+  }
+});
+
+test('template data, gallery view helpers and the thumbnail service stay free of React and DOM globals', () => {
+  for (const file of ['templates/library.ts', 'templates/loader.ts', 'domain/gallery-view.ts', 'utils/thumbnails.ts']) {
+    assert.doesNotMatch(code(files.get(file)!), /from\s+['"]react|\bwindow\.|\bdocument\.|\bfetch\(|localStorage|indexedDB/, file);
+  }
+  // Thumbnails reach Mermaid only through the shared renderer and its queue.
+  assert.ok(graph.get('utils/thumbnails.ts')!.includes('utils/mermaid-render.ts'));
+  assert.deepEqual(graph.get('templates/library.ts'), ['editor/snippets.ts']);
 });
