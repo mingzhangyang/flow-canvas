@@ -13,18 +13,20 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
   - Zoom buttons, Alt shortcuts, wheel, pinch and dragging make the zoom manual. New images and resizes then keep the transform.
   - Fit (button or Alt+0) returns to fit mode.
   - A saved scale is applied to the first image after mount, centered. The pan position is not saved.
+  - A different document (New, Open, an example, a starter, a library or shared diagram) returns to fit mode; edits of the same document keep the manual zoom.
+  - Fit is computed from the diagram's layout size and the viewport (`setTransform`), not by `zoomToElement`, which divided the transformed rectangle by the library's scale; while an earlier zoom animation was running (seen on WebKit) the two disagreed and the fit jumped to the maximum zoom (10).
 - **Editor commands** (`editor/commands.ts`, DOM-free):
   - `run`/`bind` channel. With no editor mounted, the app shows the code (Editor tab; Code view on phones), and the latest command waits until the editor binds.
   - `applyEdit(buffer, edit)`: commit typed text, apply the edit, commit the edit.
   - CodeMirror: the edit is dispatched as a user edit (`userEvent: 'input.paste'`) with `isolateHistory.of('full')`, so it is its own undo step. The lineage and undo history stay. `undo`/`redo` are CodeMirror's commands.
-  - Fallback textarea: `setRangeText` for edits; `document.execCommand('undo'|'redo')` for undo and redo.
+  - Fallback textarea: edits select the range and use `document.execCommand('insertText')` (or `'delete'`), so they enter the browser's undo history; `setRangeText` only where `execCommand` is unavailable. `document.execCommand('undo'|'redo')` for undo and redo.
 - **Snippets** (`editor/snippets.ts`, DOM-free):
   - 8 starters (flowchart, sequence, class, state, entity relationship, Gantt, pie, mindmap), 1–6 syntax entries per kind, plus Comment for every kind.
   - `detectDiagramKind`, `planInsertion` and `planStarter` are pure. `snippetCommand` and `starterCommand` build the editor commands.
   - The module is a separate 2.2 KiB (gzip) chunk. `editor/snippet-loader.ts` imports it when a menu opens.
 - **Menu.**
-  - Tools → **Insert** (a disclosure like Examples) lists "Syntax · {kind}" and "New diagram". With text in the editor, a line says that a starter replaces it and Undo restores it.
-  - After a starter replaces text, the status reads "Started a … diagram. Undo restores the previous text."
+  - Tools → **Insert** (a disclosure like Examples) lists "Syntax · {kind}" and "New diagram".
+  - A starter on a blank editor fills it in place (one undo step). Otherwise it opens as a new, untitled document, like Examples: the discard prompt appears when there are unsaved changes, and the file name and local-library identity are not kept, so Save to Local cannot overwrite the earlier diagram.
   - The mobile sheet has an **Edit** section first, with Undo and Redo. Both close the sheet.
   - An insert focuses the editor. The mobile sheet no longer moves focus back to the menu button after a command.
 - **Mobile.**
@@ -32,7 +34,8 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
   - The viewport meta has `interactive-widget=resizes-content`.
   - The Code/Preview buttons and the menu button are 36 px tall (they were 28 px and 32 px).
   - In the Code view, the Preview button shows a red dot and is named "Preview, has an error" when the preview has failed.
-- **Shortcuts** (`AppLayout`, matched by `event.code`, Alt without Ctrl, Meta or Shift):
+- **Shortcuts** (`AppLayout` with `utils/view-shortcuts.ts`, matched by `event.code`, Alt without Ctrl, Meta or Shift):
+  - Scope: never in other text fields (Config, Font Family, the publish and library forms) and never while the desktop menu or mobile sheet is open. In the editor a shortcut applies only when `event.key` is the plain key (`=`, `-`, `0`, `p`, `Enter`); macOS Option produces another character (`≠`, `–`, `º`, `π`), so Option typing reaches the editor unchanged.
   - `Alt+=` / `Alt+-` zoom in and out, and `Alt+0` fits. Numpad keys work too.
   - `Alt+P` switches view. On phones it switches between Code and Preview. On desktop it moves focus between the editor and the preview, a `region` named "Diagram preview" with `tabIndex=-1`, so the Tab order is unchanged.
   - `Alt+Enter` toggles full screen, and `Escape` leaves it.
@@ -41,8 +44,10 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
   - A button in the viewer's zoom group.
   - The app renders only the preview, `fixed inset-0`, with the same controls. The editor unmounts and keeps its text and undo history, as it does on the mobile switch.
   - The page also asks for browser full screen where the Fullscreen API is available. If the browser leaves full screen, so does the app. A rejected request is ignored.
+  - Focus moves to the full-screen toggle on entering and leaving, so the keyboard is not left on an unmounted element.
 - **Tests and docs:**
-  - New: `tests/e2e/editing-workflow.spec.ts` and the unit tests `view-state`, `snippets` and `editor-commands`.
+  - New: `tests/e2e/editing-workflow.spec.ts` (11 tests) and the unit tests `view-state`, `snippets`, `editor-commands` and `view-shortcuts`.
+  - CI uploads `test-results/` when an end-to-end job fails.
   - The architecture test adds three rules: the Fullscreen API is used only in `AppLayout`, snippets and commands stay DOM- and CodeMirror-free, and only the loader imports the snippet chunk. `useViewState` is added to the allowed persistence importers.
   - README feature and shortcut list updated.
 
@@ -53,6 +58,9 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
 - **The view-state type and parser live in `domain/view-state.ts`.** The viewer and layout need its bounds, and importing `utils/persistence.ts` from them would have widened the persistence boundary that the architecture test guards.
 - **Alt+P in full screen** leaves full screen (not listed in the plan).
 - **Insert from another tab** inserts at the cursor the editor had before it unmounted. The editor keeps its selection across a remount (FC3.1 follow-up). So in the "Insert from the Config tab" case the comment lands after the last line, not after the header.
+- **Starters** (changed in review). The plan replaced the current document in place and kept its file name; undo was the safety net. That lost the text after a reload and let the next Save to Local overwrite the library copy. A starter now opens as a new document behind the discard prompt, except on a blank editor.
+- **Shortcut scope** (changed in review). The plan intercepted the Alt keys everywhere. They are now limited as described under Shortcuts.
+- **Full-screen test on Firefox.** Headless Firefox really enters browser full screen, so the window grows (1280 → 1366 wide). The test compares the preview with `window.innerWidth`/`innerHeight` instead of the viewport size.
 - **Five existing end-to-end tests** left the page on the Local tab and then reloaded or opened another page. They now expect the Local tab to be restored and click Editor (`library-revision.spec.ts`: `openShared`, the revisionless snapshot, the second tab; `draft-recovery.spec.ts`: the recovered library identity). Their intent is unchanged; the restored tab is the new behavior.
 
 ## Verification
@@ -60,10 +68,10 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
 | Check | Result |
 | --- | --- |
 | `npm run lint` | passed |
-| Unit tests | 117/117 passed (97 before: 3 view-state, 10 snippet, 5 command and 2 architecture tests are new) |
-| `npm run build:check` | passed. Entry **178.05 KiB** gzip (baseline 174.74, **+3.31 KiB**; plan ≤ 3 KiB). Snippet chunk 2.2 KiB |
-| E2E, Chromium, full suite | 102/102 passed (93 before + 9 new) |
-| E2E, Firefox and WebKit | **Not run on this host**: the Playwright Firefox and WebKit builds could not be downloaded here (the network policy blocks `cdn.playwright.dev`). They run in CI on the PR (`download-e2e` job, `@download` and `@editor`). |
+| Unit tests | 120/120 passed (97 before: 3 view-state, 10 snippet, 5 command, 3 shortcut-scope and 2 architecture tests are new) |
+| `npm run build:check` | passed. Entry **178.59 KiB** gzip (baseline 174.74, **+3.85 KiB**; plan ≤ 3 KiB). Snippet chunk 2.2 KiB |
+| E2E, Chromium, full suite | 104/104 passed (93 before + 11 new) |
+| E2E, Firefox and WebKit | **Not run on this host**: the Playwright Firefox and WebKit builds could not be downloaded here (the network policy blocks `cdn.playwright.dev`). They run in CI on the PR (`download-e2e` job, `@download` and `@editor`); results are in the PR. |
 
 **Negative controls** (each made temporarily, then reverted):
 
@@ -76,7 +84,7 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
 
 ### Bundle
 
-The +3.31 KiB comes from (standalone minified gzip deltas): the zoom mode, full-screen button and controls in `MermaidViewer` (+0.66), shortcuts and full screen in `AppLayout` (+0.81), the Insert and Edit menu sections (+0.44), the view state (+0.7) and App wiring (+0.26). New icons (Undo2, Redo2, SquarePlus, Expand, Shrink) account for 0.41 KiB of the build total. The 0.31 KiB over the plan's target was not cut further: the remaining candidates were dropping icons or shortening accessible labels.
+The +3.31 KiB comes from (standalone minified gzip deltas): the zoom mode, full-screen button and controls in `MermaidViewer` (+0.66), shortcuts and full screen in `AppLayout` (+0.81), the Insert and Edit menu sections (+0.44), the view state (+0.7) and App wiring (+0.26). New icons (Undo2, Redo2, SquarePlus, Expand, Shrink) account for 0.41 KiB of the build total. The review fixes added 0.54 KiB more (shortcut scoping, starters as new documents, zoom reset per document, focus after full screen, the fit computation), for **+3.85 KiB**. The 0.85 KiB over the plan's target was not cut further: the remaining candidates were dropping icons or shortening accessible labels. The overrun is recorded in the plan.
 
 ### bench:typing
 
@@ -96,7 +104,7 @@ Starts and blocked keys are identical in every row. The 120-node row at 4× sits
 
 | Criterion | Result |
 | --- | --- |
-| Lint, unit tests, `build:check`; entry growth ≤ 3 KiB | Lint, unit and build passed. **Entry +3.31 KiB: 0.31 KiB over** (see Bundle). |
+| Lint, unit tests, `build:check`; entry growth ≤ 3 KiB | Lint, unit and build passed. **Entry +3.85 KiB: 0.85 KiB over** (see Bundle; recorded in the plan). |
 | Full Chromium suite; Firefox and WebKit on `@download` and `@editor`; nothing skipped, retried or loosened | Chromium passed. **Firefox and WebKit were not run locally**; they are left to CI on the PR. Five existing tests were updated for the restored tab (see Differences). |
 | `bench:typing` unchanged within noise | Met: starts and blocked keys identical in every row. |
 | Results in this document and the PR; PR states that real-device and screen-reader testing were not done | Done. |
@@ -105,4 +113,4 @@ Starts and blocked keys are identical in every row. The 120-node row at 4× sits
 
 - **No real-device testing.** Touch targets, line wrapping, `interactive-widget` and the sheet were checked only in Chromium's mobile emulation (390 × 844 with touch). iOS Safari ignores `interactive-widget`, and its full-screen support differs; neither was checked on a device.
 - **No screen-reader testing.** The new names (`Preview, has an error`, `Diagram preview`, `Full screen preview` / `Exit full screen`), `aria-keyshortcuts` and the Insert disclosure were checked through Playwright's accessibility queries only.
-- **Alt shortcuts on non-US layouts** were not checked. On macOS, `Option+=` and `Option+-` no longer type `≠` and `–` inside the editor.
+- **Alt shortcuts on non-US layouts** were not checked on real keyboards; the scope rule (plain `event.key` in the editor) was checked with synthetic Mac Option events only.

@@ -55,7 +55,7 @@ This document converts the review findings into an executable plan and tracks wh
 
 - [x] FC3.1 — [Replace the textarea with CodeMirror 6 and stop re-rendering the app on every keystroke](fc3.1-codemirror-editor.md). The plan below is kept as written; results and differences are in the linked document.
 - [x] FC3.2 — [Keep typing responsive while large diagrams render](fc3.2-large-diagrams.md): adaptive render delay, start gate, paused preview for very slow diagrams, large-render hint. The [plan](#fc32-plan--keep-typing-responsive-while-large-diagrams-render) is kept as written; results and differences are in the linked document.
-- [x] FC3.3 — [Editing workflow and mobile](fc3.3-editing-workflow.md): saved split width, mobile editing, quick insert, view shortcuts, full-screen preview and restored view. The [plan](#fc33-plan--editing-workflow-and-mobile) is kept as written; results and differences are in the linked document. Real-device and screen-reader testing remain open.
+- [x] FC3.3 — [Editing workflow and mobile](fc3.3-editing-workflow.md): saved split width, mobile editing, quick insert, view shortcuts, full-screen preview and restored view. The [plan](#fc33-plan--editing-workflow-and-mobile) is kept as written; results and differences are in the linked document. Real-device and screen-reader testing remain open. The entry bundle ended at +3.85 KiB gzip, over the ≤ 3 KiB target; this was recorded and accepted in the PR #16 review (see the note under the plan's acceptance criteria).
 
 ### FC3.1 plan — CodeMirror 6 editor
 
@@ -440,6 +440,8 @@ Existing specs pass unchanged in intent.
 - Chromium passes the full end-to-end suite. Firefox and WebKit pass every `@download` and `@editor` test. Nothing is skipped, retried or loosened.
 - `bench:typing` on `ad56eb7` and on the branch, one host, unthrottled and at 4×: starts and blocked keys unchanged within noise. The typing path is not changed by this work.
 - Results recorded in `docs/fc3.3-editing-workflow.md` and the PR. The PR states that real-device and screen-reader testing were not done.
+
+> **Recorded after review (PR #16).** The entry growth target was missed. The first version was +3.31 KiB (0.31 over). The review fixes (scoped shortcuts, starters as new documents, zoom reset per document, focus after full screen, the fit computation) brought it to **+3.85 KiB (178.59 vs 174.74 KiB gzip), 0.85 KiB over**. The overrun was kept rather than cutting icons or accessible labels; the 220 KiB budget is unaffected. The breakdown is in [fc3.3-editing-workflow.md](fc3.3-editing-workflow.md#bundle).
 
 #### Risks
 

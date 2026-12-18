@@ -62,7 +62,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
     : preview.phase === 'empty' ? null : preview.last;
   const svgCode = displayed?.svg;
   const error = preview.phase === 'failed' ? preview.error : '';
-  const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
+  const { zoomIn, zoomOut, centerView, setTransform } = useControls();
   const zoomMode = zoom.mode;
   const [actionStatus, setActionStatus] = useState('');
   const diagramRef = useRef<HTMLDivElement>(null);
@@ -90,18 +90,30 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   // useControls creates fresh callbacks on every React render. Refresh the
   // controls without restarting auto-fit or the ResizeObserver on metadata,
   // export status, or other unrelated viewer updates.
-  const fitControlsRef = useRef({ zoomToElement, centerView, zoomIn, zoomOut });
+  const fitControlsRef = useRef({ setTransform, centerView, zoomIn, zoomOut });
   useEffect(() => {
-    fitControlsRef.current = { zoomToElement, centerView, zoomIn, zoomOut };
-  }, [zoomToElement, centerView, zoomIn, zoomOut]);
+    fitControlsRef.current = { setTransform, centerView, zoomIn, zoomOut };
+  }, [setTransform, centerView, zoomIn, zoomOut]);
 
   const fitToView = useCallback(() => {
-    const { zoomToElement, centerView } = fitControlsRef.current;
-    if (diagramRef.current) {
-      zoomToElement(diagramRef.current, undefined, 250);
-    } else {
+    const { setTransform, centerView } = fitControlsRef.current;
+    const diagram = diagramRef.current;
+    const viewport = viewportRef.current;
+    const width = diagram?.offsetWidth ?? 0;
+    const height = diagram?.offsetHeight ?? 0;
+    if (!diagram || !viewport || width === 0 || height === 0) {
       centerView(1, 200);
+      return;
     }
+    // The fit is computed from layout sizes, which transforms do not change.
+    // zoomToElement measured the transformed rectangle and divided by the
+    // library's scale; while an earlier zoom was still animating (seen on
+    // WebKit) the two disagreed and the fit jumped to the maximum zoom.
+    const scale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN,
+      Math.min(viewport.clientWidth / width, viewport.clientHeight / height)));
+    const x = (viewport.clientWidth - width * scale) / 2 - diagram.offsetLeft * scale;
+    const y = (viewport.clientHeight - height * scale) / 2 - diagram.offsetTop * scale;
+    setTransform(x, y, scale, 250);
   }, []);
 
   // FC3.3: Fit (button or Alt+0) returns to fit mode; zooming or panning
