@@ -1,10 +1,11 @@
-// FC3.3: diagram starters and common syntax, inserted into the current
-// document. DOM-free and CodeMirror-free. Loaded on demand (snippet-loader.ts)
-// when the menu opens; the menu sends the editor plans computed here.
+// FC3.3: common syntax, inserted into the current document. DOM-free and
+// CodeMirror-free. Loaded on demand (snippet-loader.ts) when the menu opens;
+// the menu sends the editor plans computed here. FC4.2: new diagrams come
+// from the template library (templates/library.ts), not from here.
 import type { EditorCommand, EditPlan } from './commands';
 export type { EditPlan };
 
-export type DiagramKind = 'flowchart' | 'sequence' | 'class' | 'state' | 'er' | 'gantt' | 'pie' | 'mindmap';
+export type DiagramKind = 'flowchart' | 'sequence' | 'class' | 'state' | 'er' | 'gantt' | 'architecture' | 'journey' | 'pie' | 'mindmap';
 
 export interface Snippet {
   label: string;
@@ -14,12 +15,6 @@ export interface Snippet {
   select?: string;
 }
 
-export interface Starter {
-  kind: DiagramKind;
-  label: string;
-  code: string;
-}
-
 export const DIAGRAM_LABELS: Record<DiagramKind, string> = {
   flowchart: 'Flowchart',
   sequence: 'Sequence',
@@ -27,22 +22,11 @@ export const DIAGRAM_LABELS: Record<DiagramKind, string> = {
   state: 'State',
   er: 'Entity relationship',
   gantt: 'Gantt',
+  architecture: 'System architecture',
+  journey: 'User journey',
   pie: 'Pie',
   mindmap: 'Mindmap',
 };
-
-const starter = (kind: DiagramKind, lines: string[]): Starter => ({ kind, label: DIAGRAM_LABELS[kind], code: lines.join('\n') + '\n' });
-
-export const STARTERS: readonly Starter[] = [
-  starter('flowchart', ['flowchart TD', '    A[Start] --> B{Decision}', '    B -->|Yes| C[Do it]', '    B -->|No| D[Skip]']),
-  starter('sequence', ['sequenceDiagram', '    participant A as Alice', '    participant B as Bob', '    A->>B: Hello', '    B-->>A: Hi']),
-  starter('class', ['classDiagram', '    class Animal {', '        +String name', '        +move()', '    }', '    Animal <|-- Dog']),
-  starter('state', ['stateDiagram-v2', '    [*] --> Idle', '    Idle --> Running : start', '    Running --> [*]']),
-  starter('er', ['erDiagram', '    CUSTOMER ||--o{ ORDER : places', '    CUSTOMER {', '        string name', '    }']),
-  starter('gantt', ['gantt', '    title Plan', '    dateFormat YYYY-MM-DD', '    section Phase 1', '    Task one :t1, 2026-01-05, 5d', '    Task two :after t1, 3d']),
-  starter('pie', ['pie title Share', '    "First" : 60', '    "Second" : 40']),
-  starter('mindmap', ['mindmap', '  root((Topic))', '    Idea A', '    Idea B']),
-];
 
 export const COMMENT_SNIPPET: Snippet = { label: 'Comment', text: '%% Note', select: 'Note' };
 
@@ -87,6 +71,17 @@ export const SNIPPETS: Record<DiagramKind, readonly Snippet[]> = {
     { label: 'Task after another', text: 'Next task :after t1, 3d', select: 'Next task' },
     { label: 'Milestone', text: 'Milestone :milestone, m1, 2026-02-01, 0d', select: 'Milestone' },
   ],
+  architecture: [
+    { label: 'Group', text: 'group grp(cloud)[Group]', select: 'Group' },
+    { label: 'Service', text: 'service svc(server)[Service]', select: 'Service' },
+    { label: 'Database', text: 'service store(database)[Database]', select: 'Database' },
+    { label: 'Connection', text: 'svc:R --> L:store', select: 'store' },
+  ],
+  journey: [
+    { label: 'Section', text: 'section Stage', select: 'Stage' },
+    { label: 'Step', text: 'Do something: 3: User', select: 'Do something' },
+    { label: 'Shared step', text: 'Work together: 4: User, Teammate', select: 'Work together' },
+  ],
   pie: [
     { label: 'Slice', text: '"Label" : 10', select: 'Label' },
   ],
@@ -104,6 +99,8 @@ const HEADERS: Array<[RegExp, DiagramKind]> = [
   [/^stateDiagram(?:-v2)?\b/, 'state'],
   [/^erDiagram\b/, 'er'],
   [/^gantt\b/, 'gantt'],
+  [/^architecture-beta\b/, 'architecture'],
+  [/^journey\b/, 'journey'],
   [/^pie\b/, 'pie'],
   [/^mindmap\b/, 'mindmap'],
 ];
@@ -184,22 +181,7 @@ function withSelection(edit: { from: number; to: number; insert: string }, bodyS
   return { ...edit, anchor, head: anchor + snippet.select!.length };
 }
 
-/** A starter replaces the whole text, as one edit in the same document. */
-export function planStarter(doc: string, starter: Starter): EditPlan {
-  return { from: 0, to: doc.length, insert: starter.code, anchor: starter.code.length, head: starter.code.length };
-}
-
 /** The editor command for a snippet: inserted at the cursor. */
 export function snippetCommand(snippet: Snippet): EditorCommand {
   return { kind: 'edit', label: snippet.label, plan: (doc, head) => planInsertion(doc, head, snippet) };
-}
-
-/**
- * The editor command for a starter in a blank document: it fills the text as
- * one undo step. A document with text gets the starter as a new document
- * instead (App, behind the same confirmation as Examples), so its file name
- * and library identity are never reused for different content.
- */
-export function starterCommand(starter: Starter): EditorCommand {
-  return { kind: 'edit', label: starter.label, plan: (doc) => planStarter(doc, starter) };
 }

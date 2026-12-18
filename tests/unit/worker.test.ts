@@ -101,3 +101,44 @@ test('retry only id conflicts, redact dependencies and unexpected errors', async
   assert.equal((await call('/api/gallery')).status, 503);
   assert.deepEqual(await failure(error, 'test').json(), { status: 500, error: 'Internal server error' });
 });
+
+test('FC4.2: gallery sort is validated and ordered in SQL', async () => {
+  const query = (s: string) => galleryQuery(new URL(origin + '?' + s));
+  assert.equal(query('').sort, 'updated');
+  for (const sort of ['updated', 'created', 'name']) assert.equal(query('sort=' + sort).sort, sort);
+  for (const s of ['sort=', 'sort=title', 'sort=updated&sort=name', 'sort=NAME']) assert.throws(() => query(s), { status: 400 });
+
+  const statements: string[] = [];
+  const db = { prepare: (sql: string) => {
+    statements.push(sql);
+    return { bind: () => ({ first: async () => null, run: async () => ({ success: true, meta: { changes: 0 } }),
+      all: async () => ({ success: true, results: [] }) }) };
+  } };
+  for (const sort of ['updated', 'created', 'name']) {
+    assert.equal((await call('/api/gallery?sort=' + sort, {}, { ...env, DB: db })).status, 200);
+  }
+  assert.match(statements[0], /ORDER BY updated_at DESC, id DESC LIMIT/);
+  assert.match(statements[1], /ORDER BY created_at DESC, id DESC LIMIT/);
+  assert.match(statements[2], /ORDER BY lower\(title\) ASC, id ASC LIMIT/);
+});
+
+test('FC4.2: summaries carry render settings and code for thumbnails within limits', async () => {
+  const row = (id: string, patch: object) => ({ id, title: 'T', description: '', tags_json: '["a"]', code: 'graph TD',
+    full_code: 'graph TD\nA --> B', config_json: JSON.stringify({ ...config, theme: 'midnight' }), created_at: 1, updated_at: 2, ...patch });
+  const results = [
+    row('short1', {}),
+    row('large1', { full_code: null }),
+    row('badcfg', { config_json: '{"theme":"midnight"}' }),
+    row('notjsn', { config_json: '{' }),
+  ];
+  const db = { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => ({ success: true, meta: { changes: 0 } }),
+    all: async () => ({ success: true, results }) }) }) };
+  const { items } = await (await call('/api/gallery', {}, { ...env, DB: db })).json() as { items: Array<Record<string, unknown>> };
+  assert.deepEqual(items.map((item) => [item.id, item.code ?? null, (item.config as { theme?: string } | undefined)?.theme ?? null]), [
+    ['short1', 'graph TD\nA --> B', 'midnight'],
+    ['large1', null, 'midnight'],
+    ['badcfg', 'graph TD\nA --> B', null],
+    ['notjsn', 'graph TD\nA --> B', null],
+  ]);
+  assert.equal(items[0].previewCode, 'graph TD');
+});

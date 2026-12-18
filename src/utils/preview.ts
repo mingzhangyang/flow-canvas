@@ -74,6 +74,8 @@ export interface RenderOptions {
   shouldStart?: () => boolean;
   /** Mermaid execution time (initialize + render) of a completed render. */
   onMeasured?: (ms: number) => void;
+  /** FC4.2: wait behind every foreground render (gallery thumbnails). */
+  background?: boolean;
 }
 
 type Renderer = (code: string, config: MermaidRenderConfig, kind: 'svg', options: RenderOptions) => Promise<ValidatedSvg | null>;

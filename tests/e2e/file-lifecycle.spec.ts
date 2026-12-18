@@ -225,19 +225,19 @@ test('supports local IndexedDB library save, load, and delete', async ({ page })
   await page.getByRole('button', { name: 'Save Local' }).click();
 
   await expect(page.getByText('Local Diagram').first()).toBeVisible();
-  await expect(page.getByText('#local').first()).toBeVisible();
+  await expect(page.locator('article').getByText('#local')).toBeVisible();
 
   await page.getByRole('tab', { name: 'Editor' }).click();
   await fillEditor(editor, 'graph TD\nChanged --> Draft');
 
   await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
   await page.getByRole('tab', { name: 'Editor' }).click();
 
   await expect(editor).toHaveEditorText(original);
 
   await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete' }).click();
 
   await expect(page.getByText('Local library is empty.')).toBeVisible();
 });

@@ -143,12 +143,12 @@ test('undo history survives switching side tabs @editor', async ({ page }) => {
   await expect.poll(async () => (await stored(page))?.code).toBe(base);
 });
 
-test('undo history survives switching side tabs after an example replaced the document @editor', async ({ page }) => {
+test('undo history survives switching side tabs after a template replaced the document @editor', async ({ page }) => {
   const mod = await startTyping(page, base);
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Open menu' }).first().click();
-  await page.getByRole('button', { name: 'Examples' }).click();
-  await page.getByRole('button', { name: 'Sequence Diagram' }).click();
+  await page.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'Sign-in with OAuth (PKCE)' }).click();
   const example = await readEditorText(editor(page));
   expect(example).toContain('sequenceDiagram');
   await editor(page).focus();
@@ -174,7 +174,7 @@ test('Mod-/ toggles a %% comment on the current line @editor', async ({ page }) 
   await expect(editor(page)).toHaveEditorText(base);
 });
 
-test('loading an example replaces the text and its undo history @editor', async ({ page }) => {
+test('opening a template replaces the text and its undo history @editor', async ({ page }) => {
   const mod = await startTyping(page, base);
   await page.keyboard.type('\nB --> Undoable');
   await page.keyboard.press(`${mod}+KeyZ`);
@@ -187,8 +187,8 @@ test('loading an example replaces the text and its undo history @editor', async 
 
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Open menu' }).first().click();
-  await page.getByRole('button', { name: 'Examples' }).click();
-  await page.getByRole('button', { name: 'Sequence Diagram' }).click();
+  await page.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'Sign-in with OAuth (PKCE)' }).click();
   const example = await readEditorText(editor(page));
   expect(example).toContain('sequenceDiagram');
   await editor(page).focus();

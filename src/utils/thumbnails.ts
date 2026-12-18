@@ -1,0 +1,111 @@
+// FC4.2: gallery thumbnails, rendered in the browser from each diagram's own
+// code and theme. Nothing is stored: results live in a small in-memory cache
+// for as long as the page is open. Every thumbnail goes through the same path
+// as the preview (renderMermaid: source gate, strict config, validated SVG),
+// as a background job behind the editor's renders.
+import { normalizeRenderConfig, type ChartTheme, type MermaidRenderConfig } from '../config/mermaid-config';
+import type { ValidatedSvg } from './mermaid-security';
+import type { RenderOptions } from './preview';
+import { renderMermaid } from './mermaid-render';
+
+export interface ThumbnailSource {
+  code: string;
+  config: MermaidRenderConfig;
+}
+
+export type Thumbnail =
+  | { ok: true; svg: ValidatedSvg; theme: ChartTheme }
+  | { ok: false };
+
+type Renderer = (code: string, config: MermaidRenderConfig, kind: 'svg', options: RenderOptions) => Promise<ValidatedSvg | null>;
+
+export interface ThumbnailServiceOptions {
+  /** Requests admitted at once: waiting in the render queue or rendering. */
+  limit?: number;
+  /** Results kept, least recently used first out. */
+  cacheSize?: number;
+  /** Runs the next admission after a render settles, so input can run in between. */
+  yieldTask?: (run: () => void) => void;
+}
+
+export function thumbnailKey({ code, config }: ThumbnailSource) {
+  const { theme, fontFamily, htmlLabels } = normalizeRenderConfig(config);
+  return JSON.stringify([theme, fontFamily, htmlLabels, code]);
+}
+
+export function createThumbnailService(render: Renderer, {
+  limit = 2, cacheSize = 48, yieldTask = (run) => { setTimeout(run, 0); },
+}: ThumbnailServiceOptions = {}) {
+  const cache = new Map<string, Thumbnail>();
+  const waiting: Array<() => void> = [];
+  let active = 0;
+
+  const remember = (key: string, value: Thumbnail) => {
+    cache.delete(key);
+    cache.set(key, value);
+    while (cache.size > cacheSize) cache.delete(cache.keys().next().value!);
+  };
+
+  const pump = () => {
+    while (active < limit && waiting.length) waiting.shift()!();
+  };
+
+  const settle = () => {
+    active -= 1;
+    yieldTask(pump);
+  };
+
+  function request(source: ThumbnailSource, signal?: AbortSignal): Promise<Thumbnail | null> {
+    const key = thumbnailKey(source);
+    const cached = cache.get(key);
+    if (cached) {
+      remember(key, cached);
+      return Promise.resolve(cached);
+    }
+    if (signal?.aborted) return Promise.resolve(null);
+    const config = normalizeRenderConfig(source.config);
+    return new Promise((resolve) => {
+      const start = () => {
+        signal?.removeEventListener('abort', drop);
+        if (signal?.aborted) return resolve(null);
+        const hit = cache.get(key);
+        if (hit) return resolve(hit);
+        active += 1;
+        render(source.code, config, 'svg', { signal, background: true }).then((svg) => {
+          if (svg === null) return resolve(null);
+          const value: Thumbnail = { ok: true, svg, theme: config.theme };
+          remember(key, value);
+          resolve(value);
+        }, () => {
+          const value: Thumbnail = { ok: false };
+          remember(key, value);
+          resolve(value);
+        }).finally(settle);
+      };
+      const drop = () => {
+        const index = waiting.indexOf(start);
+        if (index >= 0) waiting.splice(index, 1);
+        resolve(null);
+      };
+      signal?.addEventListener('abort', drop, { once: true });
+      waiting.push(start);
+      pump();
+    });
+  }
+
+  return {
+    request,
+    /** For tests: admitted requests and waiting requests. */
+    stats: () => ({ active, waiting: waiting.length, cached: cache.size }),
+  };
+}
+
+export type ThumbnailService = ReturnType<typeof createThumbnailService>;
+
+let shared: ThumbnailService | null = null;
+
+/** The page's one service. */
+export function thumbnailService() {
+  shared ??= createThumbnailService(renderMermaid);
+  return shared;
+}

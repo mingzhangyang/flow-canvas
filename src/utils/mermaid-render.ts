@@ -43,7 +43,7 @@ export function renderMermaid(
   code: string,
   config: MermaidRenderConfig,
   kind: 'svg' | 'png',
-  { signal, shouldStart = () => true, onMeasured }: RenderOptions = {},
+  { signal, shouldStart = () => true, onMeasured, background = false }: RenderOptions = {},
 ): Promise<ValidatedSvg | null> {
   const isCancelled = () => signal?.aborted;
   const render = async () => {
@@ -77,5 +77,5 @@ export function renderMermaid(
     }
   };
 
-  return enqueue(render, signal);
+  return enqueue(render, signal, { background });
 }

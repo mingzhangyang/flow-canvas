@@ -12,15 +12,13 @@ import { type LocalDiagram } from '../utils/local-gallery';
 import type { EditorSync } from '../hooks/workspace';
 import type { EditorCommand, EditorCommands } from '../editor/commands';
 import { loadSnippets } from '../editor/snippet-loader';
+import { loadTemplates } from '../templates/loader';
+import type { DiagramTemplate } from '../templates/library';
 
 type SnippetModule = Awaited<ReturnType<typeof loadSnippets>>;
+type TemplateModule = Awaited<ReturnType<typeof loadTemplates>>;
 
 export type EditorTab = 'code' | 'config' | 'local';
-
-interface EditorExample {
-  name: string;
-  code: string;
-}
 
 interface EditorPanelProps {
   code: string;
@@ -29,8 +27,8 @@ interface EditorPanelProps {
   editorCommands: EditorCommands;
   /** FC3.3: shows the code, then runs the command in the editor. */
   onEditorCommand: (command: EditorCommand) => void;
-  /** FC3.3: a starter. A blank document runs the command; otherwise App opens it as a new document. */
-  onStarter: (starter: { label: string; code: string }, inPlace: EditorCommand) => void;
+  /** FC4.2: opens a template as a new document (behind the discard prompt). */
+  onOpenTemplate: (template: DiagramTemplate) => void;
   /** FC3.3: wrap long lines (small screens). */
   wrapEditor: boolean;
   activeTab: EditorTab;
@@ -41,8 +39,6 @@ interface EditorPanelProps {
   onOpenFile: () => boolean;
   onSaveFile: () => boolean;
   onSaveAsFile: () => boolean;
-  examples: readonly EditorExample[];
-  onExampleChange: (name: string) => void;
   isDark: boolean;
   onToggleTheme: () => void;
   onCodeChange: (value: string) => void;
@@ -50,6 +46,7 @@ interface EditorPanelProps {
   onOpenGalleryPage: () => void;
   onOpenInfoPage: (path: '/about' | '/privacy' | '/terms') => void;
   onLoadFromLocalLibrary: (diagram: LocalDiagram) => boolean;
+  onReuseLocalDiagram: (diagram: LocalDiagram) => boolean;
   onSaveToLocalLibrary: () => Promise<LocalDiagram | null>;
   onSaveCopyToLocalLibrary: () => Promise<LocalDiagram | null>;
   onLocalDiagramDeleted: (id: string) => void;
@@ -64,13 +61,20 @@ interface EditorPanelProps {
   lastSavedAt: number | null;
 }
 
+/** Templates in library order, grouped by diagram type. */
+function templateGroups(templates: readonly DiagramTemplate[]) {
+  const groups = new Map<DiagramTemplate['kind'], DiagramTemplate[]>();
+  for (const template of templates) groups.set(template.kind, [...(groups.get(template.kind) ?? []), template]);
+  return [...groups];
+}
+
 export function EditorPanel({
   code,
   docKey,
   editorSync,
   editorCommands,
   onEditorCommand,
-  onStarter,
+  onOpenTemplate,
   wrapEditor,
   activeTab,
   setActiveTab,
@@ -80,8 +84,6 @@ export function EditorPanel({
   onOpenFile,
   onSaveFile,
   onSaveAsFile,
-  examples,
-  onExampleChange,
   isDark,
   onToggleTheme,
   onCodeChange,
@@ -89,6 +91,7 @@ export function EditorPanel({
   onOpenGalleryPage,
   onOpenInfoPage,
   onLoadFromLocalLibrary,
+  onReuseLocalDiagram,
   onSaveToLocalLibrary,
   onSaveCopyToLocalLibrary,
   onLocalDiagramDeleted,
@@ -103,16 +106,19 @@ export function EditorPanel({
   lastSavedAt,
 }: EditorPanelProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isExamplesOpen, setIsExamplesOpen] = useState(false);
+  const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
   const [isInsertOpen, setIsInsertOpen] = useState(false);
   // FC3.3: the snippet chunk loads when a menu opens, before Insert is expanded.
   const [snippets, setSnippets] = useState<SnippetModule | 'failed' | null>(null);
+  // FC4.2: the template library is a chunk of its own, loaded the same way.
+  const [templates, setTemplates] = useState<TemplateModule | 'failed' | null>(null);
   const anyMenuOpen = isMenuOpen || isMobileMenuOpen;
   // A failed load is retried the next time a menu opens.
   useEffect(() => {
     if (!anyMenuOpen) return;
     let active = true;
     loadSnippets().then((module) => { if (active) setSnippets(module); }, () => { if (active) setSnippets('failed'); });
+    loadTemplates().then((module) => { if (active) setTemplates(module); }, () => { if (active) setTemplates('failed'); });
     return () => { active = false; };
   }, [anyMenuOpen]);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -130,7 +136,7 @@ export function EditorPanel({
     const handlePointerDown = (event: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsMenuOpen(false);
-        setIsExamplesOpen(false);
+        setIsTemplatesOpen(false);
         setIsInsertOpen(false);
       }
     };
@@ -151,7 +157,7 @@ export function EditorPanel({
       if (event.key === 'Escape') {
         setIsMenuOpen(false);
         onMobileMenuOpenChange(false);
-        setIsExamplesOpen(false);
+        setIsTemplatesOpen(false);
         setIsInsertOpen(false);
       }
     };
@@ -226,13 +232,13 @@ export function EditorPanel({
 
   const closeDesktopMenu = () => {
     setIsMenuOpen(false);
-    setIsExamplesOpen(false);
+    setIsTemplatesOpen(false);
     setIsInsertOpen(false);
   };
 
   const closeMobileMenu = () => {
     onMobileMenuOpenChange(false);
-    setIsExamplesOpen(false);
+    setIsTemplatesOpen(false);
     setIsInsertOpen(false);
   };
 
@@ -245,6 +251,7 @@ export function EditorPanel({
   };
 
   const loaded = snippets && snippets !== 'failed' ? snippets : null;
+  const loadedTemplates = templates && templates !== 'failed' ? templates : null;
   const kind = loaded?.detectDiagramKind(code) ?? null;
 
   const renderMenuItems = (onDone: () => void, mobile = false) => {
@@ -358,27 +365,6 @@ export function EditorPanel({
                       </Button>
                     ))}
                   </section>
-                  <section aria-label="New diagram">
-                    <p className={subLabelClass}>New diagram</p>
-                    {code.trim() ? (
-                      <p className="px-3 pb-1 text-[11px] text-muted-foreground">Opens as a new document, like Examples.</p>
-                    ) : null}
-                    {loaded.STARTERS.map((starter) => (
-                      <Button
-                        key={starter.kind}
-                        variant="ghost"
-                        size="sm"
-                        className={subRowClass}
-                        onClick={() => {
-                          previousFocusedElementRef.current = null;
-                          onDone();
-                          onStarter(starter, loaded.starterCommand(starter));
-                        }}
-                      >
-                        {starter.label}
-                      </Button>
-                    ))}
-                  </section>
                 </>
               ) : (
                 <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
@@ -387,27 +373,48 @@ export function EditorPanel({
               )}
             </div>
           ) : null}
-          <Button variant="ghost" size="sm" className={rowClass} onClick={() => setIsExamplesOpen((prev) => !prev)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={rowClass}
+            aria-expanded={isTemplatesOpen}
+            onClick={() => setIsTemplatesOpen((prev) => !prev)}
+          >
             <Sparkles className="h-4 w-4 text-primary" />
-            Examples
-            <ChevronRight className={`ml-auto h-3.5 w-3.5 transition-transform ${isExamplesOpen ? 'rotate-90' : ''}`} />
+            Templates
+            <ChevronRight className={`ml-auto h-3.5 w-3.5 transition-transform ${isTemplatesOpen ? 'rotate-90' : ''}`} />
           </Button>
-          {isExamplesOpen ? (
-            <div className={`ml-3 border-l border-border/70 pl-2 ${mobile ? 'space-y-1' : ''}`}>
-              {examples.map((example) => (
-                <Button
-                  key={example.name}
-                  variant="ghost"
-                  size="sm"
-                  className={subRowClass}
-                  onClick={() => {
-                    onExampleChange(example.name);
-                    onDone();
-                  }}
-                >
-                  {example.name}
-                </Button>
-              ))}
+          {isTemplatesOpen ? (
+            <div className="ml-3 space-y-1 border-l border-border/70 pl-2">
+              {loadedTemplates && loaded ? (
+                <>
+                  <p className="px-3 pb-1 text-[11px] text-muted-foreground">Each opens as a new document.</p>
+                  {templateGroups(loadedTemplates.TEMPLATES).map(([group, items]) => (
+                    <section key={group} aria-label={`${loaded.DIAGRAM_LABELS[group]} templates`}>
+                      <p className={subLabelClass}>{loaded.DIAGRAM_LABELS[group]}</p>
+                      {items.map((template) => (
+                        <Button
+                          key={template.id}
+                          variant="ghost"
+                          size="sm"
+                          className={subRowClass}
+                          onClick={() => {
+                            previousFocusedElementRef.current = null;
+                            onDone();
+                            onOpenTemplate(template);
+                          }}
+                        >
+                          {template.label}
+                        </Button>
+                      ))}
+                    </section>
+                  ))}
+                </>
+              ) : (
+                <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+                  {templates === 'failed' || snippets === 'failed' ? 'Templates could not be loaded. Check your connection and reopen the menu.' : 'Loading…'}
+                </p>
+              )}
             </div>
           ) : null}
           <Button variant="ghost" size="sm" className={rowClass} onClick={() => { onToggleTheme(); onDone(); }}>
@@ -485,6 +492,7 @@ export function EditorPanel({
           <LocalGalleryPanel
             currentLocalDiagramId={currentLocalDiagramId}
             onLoadDiagram={onLoadFromLocalLibrary}
+            onReuseDiagram={onReuseLocalDiagram}
             onSaveCurrent={onSaveToLocalLibrary}
             onDuplicateCurrent={onSaveCopyToLocalLibrary}
             onLocalDiagramDeleted={onLocalDiagramDeleted}

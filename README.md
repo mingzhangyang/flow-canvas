@@ -15,10 +15,12 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Private local diagram library stored in browser IndexedDB
 - Share diagram state (code + render settings) through URL link copy
 - Publish diagrams to a public D1-backed gallery (no login)
-- Dedicated `/gallery` page to browse, search, load into editor, and copy permanent `/d/:id` links
+- Dedicated `/gallery` page to browse, search, filter by tag, sort (last updated, newest, name) and copy permanent `/d/:id` links. Every card shows a thumbnail rendered in your browser from the diagram's own code and theme; **Use copy** starts a new document from it, **Open** views the published original as a shared copy
 - Static `/about`, `/privacy`, and `/terms` pages for product and policy information
 - Responsive editor/preview layout for desktop and mobile
-- Built-in example diagrams, and **Insert** in the menu: start a diagram of a chosen type (as a new document, like the examples), or add common syntax for the current one at the cursor (one undo step)
+- **Templates** in the menu: twelve realistic diagrams across ten types (flowchart, sequence, class, state, entity relationship, Gantt, system architecture, user journey, pie, mindmap). A template always opens as a new untitled document; unsaved work is behind a prompt
+- **Insert** in the menu: add common syntax for the current diagram type at the cursor (one undo step)
+- The **Local** library has the same thumbnails, tag filter and sort, plus **Use copy** (a new document unlinked from the saved item) next to **Open** (edit the saved item)
 - The split width, side tab, preview zoom and mobile Code/Preview view are restored on the next visit
 - Keyboard shortcuts (`Cmd/Ctrl+S`, `Cmd/Ctrl+Shift+S`, `Cmd/Ctrl+O`, `Cmd/Ctrl+N`, `Cmd/Ctrl+Shift+C`)
 - Editor shortcuts: `Cmd/Ctrl+Z` undo, `Cmd/Ctrl+Shift+Z` or `Ctrl+Y` redo, `Cmd/Ctrl+/` toggle `%%` comment, `Tab`/`Shift+Tab` indent, `Cmd/Ctrl+F` search, `Cmd/Ctrl+Enter` render the preview now (it replaces CodeMirror's insert-blank-line on that key; `Enter` still inserts a line). Press `Esc` then `Tab` to move focus out of the editor. On macOS, use `Cmd` for app shortcuts while typing: inside the editor `Ctrl+N`, `Ctrl+O`, `Ctrl+F` and similar keys keep their native macOS text meaning (next line, split line, next character).

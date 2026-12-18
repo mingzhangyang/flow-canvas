@@ -322,14 +322,14 @@ for (const action of ['clear', 'new', 'example', 'share']) {
       await page.getByRole('button', { name: 'Open menu' }).first().click();
       if (action === 'new') await page.getByRole('button', { name: 'New', exact: true }).click();
       else {
-        await page.getByRole('button', { name: 'Examples' }).click();
-        await page.getByRole('button', { name: 'Sequence Diagram' }).click();
-        await expectValidPreview(page, 'Login Request');
+        await page.getByRole('button', { name: 'Templates' }).click();
+        await page.getByRole('button', { name: 'Sign-in with OAuth (PKCE)' }).click();
+        await expectValidPreview(page, 'Authorization server');
       }
     }
     await page.evaluate(() => document.dispatchEvent(new Event('flowcanvas:release-obsolete')));
     await expect(page.locator('html')).toHaveAttribute('data-obsolete-render', 'released');
-    if (action === 'example') await expectValidPreview(page, 'Login Request');
+    if (action === 'example') await expectValidPreview(page, 'Authorization server');
     else {
       await expect(page.locator(previewSelector)).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();

@@ -21,6 +21,9 @@ export interface LocalDiagramSummary {
   description: string;
   tags: string[];
   previewCode: string;
+  /** FC4.2: for the card's thumbnail. */
+  code: string;
+  config: MermaidRenderConfig;
   createdAt: number;
   updatedAt: number;
 }
@@ -141,6 +144,8 @@ function toSummary(diagram: LocalDiagram): LocalDiagramSummary {
     description: diagram.description,
     tags: diagram.tags,
     previewCode: diagram.code.slice(0, 280),
+    code: diagram.code,
+    config: normalizeRenderConfig(diagram.config),
     createdAt: diagram.createdAt,
     updatedAt: diagram.updatedAt,
   };

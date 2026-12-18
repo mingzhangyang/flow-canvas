@@ -1,0 +1,78 @@
+# FC4.2 — Templates and gallery upgrade
+
+Plan: [implementation-plan.md](implementation-plan.md#fc42-plan--templates-and-gallery-upgrade). Baseline `481ac62` (FC4.1, PR #17).
+
+## What changed
+
+### Template library
+
+- `src/templates/library.ts`: twelve templates across ten diagram types — the eight core types (flowchart ×2, sequence ×2, class, state, entity relationship, Gantt, **system architecture** (`architecture-beta`), **user journey**) plus pie and mindmap. Each is a realistic diagram (support triage, CI/CD pipeline, OAuth PKCE sign-in, payment retries, order domain model, order lifecycle, SaaS billing schema, product launch, web platform architecture, onboarding journey, cloud spend, product strategy). No template sets colors; they follow the document's theme.
+- The data is a lazy chunk (`templates/loader.ts`, 4.27 KiB gzip), loaded when the menu opens.
+- **Templates** in the menu (desktop and mobile sheet) replaces **Examples** and **Insert → New diagram**. Templates are grouped by type. Insert now lists syntax only.
+- A template always opens as a new untitled document (`untitled.mmd`, no library link) with the current render settings, and the editor gets focus. The discard prompt appears only when the current document has unsaved changes.
+- `DiagramKind` gains `architecture` and `journey`, with detection and snippets, so Insert → Syntax works after those templates open.
+- `src/examples.ts` is gone; the first-visit diagram is `src/default-diagram.ts`.
+
+### Thumbnails
+
+- `utils/thumbnails.ts`: a service that admits at most 2 requests at once, yields a macrotask between renders, and keeps an LRU of 48 validated results (failures included) keyed by code and normalized settings. Nothing is stored.
+- `utils/render-queue.ts`: background jobs start only when no foreground job is waiting. Thumbnails are background; the editor preview and exports are foreground, so they wait for at most the thumbnail already running.
+- `components/DiagramThumbnail.tsx`: an `IntersectionObserver` (200 px margin) requests the thumbnail near the viewport and aborts it when the card leaves before it starts. The image is `<img alt="">` from an object URL of the validated SVG (revoked on change and unmount), on the theme's `chartGround`, fading in. States: pending, ready, "Preview unavailable" (render or policy failure), "Open to preview" (no code in the list).
+- The path is the preview's: `renderMermaid` → `prepareMermaidSource` → strict config → `validateStaticSvg` → inert image. Art themes load their lazy style chunk as before.
+
+### Galleries
+
+- `GET /api/gallery` summaries gain `config` (only when canonical) and `code` (only when ≤ 8,000 characters). `previewCode` stays. New `sort=updated|created|name` parameter (name is case-insensitive A→Z, ties by id); anything else is a 400. The SQL was checked against SQLite (`node:sqlite`) with the migration schema.
+- `domain/gallery-view.ts`: sort, tag filter and tag collection (DOM-free).
+- Shared `GalleryCard` and `GalleryFilters`. The search row of each gallery gains **Sort** and **Tag** selects; tags on cards toggle the filter. No new toolbar.
+- Public gallery: **Use copy** (primary), **Open** (formerly Load: the shared copy at `/d/:id`), copy-link icon. Sort and tag go to the API; the tag list holds tags seen in loaded pages plus the active one. The page is now a lazy route chunk (3.38 KiB gzip).
+- Local library: **Open** (formerly Load: linked, Update Local writes back), **Use copy**, copy-code and delete icons. Filtering and sorting are in memory over all items.
+- **Use copy** opens a new document with the item's code and settings, file name `<title>-copy.mmd`, no library link, behind the discard prompt. From the public gallery it opens in the local draft, after the autosave-failure check.
+
+### Other
+
+- Gantt charts render at Mermaid's fallback width (`gantt.useWidth: 1200`) instead of the width of the offscreen render host, which had no width and made every Gantt chart cramped (labels overlapping, axis ticks colliding). The SVG still scales to fit.
+
+## Behavior changes
+
+1. **Examples** and **Insert → New diagram** are replaced by **Templates**. The old five examples and eight starters are gone; their types are all covered by new templates.
+2. A template in a blank document no longer fills it in place (FC3.3). It opens a new document, so a blank document linked to a library item no longer keeps that link. A blank but dirty document now prompts.
+3. A template focuses the editor after opening (examples did not).
+4. Gallery and library cards show a rendered thumbnail instead of the first 280 characters of code. The public card no longer shows the item id.
+5. **Load** is renamed **Open** in both galleries; Copy (local) and Copy Link (public) and Delete are icon buttons with accessible names (`Copy code of …`, `Copy link to …`, `Delete …`).
+6. Gantt previews and exports are wider (see Other). Existing Gantt documents look different, and better.
+7. `/gallery` loads its page code on first visit (a lazy chunk), with a blank background for that moment.
+
+## Results
+
+Host: the implementation container (Linux, Chromium 158 headless).
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` | pass |
+| `npm run test:unit` | 149 tests pass (new: templates, thumbnails, gallery view, render-queue priority, Worker sort and thumbnail fields, architecture rules) |
+| `npm run build:check` | pass. Entry **179.80 KiB gzip vs 179.72 KiB (+0.08 KiB)**, target ≤ 1.5 KiB |
+| Chromium end-to-end | **116/116 pass** (2 workers, no retries, nothing skipped). At 4 workers one timing test (`large-diagram` Mod-Enter start within 120 ms) failed; it fails on `481ac62` under the same load too, and passes alone 3/3 on the branch |
+| Firefox, WebKit end-to-end | not run: only Chromium is installed here. Left to CI |
+
+New end-to-end spec `tests/e2e/templates-gallery.spec.ts`: every template opens as a new document and renders without an error; local thumbnails on each art-theme ground, sort and tag filter; local Use copy is unlinked and prompts over unsaved work; public thumbnails render only near the viewport, one Mermaid render at a time, an unsafe item shows "Preview unavailable" and loads nothing external, an item without code shows "Open to preview", sort and tag reach the API; public Use copy opens a new local document. `editing-workflow.spec.ts` replaces the starter test with a template test (prompt, cancel, new untitled document, clean blank document without prompt). Specs that named Examples, Load, Delete or read code from cards were updated; `library-revision.spec.ts` now reads the stored record instead of card text.
+
+### `bench:typing` (3 rounds, one host)
+
+Starts and blocked keys are unchanged within noise. The typing path is untouched; the render queue change only reorders background jobs, which do not exist while the editor is in use.
+
+| nodes | 1× base starts / blocked | 1× branch starts / blocked | 4× base starts / blocked | 4× branch starts / blocked |
+| --- | --- | --- | --- | --- |
+| 10 | 6 / 0 | 6 / 0 | 6 / 15 | 6 / 12 |
+| 40 | 6 / 1 | 6 / 0 | 1 / 0 | 1 / 0 |
+| 120 | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 |
+| 250 | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 |
+| 500 | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 |
+
+## Not tested
+
+- Firefox and WebKit (browsers not installed in this environment).
+- The Worker against a real D1 / Wrangler instance (`tests/integration/worker.mjs` needs Wrangler); the list SQL was run against SQLite instead.
+- Real devices, touch scrolling of thumbnails, and screen readers.
+- Very large public galleries (thousands of rows) for `sort=created`, which has no index.
+- Thumbnail behavior on slow CPUs beyond the unit tests of admission and the 4× typing bench.

@@ -1,31 +1,26 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useLatestRequest } from '../hooks/useLatestRequest';
-import { Copy, Download, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
+import { CopyPlus, FileCode2, FolderOpen, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { GalleryCard, GalleryFilters } from './GalleryCard';
+import { collectTags, filterByTag, sortDiagrams, type GallerySort } from '../domain/gallery-view';
 import { deleteLocalDiagram, getLocalDiagram, listLocalDiagrams, type LocalDiagram, type LocalDiagramSummary } from '../utils/local-gallery';
 
 interface LocalGalleryPanelProps {
   currentLocalDiagramId: string | null;
   onLoadDiagram: (diagram: LocalDiagram) => boolean;
+  /** FC4.2: open a copy as a new document, unlinked from the library item. */
+  onReuseDiagram: (diagram: LocalDiagram) => boolean;
   onSaveCurrent: () => Promise<LocalDiagram | null>;
   onDuplicateCurrent: () => Promise<LocalDiagram | null>;
   onLocalDiagramDeleted: (id: string) => void;
   onStatusChange: (message: string) => void;
 }
 
-function formatTimestamp(timestamp: number) {
-  return new Date(timestamp).toLocaleString([], {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
 export function LocalGalleryPanel({
   currentLocalDiagramId,
   onLoadDiagram,
+  onReuseDiagram,
   onSaveCurrent,
   onDuplicateCurrent,
   onLocalDiagramDeleted,
@@ -37,16 +32,20 @@ export function LocalGalleryPanel({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [busyDiagramId, setBusyDiagramId] = useState('');
+  const [sort, setSort] = useState<GallerySort>('updated');
+  const [tag, setTag] = useState('');
 
   const beginRequest = useLatestRequest();
   const submittedQuery = useRef('');
-  const hasItems = items.length > 0;
+  const tags = useMemo(() => collectTags(items, tag), [items, tag]);
+  const visibleItems = useMemo(() => sortDiagrams<LocalDiagramSummary>(filterByTag<LocalDiagramSummary>(items, tag), sort), [items, tag, sort]);
+  const hasItems = visibleItems.length > 0;
   const currentItem = useMemo(
     () => currentLocalDiagramId ? items.find((item) => item.id === currentLocalDiagramId) : null,
     [currentLocalDiagramId, items],
   );
 
-  const emptyMessage = submittedQuery.current
+  const emptyMessage = submittedQuery.current || tag
     ? 'No local diagrams match your search.'
     : 'Local library is empty. Save the current diagram to keep a private browser copy.';
 
@@ -106,16 +105,16 @@ export function LocalGalleryPanel({
     }
   };
 
-  const handleLoadDiagram = async (id: string) => {
+  const handleLoadDiagram = async (id: string, reuse = false) => {
     if (busyDiagramId) return;
     setBusyDiagramId(id);
     const isCurrent = beginRequest();
     try {
       const diagram = await getLocalDiagram(id);
       if (!isCurrent()) return;
-      const loaded = onLoadDiagram(diagram);
+      const loaded = reuse ? onReuseDiagram(diagram) : onLoadDiagram(diagram);
       if (loaded) {
-        onStatusChange(`Loaded "${diagram.title}" from local library`);
+        onStatusChange(reuse ? `Opened a copy of "${diagram.title}"` : `Loaded "${diagram.title}" from local library`);
       }
     } catch (err: any) {
       if (isCurrent()) onStatusChange(err?.message || 'Failed to load local diagram');
@@ -200,6 +199,7 @@ export function LocalGalleryPanel({
             <Search className="h-3.5 w-3.5" />
             Search
           </Button>
+          <GalleryFilters sort={sort} onSortChange={setSort} tag={tag} tags={tags} onTagChange={setTag} />
         </form>
       </section>
 
@@ -212,61 +212,39 @@ export function LocalGalleryPanel({
       {isLoading ? (
         <section className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">Loading local library...</section>
       ) : hasItems ? (
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => (
-            <article key={item.id} className={`fc-surface fc-brand-wash p-3 transition-transform duration-200 hover:-translate-y-1 ${item.id === currentLocalDiagramId ? 'ring-2 ring-primary/35' : ''}`}>
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="min-w-0 break-words text-sm font-semibold tracking-tight">{item.title}</h3>
-                {item.id === currentLocalDiagramId ? <span className="fc-chip bg-primary/12 text-primary">Current</span> : null}
-              </div>
-              <p className="mt-1 min-h-8 break-words text-xs text-muted-foreground">{item.description || 'No description'}</p>
-
-              <pre className="mt-2 max-h-28 overflow-auto rounded-md border bg-background/70 p-2 text-[11px] text-muted-foreground">
-                {item.previewCode}
-              </pre>
-
-              <div className="mt-2 flex flex-wrap gap-1">
-                {item.tags.length > 0 ? item.tags.map((tag) => (
-                  <span key={tag} className="fc-chip bg-primary/12 text-primary">#{tag}</span>
-                )) : <span className="text-[11px] text-muted-foreground">No tags</span>}
-              </div>
-
-              <p className="mt-2 text-[11px] text-muted-foreground">Updated {formatTimestamp(item.updatedAt)}</p>
-
-              <div className="mt-3 grid grid-cols-3 gap-1.5">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="bg-background/85 hover:bg-primary/10"
-                  onClick={() => void handleLoadDiagram(item.id)}
-                  disabled={busyDiagramId === item.id}
-                >
-                  <Download className="h-3 w-3" />
-                  Load
+        <section aria-label="Local diagrams" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visibleItems.map((item) => {
+            const busy = busyDiagramId === item.id;
+            return (
+              <GalleryCard
+                key={item.id}
+                title={item.title}
+                description={item.description}
+                tags={item.tags}
+                updatedAt={item.updatedAt}
+                source={{ code: item.code, config: item.config }}
+                activeTag={tag}
+                onTag={setTag}
+                highlighted={item.id === currentLocalDiagramId}
+                badge={item.id === currentLocalDiagramId ? <span className="fc-chip shrink-0 bg-primary/12 text-primary">Current</span> : null}
+              >
+                <Button size="xs" variant="outline" className="flex-1 bg-background/85 hover:bg-primary/10" title="Open this item; Update Local saves back to it" onClick={() => void handleLoadDiagram(item.id)} disabled={busy}>
+                  <FolderOpen className="h-3 w-3" />
+                  Open
                 </Button>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="bg-background/85 hover:bg-primary/10"
-                  onClick={() => void handleCopyDiagram(item.id)}
-                  disabled={busyDiagramId === item.id}
-                >
-                  <Copy className="h-3 w-3" />
-                  Copy
+                <Button size="xs" variant="outline" className="flex-1 bg-background/85 hover:bg-primary/10" title="Open a copy as a new document" onClick={() => void handleLoadDiagram(item.id, true)} disabled={busy}>
+                  <CopyPlus className="h-3 w-3" />
+                  Use copy
                 </Button>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="bg-background/85 text-destructive hover:bg-destructive/10"
-                  onClick={() => void handleDeleteDiagram(item)}
-                  disabled={busyDiagramId === item.id}
-                >
+                <Button size="icon-xs" variant="outline" className="bg-background/85 hover:bg-primary/10" aria-label={`Copy code of ${item.title}`} title="Copy code" onClick={() => void handleCopyDiagram(item.id)} disabled={busy}>
+                  <FileCode2 className="h-3 w-3" />
+                </Button>
+                <Button size="icon-xs" variant="outline" className="bg-background/85 text-destructive hover:bg-destructive/10" aria-label={`Delete ${item.title}`} title="Delete" onClick={() => void handleDeleteDiagram(item)} disabled={busy}>
                   <Trash2 className="h-3 w-3" />
-                  Delete
                 </Button>
-              </div>
-            </article>
-          ))}
+              </GalleryCard>
+            );
+          })}
         </section>
       ) : (
         <section className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">

@@ -26,7 +26,7 @@ export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png', a
       'secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges',
       'suppressErrorRendering', 'dompurifyConfig', 'themeCSS', 'theme',
       'themeVariables', 'fontFamily', 'htmlLabels', 'flowchart',
-      'arrowMarkerAbsolute',
+      'arrowMarkerAbsolute', 'gantt',
     ],
     theme: isArtTheme(config.theme) ? 'base' as const : config.theme,
     fontFamily,
@@ -35,6 +35,10 @@ export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png', a
     htmlLabels,
     flowchart: style ? { htmlLabels, curve: style.curve } : { htmlLabels },
     arrowMarkerAbsolute: false,
+    // FC4.2: Gantt sizes itself from its container, which is the offscreen
+    // render host (no width), so charts came out cramped. Use Mermaid's own
+    // fallback width instead; the SVG still scales to fit.
+    gantt: { useWidth: 1200 },
   };
 }
 

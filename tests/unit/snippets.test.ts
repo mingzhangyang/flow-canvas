@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  COMMENT_SNIPPET, detectDiagramKind, planInsertion, planStarter, SNIPPETS, snippetsFor, STARTERS,
+  COMMENT_SNIPPET, DIAGRAM_LABELS, detectDiagramKind, planInsertion, SNIPPETS, snippetsFor,
   type EditPlan, type Snippet,
 } from '../../src/editor/snippets';
 import { prepareMermaidSource } from '../../src/utils/mermaid-source';
+import { TEMPLATES } from '../../src/templates/library';
 
 const apply = (doc: string, plan: EditPlan) => doc.slice(0, plan.from) + plan.insert + doc.slice(plan.to);
 const selected = (doc: string, plan: EditPlan) => apply(doc, plan).slice(plan.anchor, plan.head);
@@ -26,7 +27,10 @@ test('the diagram kind comes from the header line', () => {
     ['mindmap\n  root', 'mindmap'],
     ['\n\n  %% a comment\n%% another\n   flowchart TD', 'flowchart'],
     ['---\ntitle: Hello\n---\nsequenceDiagram', 'sequence'],
-    ['journey\ntitle x', null],
+    ['journey\ntitle x', 'journey'],
+    ['architecture-beta\n  service a(server)[A]', 'architecture'],
+    ['architecture\n', null],
+    ['journeyman', null],
     ['graphical', null],
     ['', null],
     ['%% only a comment', null],
@@ -34,17 +38,13 @@ test('the diagram kind comes from the header line', () => {
   for (const [code, kind] of cases) assert.equal(detectDiagramKind(code), kind, JSON.stringify(code));
 });
 
-test('every starter is detected as its kind and renders past the source policy', () => {
-  for (const starter of STARTERS) {
-    assert.equal(detectDiagramKind(starter.code), starter.kind, starter.label);
-    assert.doesNotThrow(() => prepareMermaidSource(starter.code), starter.label);
-  }
-  assert.equal(new Set(STARTERS.map((s) => s.kind)).size, STARTERS.length);
-  assert.deepEqual(Object.keys(SNIPPETS).sort(), STARTERS.map((s) => s.kind).sort());
+test('every kind has a label, snippets and at least one template', () => {
+  assert.deepEqual(Object.keys(SNIPPETS).sort(), Object.keys(DIAGRAM_LABELS).sort());
+  assert.deepEqual([...new Set(TEMPLATES.map((t) => t.kind))].sort(), Object.keys(DIAGRAM_LABELS).sort());
 });
 
-test('every snippet of a kind fits its starter and passes the source policy', () => {
-  for (const starter of STARTERS) {
+test('every snippet of a kind fits that kind\'s templates and passes the source policy', () => {
+  for (const starter of TEMPLATES) {
     for (const snippet of snippetsFor(starter.kind)) {
       const doc = starter.code.trimEnd();
       const plan = planInsertion(doc, doc.length, snippet);
@@ -114,13 +114,4 @@ test('the cursor is clamped to the document', () => {
   const doc = 'flowchart TD\n  A';
   assert.equal(apply(doc, planInsertion(doc, 999, node)), 'flowchart TD\n  A\n  N1[Label]');
   assert.equal(apply(doc, planInsertion(doc, -5, node)), 'flowchart TD\n  N1[Label]\n  A');
-});
-
-test('a starter replaces the whole text and puts the cursor at the end', () => {
-  const starter = STARTERS[1];
-  const doc = 'flowchart TD\nA-->B';
-  const plan = planStarter(doc, starter);
-  assert.equal(apply(doc, plan), starter.code);
-  assert.equal(plan.anchor, starter.code.length);
-  assert.equal(apply('', planStarter('', starter)), starter.code);
 });
