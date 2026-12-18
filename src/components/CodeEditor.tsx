@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { createEditBuffer, EDIT_SYNC_DELAY } from '../editor/edit-buffer';
+import { createEditBuffer } from '../editor/edit-buffer';
 import type { EditorSync } from '../hooks/workspace';
 
 // CodeMirror is ~100 KiB gzip, so it is loaded on demand. The import starts
@@ -14,6 +14,14 @@ function loadEditorModule() {
   return editorModule;
 }
 loadEditorModule().catch(() => {});
+
+type EditorSnapshot = import('../editor/codemirror').EditorSnapshot;
+
+// The editor unmounts when the mobile view switches to Preview, when another
+// side tab opens and across the desktop breakpoint. Its undo history,
+// selection and scroll are kept here for the document they belong to, so
+// coming back does not start a fresh editor. One editor exists at a time.
+let kept: { docKey: symbol; snapshot: EditorSnapshot } | null = null;
 
 interface TextSurface {
   text(): string;
@@ -45,8 +53,8 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
   const latest = useRef({ value, docKey, onCodeChange });
   latest.current = { value, docKey, onCodeChange };
   const shownKey = useRef(docKey);
-  const [buffer] = useState(() => createEditBuffer((text) => latest.current.onCodeChange(text), EDIT_SYNC_DELAY,
-    undefined, sync.setPending));
+  const [buffer] = useState(() => createEditBuffer((text) => latest.current.onCodeChange(text),
+    { onPendingChange: sync.setPending }));
 
   useEffect(() => {
     let active = true;
@@ -73,9 +81,13 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
     const flushWhenHidden = () => {
       if (document.visibilityState === 'hidden') buffer.flush();
     };
+    // beforeunload comes first on a reload or close, before the page starts
+    // unloading; pagehide still covers exits that skip it.
+    window.addEventListener('beforeunload', buffer.flush);
     window.addEventListener('pagehide', buffer.flush);
     document.addEventListener('visibilitychange', flushWhenHidden);
     return () => {
+      window.removeEventListener('beforeunload', buffer.flush);
       window.removeEventListener('pagehide', buffer.flush);
       document.removeEventListener('visibilitychange', flushWhenHidden);
     };
@@ -83,6 +95,7 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
 
   useLayoutEffect(() => {
     let surface: TextSurface | null = null;
+    let keep = () => {};
     if (status === 'ready' && hostRef.current && moduleRef.current) {
       const editor = moduleRef.current.createMermaidEditor({
         parent: hostRef.current,
@@ -92,8 +105,12 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
         label: LABEL,
         describedBy: hintId,
         placeholderText: PLACEHOLDER,
+        restore: kept?.docKey === latest.current.docKey ? kept.snapshot : undefined,
       });
+      kept = null;
       surface = editor;
+      const docKey = latest.current.docKey;
+      keep = () => { kept = { docKey, snapshot: editor.snapshot() }; };
     } else if (status === 'failed' && textareaRef.current) {
       const textarea = textareaRef.current;
       textarea.value = latest.current.value;
@@ -105,6 +122,7 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
     surfaceRef.current = surface;
     return () => {
       buffer.flush();
+      keep();
       surfaceRef.current = null;
       surface.destroy();
     };
@@ -112,6 +130,11 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
 
   // Text from outside: a new document resets the editor, a same-document
   // change is applied unless the editor holds newer, unsynced text.
+  // Contract: every writer of the draft goes through the workspace
+  // controller, whose reads flush this editor first, so pending text is
+  // committed before an outside change lands and is never silently lost. A
+  // future writer (for example FC5's AI insert) must do the same; a change
+  // that bypassed the flush would be overwritten here by the next flush.
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
     if (!surface) return;

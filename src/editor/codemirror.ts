@@ -1,10 +1,10 @@
 // The only module that loads CodeMirror at runtime. components/CodeEditor.tsx
 // reaches it through a dynamic import so the editor stays out of the entry chunk.
-import { Annotation, EditorState, type Extension } from '@codemirror/state';
+import { Annotation, EditorState, type Extension, type StateEffect } from '@codemirror/state';
 import {
   EditorView, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, placeholder,
 } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { classHighlighter } from '@lezer/highlight';
@@ -19,6 +19,14 @@ export interface MermaidEditorOptions {
   label: string;
   describedBy: string;
   placeholderText: string;
+  /** State kept by snapshot() from an earlier editor on the same document. */
+  restore?: EditorSnapshot;
+}
+
+/** Text, selection, undo history and scroll position, kept across a remount. */
+export interface EditorSnapshot {
+  readonly state: unknown;
+  readonly scroll: StateEffect<unknown>;
 }
 
 export interface MermaidEditor {
@@ -28,6 +36,7 @@ export interface MermaidEditor {
   /** Replaces the text inside the same document, keeping undo history. */
   replace(doc: string): void;
   focus(): void;
+  snapshot(): EditorSnapshot;
   destroy(): void;
 }
 
@@ -107,7 +116,12 @@ function extensions(options: MermaidEditorOptions): Extension[] {
 
 export function createMermaidEditor(options: MermaidEditorOptions): MermaidEditor {
   const stateFor = (doc: string) => EditorState.create({ doc, extensions: extensions(options) });
-  const view = new EditorView({ state: stateFor(options.doc), parent: options.parent });
+  // The kept state is rebuilt through JSON with this editor's extensions, so
+  // its listeners call this editor's callbacks, not the destroyed one's.
+  const restored = options.restore
+    && EditorState.fromJSON(options.restore.state, { extensions: extensions(options) }, { history: historyField });
+  const view = new EditorView({ state: restored || stateFor(options.doc), parent: options.parent });
+  if (restored) view.dispatch({ effects: options.restore!.scroll });
 
   return {
     text: () => view.state.doc.toString(),
@@ -118,6 +132,7 @@ export function createMermaidEditor(options: MermaidEditorOptions): MermaidEdito
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: doc }, annotations: external.of(true) });
     },
     focus: () => view.focus(),
+    snapshot: () => ({ state: view.state.toJSON({ history: historyField }), scroll: view.scrollSnapshot() }),
     destroy: () => view.destroy(),
   };
 }
