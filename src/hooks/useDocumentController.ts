@@ -40,6 +40,18 @@ export function useDocumentController(
     }
   };
 
+  // FC3.3: a starter for a document that already has text opens as a new
+  // document, like an example. Returns false for a blank document, which takes
+  // the starter in place (one undo step, nothing to lose).
+  const handleOpenStarter = (label: string, code: string) => {
+    if (!readDraft().code.trim()) return false;
+    if (!confirmDiscardChanges(`starting a new ${label.toLowerCase()} diagram`)) return true;
+    commitDraft(openDocument(code, readDraft().mermaidConfig));
+    activateCodeTab();
+    focusMobileEditor();
+    return true;
+  };
+
   const handleCodeChange = (value: string) => {
     commitDraft(editCode(readDraft(), value));
   };
@@ -166,7 +178,7 @@ export function useDocumentController(
   };
 
   return {
-    ...files, isPublishingToGallery, handlePublishToGallery, handleExampleChange, handleCodeChange,
+    ...files, isPublishingToGallery, handlePublishToGallery, handleExampleChange, handleOpenStarter, handleCodeChange,
     handleMermaidConfigChange, handleLoadFromLocalLibrary, handleSaveToLocalLibrary, handleLocalDiagramDeleted,
   };
 }

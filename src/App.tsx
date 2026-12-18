@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { EXAMPLES } from './examples';
 import { EditorPanel, type EditorTab } from './components/EditorPanel';
 import { type MobileView } from './components/MobileTopBar';
-import { AppLayout } from './components/AppLayout';
+import { AppLayout, useIsDesktop } from './components/AppLayout';
+import { createEditorCommands, type EditorCommand } from './editor/commands';
+import { useViewState } from './hooks/useViewState';
 import { GalleryPage } from './components/GalleryPage';
 import { InfoPage } from './components/InfoPage';
 import { useDocumentController } from './hooks/useDocumentController';
@@ -10,9 +12,13 @@ import { useWorkspaceController } from './hooks/useWorkspaceController';
 import { getInitialDarkMode, persistDarkMode } from './utils/persistence';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<EditorTab>('code');
+  // FC3.3: the side tab and mobile view come back from the last visit.
+  const viewStore = useViewState();
+  const [activeTab, setActiveTab] = useState<EditorTab>(viewStore.initial.sideTab);
   const [isDark, setIsDark] = useState(() => getInitialDarkMode());
-  const [mobileView, setMobileView] = useState<MobileView>('preview');
+  const [mobileView, setMobileView] = useState<MobileView>(viewStore.initial.mobileView);
+  const [editorCommands] = useState(createEditorCommands);
+  const isDesktop = useIsDesktop();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [galleryStatus, setGalleryStatus] = useState('');
 
@@ -35,9 +41,21 @@ export default function App() {
     handleSaveFile,
     handleSaveAsFile,
     handleCopyShareLink,
-    handleExampleChange, handleCodeChange, handleMermaidConfigChange, handleLoadFromLocalLibrary,
+    handleExampleChange, handleOpenStarter, handleCodeChange, handleMermaidConfigChange, handleLoadFromLocalLibrary,
     handleSaveToLocalLibrary, handleLocalDiagramDeleted, handlePublishToGallery, isPublishingToGallery,
   } = useDocumentController(documentActions, feedback);
+
+  useEffect(() => viewStore.save({ sideTab: activeTab }), [viewStore, activeTab]);
+  useEffect(() => viewStore.save({ mobileView }), [viewStore, mobileView]);
+
+  // FC3.3: menus and shortcuts reach the editor through one channel. The code
+  // is shown first; when the editor is not mounted yet, the command waits for it.
+  const handleEditorCommand = useCallback((command: EditorCommand) => {
+    setActiveTab('code');
+    if (!isDesktop) setMobileView('editor');
+    editorCommands.run(command);
+  }, [isDesktop, editorCommands]);
+  const focusCode = useCallback(() => handleEditorCommand({ kind: 'focus' }), [handleEditorCommand]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
@@ -111,6 +129,12 @@ export default function App() {
       code={code}
       docKey={lineage}
       editorSync={editorSync}
+      editorCommands={editorCommands}
+      onEditorCommand={handleEditorCommand}
+      onStarter={(starter, inPlace) => {
+        if (!handleOpenStarter(starter.label, starter.code)) handleEditorCommand(inPlace);
+      }}
+      wrapEditor={!isDesktop}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
       mermaidConfig={mermaidConfig}
@@ -197,6 +221,8 @@ export default function App() {
         editorSync={editorSync}
         onCopyShareLink={handleCopyShareLink}
         shareStatus={shareStatus}
+        viewStore={viewStore}
+        onFocusCode={focusCode}
       />
     </>
   );

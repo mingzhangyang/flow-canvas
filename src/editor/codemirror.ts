@@ -1,14 +1,15 @@
 // The only module that loads CodeMirror at runtime. components/CodeEditor.tsx
 // reaches it through a dynamic import so the editor stays out of the entry chunk.
-import { Annotation, EditorState, type Extension, type StateEffect } from '@codemirror/state';
+import { Annotation, EditorSelection, EditorState, type Extension, type StateEffect } from '@codemirror/state';
 import {
   EditorView, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, placeholder,
 } from '@codemirror/view';
-import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, undo } from '@codemirror/commands';
 import { bracketMatching, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { classHighlighter } from '@lezer/highlight';
 import { mermaidStreamParser } from './mermaid-tokens';
+import type { EditPlan } from './commands';
 
 export interface MermaidEditorOptions {
   parent: HTMLElement;
@@ -21,6 +22,8 @@ export interface MermaidEditorOptions {
   label: string;
   describedBy: string;
   placeholderText: string;
+  /** FC3.3: wrap long lines (small screens). */
+  wrap?: boolean;
   /** State kept by snapshot() from an earlier editor on the same document. */
   restore?: EditorSnapshot;
 }
@@ -37,6 +40,12 @@ export interface MermaidEditor {
   reset(doc: string): void;
   /** Replaces the text inside the same document, keeping undo history. */
   replace(doc: string): void;
+  /** The main cursor position. */
+  head(): number;
+  /** FC3.3: a user edit (snippet or starter) as its own undo step, then focus. */
+  apply(plan: EditPlan): void;
+  undo(): void;
+  redo(): void;
   focus(): void;
   snapshot(): EditorSnapshot;
   destroy(): void;
@@ -92,6 +101,7 @@ function extensions(options: MermaidEditorOptions): Extension[] {
     mermaid,
     syntaxHighlighting(classHighlighter),
     placeholder(options.placeholderText),
+    options.wrap ? EditorView.lineWrapping : [],
     // App shortcuts (Mod-S, Shift-Mod-S, Mod-O, Mod-N, Shift-Mod-C) are not
     // bound here, so they reach the window listener. Escape then Tab leaves the
     // editor (CodeMirror's tab-focus escape).
@@ -138,6 +148,21 @@ export function createMermaidEditor(options: MermaidEditorOptions): MermaidEdito
     replace(doc) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: doc }, annotations: external.of(true) });
     },
+    head: () => view.state.selection.main.head,
+    apply(plan) {
+      // Not marked external: it is the user's edit, so it syncs like typing
+      // and stays in the undo history, isolated from the keys around it.
+      view.dispatch({
+        changes: { from: plan.from, to: plan.to, insert: plan.insert },
+        selection: EditorSelection.single(plan.anchor, plan.head),
+        annotations: isolateHistory.of('full'),
+        scrollIntoView: true,
+        userEvent: 'input.paste',
+      });
+      view.focus();
+    },
+    undo: () => { undo(view); },
+    redo: () => { redo(view); },
     focus: () => view.focus(),
     snapshot: () => ({ state: view.state.toJSON({ history: historyField }), scroll: view.scrollSnapshot() }),
     destroy: () => view.destroy(),

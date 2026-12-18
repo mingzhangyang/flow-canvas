@@ -67,6 +67,8 @@ const owned: Array<[string, RegExp, string[]]> = [
   ['Web Storage', /\b(?:localStorage|sessionStorage)\b/, ['utils/persistence.ts']],
   ['IndexedDB', /\bindexedDB\b/, ['utils/local-gallery.ts']],
   ['history writes', /history\.(?:pushState|replaceState)/, ['hooks/useWorkspaceController.ts']],
+  // FC3.3: one module enters and leaves the browser's full screen.
+  ['Fullscreen API', /\b(?:requestFullscreen|exitFullscreen)\b/, ['components/AppLayout.tsx']],
   // FC3.1: CodeMirror is loaded at runtime by one module; the tokenizer uses types only.
   ['CodeMirror runtime import', /^\s*import\s+(?!type\b)[^'"]*?from\s+['"]@(?:codemirror|lezer)\//m, ['editor/codemirror.ts']],
   ['CodeMirror type import', /^\s*import\s+type\b[^'"]*?from\s+['"]@(?:codemirror|lezer)\//m, ['editor/mermaid-tokens.ts']],
@@ -129,10 +131,13 @@ test('server code and client UI do not import each other', () => {
 });
 
 // App reads the theme preference, the workspace contract imports types only,
-// and the controller hooks own drafts, share links and history.
+// the controller hooks own drafts, share links and history, and the view-state
+// hook owns the restored layout (FC3.3).
 test('only App, the workspace contract and controller hooks reach persistence', () => {
   const importers = [...graph].filter(([, deps]) => deps.includes('utils/persistence.ts')).map(([file]) => file).sort();
-  assert.deepEqual(importers, ['App.tsx', 'hooks/useEditorFileActions.ts', 'hooks/useWorkspaceController.ts', 'hooks/workspace.ts']);
+  assert.deepEqual(importers, [
+    'App.tsx', 'hooks/useEditorFileActions.ts', 'hooks/useViewState.ts', 'hooks/useWorkspaceController.ts', 'hooks/workspace.ts',
+  ]);
 });
 
 test('the viewer displays and delegates export without rendering or downloading itself', () => {
@@ -162,6 +167,19 @@ test('the edit buffer and the tokenizer stay free of React, DOM and I/O', () => 
   for (const file of ['editor/edit-buffer.ts', 'editor/mermaid-tokens.ts']) {
     assert.deepEqual(graph.get(file), [], file);
     assert.doesNotMatch(code(files.get(file)!), /from\s+['"]react|\bwindow\.|\bdocument\.|\bfetch\(|localStorage/, file);
+  }
+});
+
+// FC3.3: snippets and the command channel are listed and planned in the entry
+// bundle, so they must not pull CodeMirror in, and they stay unit-testable.
+test('snippets and editor commands stay free of React, DOM, I/O and CodeMirror', () => {
+  // The snippet data is a chunk of its own: only the loader imports it, dynamically.
+  const importers = [...files].filter(([, text]) => /['"][./]*(?:editor\/)?snippets['"]/.test(code(text))).map(([file]) => file).sort();
+  assert.deepEqual(importers, ['editor/snippet-loader.ts']);
+  assert.deepEqual(graph.get('editor/snippets.ts'), ['editor/commands.ts']);
+  assert.deepEqual(graph.get('editor/commands.ts'), []);
+  for (const file of ['editor/snippets.ts', 'editor/commands.ts', 'editor/snippet-loader.ts', 'utils/view-shortcuts.ts']) {
+    assert.doesNotMatch(code(files.get(file)!), /from\s+['"](?:react|@codemirror|@lezer)|\bwindow\.|\bdocument\.|\bfetch\(|localStorage/, file);
   }
 });
 

@@ -1,5 +1,7 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { ChevronRight, FilePlus2, FolderOpen, Info, Library, Menu, Moon, Save, Share2, Sparkles, Sun } from 'lucide-react';
+import {
+  ChevronRight, FilePlus2, FolderOpen, Info, Library, Menu, Moon, Redo2, Save, Share2, SquarePlus, Sparkles, Sun, Undo2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type MermaidRenderConfig } from '../config/mermaid-config';
@@ -8,6 +10,10 @@ import { ConfigPanel } from './ConfigPanel';
 import { LocalGalleryPanel } from './LocalGalleryPanel';
 import { type LocalDiagram } from '../utils/local-gallery';
 import type { EditorSync } from '../hooks/workspace';
+import type { EditorCommand, EditorCommands } from '../editor/commands';
+import { loadSnippets } from '../editor/snippet-loader';
+
+type SnippetModule = Awaited<ReturnType<typeof loadSnippets>>;
 
 export type EditorTab = 'code' | 'config' | 'local';
 
@@ -20,6 +26,13 @@ interface EditorPanelProps {
   code: string;
   docKey: symbol;
   editorSync: EditorSync;
+  editorCommands: EditorCommands;
+  /** FC3.3: shows the code, then runs the command in the editor. */
+  onEditorCommand: (command: EditorCommand) => void;
+  /** FC3.3: a starter. A blank document runs the command; otherwise App opens it as a new document. */
+  onStarter: (starter: { label: string; code: string }, inPlace: EditorCommand) => void;
+  /** FC3.3: wrap long lines (small screens). */
+  wrapEditor: boolean;
   activeTab: EditorTab;
   setActiveTab: Dispatch<SetStateAction<EditorTab>>;
   mermaidConfig: MermaidRenderConfig;
@@ -55,6 +68,10 @@ export function EditorPanel({
   code,
   docKey,
   editorSync,
+  editorCommands,
+  onEditorCommand,
+  onStarter,
+  wrapEditor,
   activeTab,
   setActiveTab,
   mermaidConfig,
@@ -87,6 +104,17 @@ export function EditorPanel({
 }: EditorPanelProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isExamplesOpen, setIsExamplesOpen] = useState(false);
+  const [isInsertOpen, setIsInsertOpen] = useState(false);
+  // FC3.3: the snippet chunk loads when a menu opens, before Insert is expanded.
+  const [snippets, setSnippets] = useState<SnippetModule | 'failed' | null>(null);
+  const anyMenuOpen = isMenuOpen || isMobileMenuOpen;
+  // A failed load is retried the next time a menu opens.
+  useEffect(() => {
+    if (!anyMenuOpen) return;
+    let active = true;
+    loadSnippets().then((module) => { if (active) setSnippets(module); }, () => { if (active) setSnippets('failed'); });
+    return () => { active = false; };
+  }, [anyMenuOpen]);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const mobileSheetRef = useRef<HTMLDivElement | null>(null);
   const previousFocusedElementRef = useRef<HTMLElement | null>(null);
@@ -103,6 +131,7 @@ export function EditorPanel({
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsMenuOpen(false);
         setIsExamplesOpen(false);
+        setIsInsertOpen(false);
       }
     };
 
@@ -123,6 +152,7 @@ export function EditorPanel({
         setIsMenuOpen(false);
         onMobileMenuOpenChange(false);
         setIsExamplesOpen(false);
+        setIsInsertOpen(false);
       }
     };
 
@@ -197,12 +227,25 @@ export function EditorPanel({
   const closeDesktopMenu = () => {
     setIsMenuOpen(false);
     setIsExamplesOpen(false);
+    setIsInsertOpen(false);
   };
 
   const closeMobileMenu = () => {
     onMobileMenuOpenChange(false);
     setIsExamplesOpen(false);
+    setIsInsertOpen(false);
   };
+
+  // The command decides where focus goes (an insert focuses the editor), so
+  // closing the mobile sheet must not move it back to the menu button.
+  const runCommand = (command: EditorCommand, onDone: () => void) => {
+    previousFocusedElementRef.current = null;
+    onDone();
+    onEditorCommand(command);
+  };
+
+  const loaded = snippets && snippets !== 'failed' ? snippets : null;
+  const kind = loaded?.detectDiagramKind(code) ?? null;
 
   const renderMenuItems = (onDone: () => void, mobile = false) => {
     const rowClass = mobile
@@ -213,9 +256,25 @@ export function EditorPanel({
     const sectionClass = 'space-y-2';
     const sectionLabelClass = 'px-1 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground/70';
     const iconClass = 'h-4 w-4 text-primary';
+    const subLabelClass = 'px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80';
 
     return (
       <div className="flex flex-col gap-4">
+        {mobile ? (
+          <section className={sectionClass} aria-label="Edit actions">
+            <p className={sectionLabelClass}>Edit</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="ghost" size="sm" className={tileClass} onClick={() => runCommand({ kind: 'undo' }, onDone)}>
+                <Undo2 className={iconClass} />
+                Undo
+              </Button>
+              <Button variant="ghost" size="sm" className={tileClass} onClick={() => runCommand({ kind: 'redo' }, onDone)}>
+                <Redo2 className={iconClass} />
+                Redo
+              </Button>
+            </div>
+          </section>
+        ) : null}
         <section className={sectionClass} aria-label="File actions">
           <p className={sectionLabelClass}>File</p>
           <div className="grid grid-cols-2 gap-2">
@@ -270,6 +329,64 @@ export function EditorPanel({
 
         <section className={sectionClass} aria-label="Tools">
           <p className={sectionLabelClass}>Tools</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={rowClass}
+            aria-expanded={isInsertOpen}
+            onClick={() => setIsInsertOpen((prev) => !prev)}
+          >
+            <SquarePlus className="h-4 w-4 text-primary" />
+            Insert
+            <ChevronRight className={`ml-auto h-3.5 w-3.5 transition-transform ${isInsertOpen ? 'rotate-90' : ''}`} />
+          </Button>
+          {isInsertOpen ? (
+            <div className={`ml-3 space-y-1 border-l border-border/70 pl-2`}>
+              {loaded ? (
+                <>
+                  <section aria-label={kind ? `${loaded.DIAGRAM_LABELS[kind]} syntax` : 'Syntax'}>
+                    <p className={subLabelClass}>{kind ? `Syntax · ${loaded.DIAGRAM_LABELS[kind]}` : 'Syntax'}</p>
+                    {loaded.snippetsFor(kind).map((snippet) => (
+                      <Button
+                        key={snippet.label}
+                        variant="ghost"
+                        size="sm"
+                        className={subRowClass}
+                        onClick={() => runCommand(loaded.snippetCommand(snippet), onDone)}
+                      >
+                        {snippet.label}
+                      </Button>
+                    ))}
+                  </section>
+                  <section aria-label="New diagram">
+                    <p className={subLabelClass}>New diagram</p>
+                    {code.trim() ? (
+                      <p className="px-3 pb-1 text-[11px] text-muted-foreground">Opens as a new document, like Examples.</p>
+                    ) : null}
+                    {loaded.STARTERS.map((starter) => (
+                      <Button
+                        key={starter.kind}
+                        variant="ghost"
+                        size="sm"
+                        className={subRowClass}
+                        onClick={() => {
+                          previousFocusedElementRef.current = null;
+                          onDone();
+                          onStarter(starter, loaded.starterCommand(starter));
+                        }}
+                      >
+                        {starter.label}
+                      </Button>
+                    ))}
+                  </section>
+                </>
+              ) : (
+                <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+                  {snippets === 'failed' ? 'Insert could not be loaded. Check your connection and reopen the menu.' : 'Loading…'}
+                </p>
+              )}
+            </div>
+          ) : null}
           <Button variant="ghost" size="sm" className={rowClass} onClick={() => setIsExamplesOpen((prev) => !prev)}>
             <Sparkles className="h-4 w-4 text-primary" />
             Examples
@@ -332,7 +449,7 @@ export function EditorPanel({
             <Menu className="h-4 w-4" />
           </Button>
           {isMenuOpen ? (
-            <div className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-3xl border border-border/70 bg-popover/92 p-3 shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82">
+            <div data-testid="desktop-menu" data-menu-open="" className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-3xl border border-border/70 bg-popover/92 p-3 shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82">
               {renderMenuItems(closeDesktopMenu)}
             </div>
           ) : null}
@@ -350,7 +467,14 @@ export function EditorPanel({
         </div>
 
         <TabsContent value="code" className="flex-grow m-0 p-0 h-full min-h-0">
-          <CodeEditor value={code} docKey={docKey} onCodeChange={onCodeChange} sync={editorSync} />
+          <CodeEditor
+            value={code}
+            docKey={docKey}
+            onCodeChange={onCodeChange}
+            sync={editorSync}
+            commands={editorCommands}
+            wrap={wrapEditor}
+          />
         </TabsContent>
 
         <TabsContent value="config" className="flex-grow m-0 p-4 overflow-auto">
@@ -384,6 +508,7 @@ export function EditorPanel({
         }`}
         role="dialog"
         aria-modal="true"
+        data-menu-open={isMobileMenuOpen ? '' : undefined}
         aria-label="Editor actions"
       >
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted-foreground/30" />

@@ -1,12 +1,26 @@
-import { type FC, useCallback, useEffect, useRef, useState } from 'react';
+import { type FC, type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
-import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, Download, Expand, FileImage, Link2, Shrink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DiagramDocument } from './domain/document';
 import { HINT_AT, type PreviewState, type PreviewTiming } from './utils/preview';
 import { getSvgDimensions } from './utils/svg-dimensions';
 import { svgBlob } from './utils/diagram-export';
 import { useDiagramExport } from './hooks/useDiagramExport';
+import type { ViewStore } from './hooks/useViewState';
+import { ZOOM_MAX, ZOOM_MIN } from './domain/view-state';
+
+/** FC3.3: what the app's shortcuts can do with the mounted preview. */
+export interface PreviewControls {
+  zoomIn(): void;
+  zoomOut(): void;
+  fit(): void;
+  focus(): void;
+  /** FC3.3: after entering or leaving full screen, focus stays on its toggle. */
+  focusFullscreenToggle(): void;
+  /** Whether an element is inside the preview (viewport or its controls). */
+  contains(element: Element | null): boolean;
+}
 
 interface MermaidViewerProps {
   draft: DiagramDocument;
@@ -16,20 +30,40 @@ interface MermaidViewerProps {
   onRenderNow: () => void;
   onCopyShareLink: () => void;
   shareStatus: string;
+  /** FC3.3: the zoom mode is read from and saved to the view state. */
+  viewStore: ViewStore;
+  controlsRef: MutableRefObject<PreviewControls | null>;
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
 }
 
 // The editor's Mod-Enter: Cmd on Apple platforms, Ctrl elsewhere.
 const RENDER_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+Enter' : 'Control+Enter';
 
 const RESIZE_FIT_DEBOUNCE_MS = 120;
+const roundScale = (scale: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(scale * 1000) / 1000));
+const controlClass = 'rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm pointer-coarse:size-10';
 
-const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderNow, onCopyShareLink, shareStatus }) => {
+/** FC3.3: user gestures that make the zoom manual. */
+export function useZoomMode(viewStore: ViewStore) {
+  // Read at mount: the viewer remounts on the mobile switch and full screen.
+  const [initial] = useState(() => viewStore.current().zoom);
+  const mode = useRef<'fit' | 'manual'>(initial === 'fit' ? 'fit' : 'manual');
+  // A saved scale is applied to the first image instead of fitting it.
+  const restore = useRef(typeof initial === 'number' ? initial : null);
+  return { mode, restore };
+}
+
+const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode> }> = ({
+  draft, preview, timing, onRenderNow, onCopyShareLink, shareStatus, viewStore, controlsRef, fullscreen, onToggleFullscreen, zoom,
+}) => {
   const renderRequested = timing.requested;
   const displayed = preview.phase === 'ready' ? preview.result
     : preview.phase === 'empty' ? null : preview.last;
   const svgCode = displayed?.svg;
   const error = preview.phase === 'failed' ? preview.error : '';
   const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
+  const zoomMode = zoom.mode;
   const [actionStatus, setActionStatus] = useState('');
   const diagramRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -56,10 +90,10 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderN
   // useControls creates fresh callbacks on every React render. Refresh the
   // controls without restarting auto-fit or the ResizeObserver on metadata,
   // export status, or other unrelated viewer updates.
-  const fitControlsRef = useRef({ zoomToElement, centerView });
+  const fitControlsRef = useRef({ zoomToElement, centerView, zoomIn, zoomOut });
   useEffect(() => {
-    fitControlsRef.current = { zoomToElement, centerView };
-  }, [zoomToElement, centerView]);
+    fitControlsRef.current = { zoomToElement, centerView, zoomIn, zoomOut };
+  }, [zoomToElement, centerView, zoomIn, zoomOut]);
 
   const fitToView = useCallback(() => {
     const { zoomToElement, centerView } = fitControlsRef.current;
@@ -70,15 +104,68 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderN
     }
   }, []);
 
+  // FC3.3: Fit (button or Alt+0) returns to fit mode; zooming or panning
+  // makes the zoom manual, and renders then keep it.
+  const fitAction = useCallback(() => {
+    zoomMode.current = 'fit';
+    zoom.restore.current = null;
+    viewStore.saveZoom('fit');
+    fitToView();
+  }, [zoomMode, zoom.restore, viewStore, fitToView]);
+  const zoomBy = useCallback((direction: 'in' | 'out') => {
+    zoomMode.current = 'manual';
+    zoom.restore.current = null;
+    const { zoomIn, zoomOut } = fitControlsRef.current;
+    if (direction === 'in') zoomIn();
+    else zoomOut();
+  }, [zoomMode, zoom.restore]);
+
+  // A different document (New, Open, an example, a library or shared
+  // diagram) starts fitted: a zoom chosen for one diagram can leave another
+  // tiny, huge or off screen. Edits of the same document keep it.
+  const lineage = draft.lineage;
+  const shownLineage = useRef(lineage);
   useEffect(() => {
-    // Auto-fit rendered SVG into viewport after DOM updates.
+    if (shownLineage.current === lineage) return;
+    shownLineage.current = lineage;
+    if (zoomMode.current === 'fit') return;
+    zoomMode.current = 'fit';
+    zoom.restore.current = null;
+    viewStore.saveZoom('fit');
+    fitToView();
+  }, [lineage, zoomMode, zoom.restore, viewStore, fitToView]);
+
+  const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const api: PreviewControls = {
+      zoomIn: () => zoomBy('in'),
+      zoomOut: () => zoomBy('out'),
+      fit: fitAction,
+      focus: () => viewportRef.current?.focus(),
+      focusFullscreenToggle: () => fullscreenButtonRef.current?.focus(),
+      contains: (element) => !!element && !!viewportRef.current?.parentElement?.contains(element),
+    };
+    controlsRef.current = api;
+    return () => {
+      if (controlsRef.current === api) controlsRef.current = null;
+    };
+  }, [controlsRef, zoomBy, fitAction]);
+
+  useEffect(() => {
+    // Auto-fit rendered SVG into viewport after DOM updates, unless the user
+    // chose a zoom. A restored scale is applied to the first image.
     if (currentImage) {
       const timer = setTimeout(() => {
-        fitToView();
+        if (zoomMode.current === 'fit') fitToView();
+        else if (zoom.restore.current !== null) {
+          fitControlsRef.current.centerView(zoom.restore.current, 0);
+          zoom.restore.current = null;
+        }
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [currentImage, fitToView]);
+  }, [currentImage, fitToView, zoomMode, zoom.restore]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -89,7 +176,7 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderN
         window.clearTimeout(resizeTimerRef.current);
       }
       resizeTimerRef.current = window.setTimeout(() => {
-        fitToView();
+        if (zoomMode.current === 'fit') fitToView();
       }, RESIZE_FIT_DEBOUNCE_MS);
     });
 
@@ -102,7 +189,7 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderN
         resizeTimerRef.current = null;
       }
     };
-  }, [currentImage, fitToView]);
+  }, [currentImage, fitToView, zoomMode]);
 
   useEffect(() => {
     if (!actionStatus) return;
@@ -178,32 +265,47 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderN
             <Button
               variant="ghost"
               size="icon-sm"
-              className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-              onClick={() => zoomOut()}
+              className={controlClass}
+              onClick={() => zoomBy('out')}
               aria-label="Zoom out"
-              title="Zoom Out"
+              aria-keyshortcuts="Alt+-"
+              title="Zoom Out (Alt+-)"
             >
               <ZoomOut className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
               size="icon-sm"
-              className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-              onClick={() => zoomIn()}
+              className={controlClass}
+              onClick={() => zoomBy('in')}
               aria-label="Zoom in"
-              title="Zoom In"
+              aria-keyshortcuts="Alt+="
+              title="Zoom In (Alt+=)"
             >
               <ZoomIn className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
               size="icon-sm"
-              className="rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-              onClick={fitToView}
+              className={controlClass}
+              onClick={fitAction}
               aria-label="Fit diagram to view"
-              title="Fit to View"
+              aria-keyshortcuts="Alt+0"
+              title="Fit to View (Alt+0)"
             >
               <Maximize className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={controlClass}
+              ref={fullscreenButtonRef}
+              onClick={onToggleFullscreen}
+              aria-label={fullscreen ? 'Exit full screen' : 'Full screen preview'}
+              aria-keyshortcuts="Alt+Enter"
+              title={fullscreen ? 'Exit Full Screen (Esc)' : 'Full Screen (Alt+Enter)'}
+            >
+              {fullscreen ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
             </Button>
           </div>
 
@@ -247,7 +349,14 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderN
         </div>
       </div>
 
-      <div ref={viewportRef} data-testid="preview-viewport" className="absolute inset-0 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing">
+      <div
+        ref={viewportRef}
+        data-testid="preview-viewport"
+        tabIndex={-1}
+        role="region"
+        aria-label="Diagram preview"
+        className="absolute inset-0 w-full h-full overflow-hidden cursor-grab outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset active:cursor-grabbing"
+      >
         <TransformComponent
           wrapperClass="w-full h-full"
           wrapperStyle={{ width: '100%', height: '100%' }}
@@ -282,7 +391,13 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderN
 };
 
 export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
-  const { preview, timing } = props;
+  const { preview, timing, viewStore } = props;
+  const zoom = useZoomMode(viewStore);
+  const zoomMode = zoom.mode;
+  const markManual = useCallback(() => {
+    zoomMode.current = 'manual';
+    zoom.restore.current = null;
+  }, [zoomMode, zoom.restore]);
   const renderRequested = timing.requested;
   // Nothing renders while paused, unless Render now was pressed.
   const isGenerating = preview.phase === 'pending' && (!timing.paused || renderRequested);
@@ -307,8 +422,15 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
         maxScale={10}
         centerOnInit={true}
         limitToBounds={false}
+        onWheelStart={markManual}
+        onPinchStart={markManual}
+        onPanning={markManual}
+        onZoomStart={markManual}
+        onTransform={(_, state) => {
+          if (zoomMode.current === 'manual') viewStore.saveZoom(roundScale(state.scale));
+        }}
       >
-        <ViewerInner {...props} />
+        <ViewerInner {...props} zoom={zoom} />
       </TransformWrapper>
     </div>
   );

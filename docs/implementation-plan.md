@@ -55,6 +55,7 @@ This document converts the review findings into an executable plan and tracks wh
 
 - [x] FC3.1 — [Replace the textarea with CodeMirror 6 and stop re-rendering the app on every keystroke](fc3.1-codemirror-editor.md). The plan below is kept as written; results and differences are in the linked document.
 - [x] FC3.2 — [Keep typing responsive while large diagrams render](fc3.2-large-diagrams.md): adaptive render delay, start gate, paused preview for very slow diagrams, large-render hint. The [plan](#fc32-plan--keep-typing-responsive-while-large-diagrams-render) is kept as written; results and differences are in the linked document.
+- [x] FC3.3 — [Editing workflow and mobile](fc3.3-editing-workflow.md): saved split width, mobile editing, quick insert, view shortcuts, full-screen preview and restored view. The [plan](#fc33-plan--editing-workflow-and-mobile) is kept as written; results and differences are in the linked document. Real-device and screen-reader testing remain open. The entry bundle ended at +3.73 KiB gzip, over the ≤ 3 KiB target; this was recorded and accepted in the PR #16 review (see the note under the plan's acceptance criteria).
 
 ### FC3.1 plan — CodeMirror 6 editor
 
@@ -304,3 +305,151 @@ Existing specs pass unchanged in intent. Waits on large diagrams go through `wai
 - **Mod-Enter replaces CodeMirror's `insertBlankLine`.** It is documented in the README.
 - **The `getBBox` stub depends on Mermaid internals.** If an upgrade stops calling `getBBox`, the calibration check in step 1 fails loudly rather than letting tests pass without blocking.
 - **Benchmark comparability.** Timing depends on the host, so both revisions run on one host one after the other, as in FC3.1.
+
+### FC3.3 plan — Editing workflow and mobile
+
+Baseline `ad56eb7` (FC3.2, PR #15). Entry bundle 174.74 KiB gzip on this host.
+
+#### Baseline
+
+What `main` does today, item by item:
+
+1. **Desktop split.** The handle between editor and preview can be dragged, but the width is lost on reload. The panels are also sized with numbers (`defaultSize={35}`, `minSize={20}`). In `react-resizable-panels` 4, numbers mean pixels, not percentages. The 35/65 start only looks right because the library normalizes the two defaults, and the editor can be dragged down to 20 px.
+2. **Mobile editing.** Code and Preview are separate views. Switching keeps the undo history, selection and scroll (FC3.1 follow-up). Nothing else is tuned for phones:
+   - long lines scroll sideways;
+   - the on-screen keyboard can cover the bottom of the editor on Android, because the layout keeps its full height;
+   - the Code/Preview buttons are about 28 px tall;
+   - a syntax error is invisible while the Code view is open;
+   - Android keyboards have no undo key, and there is no undo outside the keyboard.
+3. **Quick insert.** There is none. The only source of ready-made text is Examples, which replaces the whole document with a new one (new lineage, discard prompt, undo history cleared).
+4. **Shortcuts.** File, share, editor and Render now (Mod-Enter) shortcuts exist. Zoom in, zoom out, fit and switching between code and preview have none.
+5. **Full-screen preview.** None.
+6. **Restored view.** Reload restores the draft only. The split width, side tab (Editor/Config/Local), preview zoom and the mobile Code/Preview choice all reset. The viewer also re-fits after every render, so a manual zoom is lost at the next keystroke pause.
+
+#### Goals
+
+1. The desktop split width survives a reload, and the panels are sized in percentages with a usable minimum.
+2. Editing on a phone needs no sideways scrolling. The keyboard does not cover the text on browsers that support it. Touch targets in the top bar are at least 36 px. An error is visible from the Code view. Undo and redo are reachable without a keyboard.
+3. A user can start a diagram of a chosen type, and insert common syntax for the current diagram type, from the menu. Inserting edits the current document: it keeps the file name, library link and undo history, and one undo removes it. Text typed just before an insert is committed first and is never lost or merged into the insert.
+4. Zoom in, zoom out, fit, switching between code and preview, and full-screen preview have shortcuts. They do not take over the browser's page zoom.
+5. The preview can fill the window, and Escape, a button or the shortcut leaves it.
+6. A reload restores the split width, side tab, preview zoom and mobile view.
+7. No new toolbar. New actions go into the existing menu and mobile sheet, or into the viewer's existing control group. Typing stays as cheap as in FC3.1/FC3.2: no React commit per keystroke.
+
+#### Scope and non-goals
+
+In scope:
+- A versioned view-state record in `localStorage`, read and written only through `utils/persistence.ts`.
+- Percentage sizing for the split, saved when a drag ends.
+- A zoom mode in the viewer: fit (today's behavior) or a manual scale that renders keep.
+- Mobile: line wrapping, `interactive-widget=resizes-content`, larger top-bar targets, an error marker on the Preview button, and an Edit section (Undo, Redo) in the mobile sheet.
+- Starters for 8 diagram types, context snippets for those types, and an Insert section in the menu and sheet.
+- A command channel from the app to the mounted editor (insert, undo, redo, focus) that waits for the editor when it is not mounted.
+- Shortcuts for zoom, fit, view switch and full screen, and full-screen preview.
+- Unit and end-to-end tests, README shortcut list.
+
+Not in scope:
+- Autocomplete, snippet tab-stops beyond selecting one field, user-defined snippets.
+- A symbol row above the phone keyboard (a toolbar; principle 7).
+- Saving the preview pan position, the cursor or the editor scroll across reloads.
+- Restoring full screen after a reload.
+- Real-device and screen-reader testing (follow-up, as in FC3.1 and FC3.2).
+- Changes to rendering, storage formats of documents, export or the Worker.
+
+#### Design decisions
+
+1. **One view-state record.** `flowcanvas.view.v1` in `localStorage`: `{ v: 1, split, sideTab, zoom, mobileView }`.
+   - `split` is the editor's share of the width in percent, 20–80. `sideTab` is `code`, `config` or `local`. `zoom` is `"fit"` or a scale from 0.1 to 10. `mobileView` is `editor` or `preview`.
+   - `parseViewState` checks each field on its own. A bad field falls back to its default (35, `code`, `fit`, `preview`) without discarding the others. Unknown versions and unreadable JSON give all defaults.
+   - It is global, not per document or per tab: it describes the workspace. Shared copies use it too.
+   - A failed write is ignored. View state is a convenience and never raises the autosave warning.
+   - `hooks/useViewState.ts` reads it once, keeps the current value in a ref and writes on each change. Split, tab and mobile view change only on user actions. Zoom is written at most once per 250 ms. Nothing is written per keystroke.
+2. **Split in percentages.** The panels get ids (`editor`, `preview`), `defaultLayout` from the saved split, and `minSize="20%"` on both. `onLayoutChanged`, which the library calls when a drag or keyboard resize ends, saves the editor's percentage. The full-screen and mobile layouts do not mount the group, so they never overwrite it.
+3. **Zoom mode.** The viewer keeps `fit` or `manual`.
+   - `fit` is today's behavior: fit after each new image and after a resize.
+   - Any user zoom or pan (buttons, shortcuts, wheel, pinch, drag) switches to `manual`. In `manual`, new images and resizes keep the current transform, so a zoom survives typing.
+   - Fit (button or shortcut) returns to `fit`.
+   - The saved value is `"fit"` or the manual scale. On mount with a saved scale, the first image is centered at that scale instead of fitted. The pan position is not saved.
+   - The viewer remounts on the mobile switch and on full screen; it reads the current mode from the view state each time, not the value from page load.
+4. **Editor commands.** `editor/commands.ts` (DOM-free) holds a channel: `run(command)` and `bind(handler)`. Commands are `insert` (a snippet or starter), `undo`, `redo` and `focus`.
+   - If no editor is bound (Config or Local tab, mobile Preview view, editor chunk still loading), the app first shows the code (Editor tab, mobile Code view) and the command waits. The editor runs it when it binds. Only the latest waiting command is kept.
+   - `applyEdit(buffer, apply)` is the one way a command changes text: `buffer.flush()` (commit typed text), then the edit, then `buffer.flush()` again (commit the insert at once, so autosave and the preview do not wait for the sync delay).
+   - In CodeMirror the insert is its own undo step (`isolateHistory`), so one undo removes it and never removes typed text with it. It is a user edit, not an external replacement, so the document lineage and undo history stay.
+   - The basic fallback textarea supports insert through the same plan (`setRangeText`). Undo and redo there use `document.execCommand`, best effort.
+5. **Snippets are data and pure functions.** `editor/snippets.ts` (DOM-free, no CodeMirror imports):
+   - `STARTERS`: flowchart, sequence, class, state, entity–relationship, Gantt, pie and mindmap. Each is a small valid diagram.
+   - `SNIPPETS[kind]`: 3–6 entries per kind (for example node, decision, link with label, subgraph, class style for flowcharts; message, reply, note, loop, alt for sequences). Each entry has `text` and the part to select after inserting, so typing replaces the placeholder. A comment snippet is offered for every kind.
+   - `detectDiagramKind(code)` reads the first line that is not blank, a `%%` comment or front matter.
+   - `planInsertion(doc, head, snippet)` returns `{ from, to, insert, selection }`. Snippets are whole lines. They go on a new line after the cursor's line, or replace the cursor's line when it is blank. Each line gets the indentation of the nearest content line, or 4 spaces (or the next line's indentation) below the diagram header. An empty document gets the snippet as is.
+   - `planStarter(doc, starter)` replaces the whole text. With an empty document this is a plain insert. With content, it is one undoable edit in the same document. The Insert section says so, and a status message says Undo restores the text.
+6. **Insert in the menu.** The Tools section of the menu and mobile sheet gains **Insert**, a disclosure like Examples. It lists "Syntax · {kind}" snippets for the detected kind, then "New diagram" starters. With no detected kind, only starters and the comment snippet are listed. Examples stay as they are: they open a new document. On the mobile sheet, focus goes to the editor after an insert, not back to the menu button.
+7. **Mobile.**
+   - Below `md`, the editor wraps lines (`EditorView.lineWrapping`). The editor already remounts across the breakpoint, so the option is set at mount.
+   - The viewport meta gets `interactive-widget=resizes-content`, so Chrome on Android shrinks the layout above the keyboard. iOS ignores it; CodeMirror keeps the caret in view there.
+   - The Code/Preview buttons and the menu button are at least 36 px tall.
+   - When the Code view is open and the preview has failed, the Preview button shows a dot, and its accessible name gains ", has an error".
+   - The mobile sheet gets an Edit section first: Undo and Redo. They are always enabled, because tracking undo depth would mean a React update per keystroke.
+8. **Shortcuts.** Mod-plus/minus/0 stay with the browser's page zoom, which people with low vision rely on. The new shortcuts use Alt (Option on macOS), matched by physical key (`event.code`) so Option's character layer does not matter. Alt with Ctrl or Meta (AltGr) is ignored.
+   - `Alt+=` zoom in, `Alt+-` zoom out, `Alt+0` fit (numpad keys too).
+   - `Alt+P` switches view: on narrow screens between Code and Preview; on desktop it moves focus between the editor and the preview.
+   - `Alt+Enter` toggles full-screen preview. `Escape` leaves it.
+   - Alt with F, E, V, S, B, T or H is avoided, because browsers open menus with those keys. CodeMirror binds none of the chosen keys.
+   - The listener lives in `AppLayout`, which exists only on the editor route. It skips events already handled (`defaultPrevented`), so the editor's own keys keep working. The viewer buttons get `aria-keyshortcuts` and the shortcut in their title.
+9. **Full-screen preview.**
+   - A button in the viewer's existing zoom group (Full screen / Exit full screen).
+   - The app renders the preview alone, filling the window above everything else, with the same controls. The editor unmounts (its text is flushed and its undo history kept, as on the mobile switch). The preview remounts and fits or keeps the manual scale (decision 3).
+   - Where the Fullscreen API is available, the page also asks the browser for full screen. If the browser leaves full screen (its own Escape or gesture), the app leaves it too. If the request fails, the app still fills the window.
+   - The state is not saved.
+10. **Ownership.** Web Storage stays in `utils/persistence.ts`. `editor/snippets.ts` and `editor/commands.ts` are DOM-free and do not import CodeMirror. `requestFullscreen`/`exitFullscreen` are used only in `components/AppLayout.tsx`. `tests/unit/architecture.test.ts` checks all of these.
+
+#### Steps
+
+1. View state: `parseViewState`, `loadViewState`, `persistViewState` in `utils/persistence.ts`; `hooks/useViewState.ts`; wire the side tab and mobile view in `App`, the split in `AppLayout` (percentages, ids, `onLayoutChanged`).
+2. Zoom mode in `MermaidViewer`: fit/manual, restore on mount, write through the view state.
+3. `editor/snippets.ts` and `editor/commands.ts` with unit tests. Bind the channel in `CodeEditor` (CodeMirror and fallback), add `insert`, `undo`, `redo` to `editor/codemirror.ts`.
+4. Insert section in the menu and sheet; Edit section on mobile; app wiring to show the code before a command.
+5. Mobile: line wrapping, viewport meta, target sizes, the Preview error marker.
+6. Shortcuts and full-screen preview in `AppLayout` and `MermaidViewer`. README shortcut list.
+7. End-to-end tests in `tests/e2e/workflow.spec.ts` (new), tagged `@editor` where they type or insert, so Firefox and WebKit run them too.
+8. Run lint, unit, `build:check`, the three end-to-end projects and `bench:typing` (on `ad56eb7` and on the branch, one host). Record results in `docs/fc3.3-editing-workflow.md`.
+
+#### Test cases
+
+Unit:
+- `parseViewState`: valid record; each bad field falls back alone; split outside 20–80 and zoom outside 0.1–10 are rejected; wrong version or bad JSON gives all defaults.
+- `detectDiagramKind`: `graph`/`flowchart` with directions, `sequenceDiagram`, `classDiagram`(`-v2`), `stateDiagram`(`-v2`), `erDiagram`, `gantt`, `pie`, `mindmap`; leading blank lines, `%%` comments and title front matter are skipped; unknown text gives `null`.
+- `planInsertion`: empty document; cursor on a content line (inserted after it with that line's indentation); cursor on a blank line (replaced); cursor on the header (4 spaces or the next line's indentation); multi-line snippet keeps its inner indentation; cursor in the middle of a line still inserts after the line; the selection covers the placeholder; CRLF-free output.
+- `planStarter`: replaces the whole text; cursor at the end.
+- Every starter is detected as its own kind, and every snippet of a kind, inserted into that kind's starter, passes `prepareMermaidSource`.
+- Commands: a command run with no handler waits and runs once on bind; only the latest waits; `applyEdit` commits pending text before the edit and commits the edit after it; with nothing pending it commits only the edit.
+- Architecture: the rules in decision 10.
+
+End-to-end (Chromium; the `@editor` cases also in Firefox and WebKit):
+1. Dragging the split handle and reloading keeps the width within 1 %. The editor cannot be dragged below 20 %.
+2. Choosing the Config tab, zooming the preview in and reloading restores the Config tab and the zoom scale. Fit then reload restores fit. A new render after a manual zoom keeps the scale.
+3. Mobile (Pixel-class, touch): Code view and reload restores Code view; long lines wrap; the top-bar buttons are at least 36 px tall; a syntax error puts the marker on Preview; Undo and Redo in the sheet undo and redo typed text.
+4. Insert (`@editor`): in a flowchart, Insert → Node adds a line after the cursor line with the label selected; typing replaces the label; one undo removes only the insert. Typing then inserting at once keeps the typed text in the draft and the insert after it. A starter on a non-empty document replaces it, keeps the file name, and undo restores the text. Insert from the Config tab switches to the Editor tab and inserts. On mobile, Insert from the Preview view switches to Code and inserts.
+5. Shortcuts (`@editor`): with the editor focused, Alt+= and Alt+- change the preview scale without typing a character; Alt+0 fits; Alt+P moves focus to the preview and back; on mobile Alt+P switches views; Ctrl/Cmd+= is not intercepted.
+6. Full screen (`@editor`): the button and Alt+Enter show only the preview, filling the window; Escape, the button and Alt+Enter leave it; the editor text and undo history are intact afterwards; export works in full screen.
+
+Existing specs pass unchanged in intent.
+
+#### Acceptance criteria
+
+- `npm run lint`, the unit tests and `npm run build:check` pass. Entry growth ≤ 3 KiB gzip (snippet data is in the entry because the menu lists it).
+- Chromium passes the full end-to-end suite. Firefox and WebKit pass every `@download` and `@editor` test. Nothing is skipped, retried or loosened.
+- `bench:typing` on `ad56eb7` and on the branch, one host, unthrottled and at 4×: starts and blocked keys unchanged within noise. The typing path is not changed by this work.
+- Results recorded in `docs/fc3.3-editing-workflow.md` and the PR. The PR states that real-device and screen-reader testing were not done.
+
+> **Recorded after review (PR #16).** The entry growth target was missed. The first version was +3.31 KiB (0.31 over). The review fixes (scoped shortcuts, starters as new documents, zoom reset per document, focus after full screen) brought it to **+3.73 KiB (178.47 vs 174.74 KiB gzip), 0.73 KiB over**. The overrun was kept rather than cutting icons or accessible labels; the 220 KiB budget is unaffected. The breakdown is in [fc3.3-editing-workflow.md](fc3.3-editing-workflow.md#bundle).
+
+#### Risks
+
+- **Alt shortcuts and keyboard layouts.** Matching physical keys avoids Option's character layer on macOS, but on some layouts `=` or `-` are elsewhere. Alt+P is a mnemonic only on QWERTY-like layouts. The buttons remain, and the README names the keys.
+- **Alt+= / Alt+- in text.** On macOS, Option+= types `≠` and Option+- types `–`. With the editor focused these keys now zoom instead. Documented.
+- **Starters replace text without a prompt.** They are one undo step and keep the document, and the menu says so. On Android, Undo is in the sheet.
+- **Insert edits the current document only through the editor.** If the editor chunk never loads, the fallback textarea takes the insert. Undo there depends on the browser.
+- **`interactive-widget` support varies.** Chrome on Android honors it; iOS Safari and Firefox do not yet. Where it is ignored, behavior is today's.
+- **Browser full screen differs between engines.** The app's own full-window layout is the part that is tested; the Fullscreen API call is best effort and its failure is ignored.
+- **Manual zoom now persists across renders.** A diagram that grows may extend past the view; Fit (button or Alt+0) brings it back. This is the trade for not losing the zoom at every pause.
+- **No real-device or screen-reader pass.** Touch targets, wrapping and keyboard resizing are checked in emulation only.

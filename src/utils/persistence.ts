@@ -1,6 +1,7 @@
 import { createSnapshot as createDraft, restoreDocument, type DiagramDocument, type DocumentSnapshot as DraftSnapshot } from '../domain/document';
 export { createDraft };
 import { type MermaidRenderConfig, DEFAULT_MERMAID_CONFIG, normalizeRenderConfig } from '../config/mermaid-config';
+import { parseViewState, type ViewState } from '../domain/view-state';
 
 const CODE_STORAGE_KEY = 'flowcanvas.code.v1';
 const CONFIG_STORAGE_KEY = 'flowcanvas.config.v1';
@@ -220,4 +221,16 @@ export function buildShareUrl(code: string, config: MermaidRenderConfig) {
   };
   const encodedState = toBase64Url(JSON.stringify(payload));
   return `${window.location.origin}/?state=${encodedState}`;
+}
+
+// FC3.3: the view state is a convenience: a failed read or write is ignored
+// and never warns like autosave.
+export const VIEW_STORAGE_KEY = 'flowcanvas.view.v1';
+
+export function loadViewState(): ViewState {
+  return parseViewState(readStorage(VIEW_STORAGE_KEY).value);
+}
+
+export function persistViewState(view: ViewState) {
+  writeStorage(VIEW_STORAGE_KEY, JSON.stringify({ v: 1, ...view }));
 }
