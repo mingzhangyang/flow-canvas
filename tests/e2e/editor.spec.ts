@@ -143,6 +143,29 @@ test('undo history survives switching side tabs @editor', async ({ page }) => {
   await expect.poll(async () => (await stored(page))?.code).toBe(base);
 });
 
+test('undo history survives switching side tabs after an example replaced the document @editor', async ({ page }) => {
+  const mod = await startTyping(page, base);
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Open menu' }).first().click();
+  await page.getByRole('button', { name: 'Examples' }).click();
+  await page.getByRole('button', { name: 'Sequence Diagram' }).click();
+  const example = await readEditorText(editor(page));
+  expect(example).toContain('sequenceDiagram');
+  await editor(page).focus();
+  await page.keyboard.press(`${mod}+End`);
+  await page.keyboard.type('\n%% typed');
+  // Enter keeps the line's indentation, so read the result back.
+  const typed = await readEditorText(editor(page));
+  expect(typed).toMatch(/\n\s*%% typed$/);
+  await page.getByRole('tab', { name: 'Config' }).click();
+  await expect(editor(page)).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Editor' }).click();
+  await expect(editor(page)).toHaveEditorText(typed);
+  await editor(page).focus();
+  await page.keyboard.press(`${mod}+KeyZ`);
+  await expect(editor(page)).toHaveEditorText(example);
+});
+
 test('Mod-/ toggles a %% comment on the current line @editor', async ({ page }) => {
   const mod = await startTyping(page, base);
   await page.keyboard.press(`${mod}+Slash`);

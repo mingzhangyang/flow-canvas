@@ -108,9 +108,14 @@ export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProp
         restore: kept?.docKey === latest.current.docKey ? kept.snapshot : undefined,
       });
       kept = null;
+      // A kept snapshot can be older than the document's text (an outside
+      // writer while unmounted); apply the current text as an edit that keeps
+      // the undo history.
+      if (editor.text() !== latest.current.value) editor.replace(latest.current.value);
       surface = editor;
-      const docKey = latest.current.docKey;
-      keep = () => { kept = { docKey, snapshot: editor.snapshot() }; };
+      // Keyed by the document shown at unmount: New, Open or an example
+      // replace the document in place without remounting.
+      keep = () => { kept = { docKey: shownKey.current, snapshot: editor.snapshot() }; };
     } else if (status === 'failed' && textareaRef.current) {
       const textarea = textareaRef.current;
       textarea.value = latest.current.value;

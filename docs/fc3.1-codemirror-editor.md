@@ -171,6 +171,7 @@ From review 6403597133 on PR #12: one P2 and four P3 items were fixed. The tests
 
 - **P2, reload:** flush on `beforeunload`, and keep a browser-initiated reload test next to the page-initiated one (see the notes).
 - **P3, undo history on remount:** the editor state is kept per document across unmounts and restored by rebuilding it through `toJSON`/`fromJSON` with the history field. Remounting without the restore fails the two undo-after-remount tests.
+- **From review 6404585990 on PR #14:** the kept state is now keyed to the document shown when the editor unmounts. Before, it was keyed to the one shown at mount, so New, Open or an example lost undo history on the next tab switch. A new e2e test covers example → type → Config → Editor → undo; it fails with the old key. A restored snapshot whose text differs from the current document now gets the current text applied as an undoable edit. No current path produces that case, so no e2e test covers it.
 - **P3, no maximum wait:** `EDIT_MAX_WAIT = 2000`, with a unit test for typing that never pauses.
 - **P3, outside changes:** the rule is written down in `CodeEditor.tsx` (see the notes).
 - **P3, comment toggle:** the Mod-/ `%%` comment toggle has an e2e test.
