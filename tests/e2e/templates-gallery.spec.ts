@@ -105,6 +105,38 @@ test('the local library shows rendered thumbnails on each theme ground, filters 
   await expect(cards).toHaveCount(3);
 });
 
+test('a large local diagram is not rendered as a thumbnail and does not hold up the preview', async ({ page }) => {
+  // Over the 8,000-character limit shared with the public gallery list.
+  const large = 'flowchart TD\n' + Array.from({ length: 700 }, (_, i) => `    N${i}[Step ${i}] --> N${i + 1}`).join('\n');
+  expect(large.length).toBeGreaterThan(8000);
+  await page.goto('/');
+  await expect(svgButton(page)).toBeEnabled();
+  await seedLibrary(page, [
+    libraryItems[0],
+    { id: 'l-big', title: 'Huge map', description: '', tags: [], code: large, config: config('midnight'), createdAt: 1, updatedAt: 1 },
+  ]);
+  await page.evaluate(() => {
+    const w = window as typeof window & { __hosts: number };
+    w.__hosts = 0;
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof HTMLElement && node.dataset.flowcanvasRenderHost !== undefined) w.__hosts += 1;
+      }
+    }).observe(document.body, { childList: true });
+  });
+  await page.getByRole('tab', { name: 'Local' }).click();
+  const big = page.getByRole('article', { name: 'Huge map' });
+  await expect(big.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', 'unavailable');
+  await expect(big).toContainText('Open to preview');
+  await expect(big.locator('img')).toHaveCount(0);
+  await expect(page.getByRole('article', { name: 'beta pipeline' }).locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', 'ready');
+  // Only the small item reached Mermaid.
+  expect(await page.evaluate(() => (window as typeof window & { __hosts: number }).__hosts)).toBe(1);
+  // Open still loads it in full.
+  await big.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect.poll(async () => (await stored(page))?.code).toBe(large);
+});
+
 test('Use copy opens a library item as a new, unlinked document', async ({ page }) => {
   await page.goto('/');
   await seedLibrary(page, libraryItems);

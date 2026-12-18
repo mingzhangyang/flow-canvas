@@ -61,7 +61,7 @@ This document converts the review findings into an executable plan and tracks wh
 
 - [x] FC4.1 — [Chart theme art directions](fc4.1-chart-themes.md): four chart-only themes (Editorial, Blueprint, Botanical, Midnight), export on the theme ground with a transparent option, reduced motion. The [plan](#fc41-plan--chart-theme-art-directions) is kept as written; results are in the linked document. Entry bundle +1.25 KiB gzip (178.47 → 179.72 KiB), over the ≤ 1 KiB target; see the note under the plan's acceptance criteria. Real-device and screen-reader testing remain open.
   - [ ] Follow-up — interface polish (editor, preview canvas, settings, empty states, mobile) using the recorded spacing, radius and motion tokens.
-- [x] FC4.2 — [Templates and gallery upgrade](fc4.2-templates-gallery.md): a template library across ten diagram types that opens as new documents, rendered gallery thumbnails, tag filter, sort and one-click reuse. The [plan](#fc42-plan--templates-and-gallery-upgrade) is kept as written; results and differences are in the linked document. Entry bundle +0.08 KiB gzip (179.72 → 179.80 KiB), within the ≤ 1.5 KiB target. Firefox/WebKit, real-device and screen-reader testing remain open.
+- [x] FC4.2 — [Templates and gallery upgrade](fc4.2-templates-gallery.md): a template library across ten diagram types that opens as new documents, rendered gallery thumbnails, tag filter, sort and one-click reuse. The [plan](#fc42-plan--templates-and-gallery-upgrade) is kept as written; results and differences are in the linked document. Entry bundle +0.14 KiB gzip (179.72 → 179.86 KiB, after the PR #18 review fix), within the ≤ 1.5 KiB target. Firefox/WebKit, real-device and screen-reader testing remain open.
 
 ### FC3.1 plan — CodeMirror 6 editor
 
@@ -643,3 +643,5 @@ Existing specs pass, updated only where they named Examples, starters or "Load".
 - **Tag list in the public gallery** shows only tags seen in loaded pages.
 
 > **Recorded after implementation.** Entry bundle **179.72 → 179.80 KiB gzip (+0.08 KiB)**: the gallery page became a lazy route chunk and the old examples left the entry, which offsets the card, filter and thumbnail code. Differences from the plan: Insert's "New diagram" section was removed in favor of Templates (decision 1 implied it); templates also focus the editor; Gantt charts got a fixed layout width (`gantt.useWidth: 1200`) because the Gantt template was unreadable at the offscreen host's width. Details in [fc4.2-templates-gallery.md](fc4.2-templates-gallery.md).
+>
+> **PR #18 review (P2).** Local library thumbnails now use the public list's 8,000-character limit; larger items show "Open to preview" instead of rendering. Entry 179.86 KiB gzip (+0.06 KiB for the fix).

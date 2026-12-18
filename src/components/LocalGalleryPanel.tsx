@@ -3,6 +3,7 @@ import { useLatestRequest } from '../hooks/useLatestRequest';
 import { CopyPlus, FileCode2, FolderOpen, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GalleryCard, GalleryFilters } from './GalleryCard';
+import { thumbnailSource } from '../utils/thumbnails';
 import { collectTags, filterByTag, sortDiagrams, type GallerySort } from '../domain/gallery-view';
 import { deleteLocalDiagram, getLocalDiagram, listLocalDiagrams, type LocalDiagram, type LocalDiagramSummary } from '../utils/local-gallery';
 
@@ -222,7 +223,7 @@ export function LocalGalleryPanel({
                 description={item.description}
                 tags={item.tags}
                 updatedAt={item.updatedAt}
-                source={{ code: item.code, config: item.config }}
+                source={thumbnailSource(item.code, item.config)}
                 activeTag={tag}
                 onTag={setTag}
                 highlighted={item.id === currentLocalDiagramId}

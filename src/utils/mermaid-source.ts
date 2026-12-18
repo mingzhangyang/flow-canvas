@@ -1,5 +1,7 @@
 // Keep the application's source ceiling and Mermaid's fallback threshold aligned.
 export const MAX_DIAGRAM_TEXT_SIZE = 50_000;
+/** FC4.2: gallery thumbnails render only diagrams up to this length, public and local alike. */
+export const THUMBNAIL_CODE_MAX = 8000;
 
 export class DiagramSecurityError extends Error {
   constructor(message: string) {

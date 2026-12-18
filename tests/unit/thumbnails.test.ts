@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRenderQueue } from '../../src/utils/render-queue';
-import { createThumbnailService, thumbnailKey } from '../../src/utils/thumbnails';
+import { createThumbnailService, thumbnailKey, thumbnailSource } from '../../src/utils/thumbnails';
+import { THUMBNAIL_CODE_MAX } from '../../src/utils/mermaid-source';
+import { THUMBNAIL_CODE_MAX as SERVER_LIMIT } from '../../src/server/validation';
 import { DEFAULT_MERMAID_CONFIG as config } from '../../src/config/mermaid-config';
 import type { ValidatedSvg } from '../../src/utils/mermaid-security';
 
@@ -141,4 +143,21 @@ test('thumbnail keys depend on code and normalized settings only', () => {
   assert.equal(thumbnailKey({ code: 'x', config }), thumbnailKey({ code: 'x', config: { ...config, extra: 1 } as never }));
   assert.notEqual(thumbnailKey({ code: 'x', config }), thumbnailKey({ code: 'x ', config }));
   assert.notEqual(thumbnailKey({ code: 'x', config }), thumbnailKey({ code: 'x', config: { ...config, htmlLabels: false } }));
+});
+
+test('thumbnails: code over the shared 8,000-character limit is never rendered', async () => {
+  assert.equal(THUMBNAIL_CODE_MAX, 8000);
+  assert.equal(SERVER_LIMIT, THUMBNAIL_CODE_MAX, 'public list and local library use one limit');
+  const atLimit = 'graph TD\n' + 'x'.repeat(THUMBNAIL_CODE_MAX - 9);
+  assert.equal(atLimit.length, THUMBNAIL_CODE_MAX);
+  assert.deepEqual(thumbnailSource(atLimit, config), { code: atLimit, config });
+  assert.equal(thumbnailSource(atLimit + 'x', config), null);
+  assert.equal(thumbnailSource(undefined, config), null);
+  assert.equal(thumbnailSource('graph TD', undefined), null);
+
+  const { calls, render } = fakeRenderer();
+  const service = createThumbnailService(render, { yieldTask: immediately });
+  assert.deepEqual(await service.request({ code: atLimit + 'x', config }), { ok: false });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(service.stats(), { active: 0, waiting: 0, cached: 0 });
 });

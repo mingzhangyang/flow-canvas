@@ -26,7 +26,7 @@ Plan: [implementation-plan.md](implementation-plan.md#fc42-plan--templates-and-g
 - `domain/gallery-view.ts`: sort, tag filter and tag collection (DOM-free).
 - Shared `GalleryCard` and `GalleryFilters`. The search row of each gallery gains **Sort** and **Tag** selects; tags on cards toggle the filter. No new toolbar.
 - Public gallery: **Use copy** (primary), **Open** (formerly Load: the shared copy at `/d/:id`), copy-link icon. Sort and tag go to the API; the tag list holds tags seen in loaded pages plus the active one. The page is now a lazy route chunk (3.38 KiB gzip).
-- Local library: **Open** (formerly Load: linked, Update Local writes back), **Use copy**, copy-code and delete icons. Filtering and sorting are in memory over all items.
+- Local library: **Open** (formerly Load: linked, Update Local writes back), **Use copy**, copy-code and delete icons. Filtering and sorting are in memory over all items. Thumbnails use the same 8,000-character limit as the public list (`THUMBNAIL_CODE_MAX` in `utils/mermaid-source.ts`, shared by the Worker and `thumbnailSource()`); a larger item shows "Open to preview" and never reaches Mermaid (PR #18 review, P2).
 - **Use copy** opens a new document with the item's code and settings, file name `<title>-copy.mmd`, no library link, behind the discard prompt. From the public gallery it opens in the local draft, after the autosave-failure check.
 
 ### Other
@@ -50,9 +50,9 @@ Host: the implementation container (Linux, Chromium 158 headless).
 | Check | Result |
 | --- | --- |
 | `npm run lint` | pass |
-| `npm run test:unit` | 149 tests pass (new: templates, thumbnails, gallery view, render-queue priority, Worker sort and thumbnail fields, architecture rules) |
-| `npm run build:check` | pass. Entry **179.80 KiB gzip vs 179.72 KiB (+0.08 KiB)**, target ≤ 1.5 KiB |
-| Chromium end-to-end | **116/116 pass** (2 workers, no retries, nothing skipped). At 4 workers one timing test (`large-diagram` Mod-Enter start within 120 ms) failed; it fails on `481ac62` under the same load too, and passes alone 3/3 on the branch |
+| `npm run test:unit` | 150 tests pass (new: templates, thumbnails, gallery view, render-queue priority, Worker sort and thumbnail fields, architecture rules) |
+| `npm run build:check` | pass. Entry **179.86 KiB gzip vs 179.72 KiB (+0.14 KiB)** after the review fix (179.80 before it), target ≤ 1.5 KiB |
+| Chromium end-to-end | **117/117 pass** after the review fix (116/116 before it) (2 workers, no retries, nothing skipped). At 4 workers one timing test (`large-diagram` Mod-Enter start within 120 ms) failed; it fails on `481ac62` under the same load too, and passes alone 3/3 on the branch |
 | Firefox, WebKit end-to-end | not run: only Chromium is installed here. Left to CI |
 
 New end-to-end spec `tests/e2e/templates-gallery.spec.ts`: every template opens as a new document and renders without an error; local thumbnails on each art-theme ground, sort and tag filter; local Use copy is unlinked and prompts over unsaved work; public thumbnails render only near the viewport, one Mermaid render at a time, an unsafe item shows "Preview unavailable" and loads nothing external, an item without code shows "Open to preview", sort and tag reach the API; public Use copy opens a new local document. `editing-workflow.spec.ts` replaces the starter test with a template test (prompt, cancel, new untitled document, clean blank document without prompt). Specs that named Examples, Load, Delete or read code from cards were updated; `library-revision.spec.ts` now reads the stored record instead of card text.

@@ -1,10 +1,10 @@
 import { isPublicConfig } from '../config/mermaid-config';
-import { prepareMermaidSource, DiagramSecurityError } from '../utils/mermaid-source';
+import { prepareMermaidSource, DiagramSecurityError, THUMBNAIL_CODE_MAX } from '../utils/mermaid-source';
 import { ApiError } from './http';
 
 export const MAX_BYTES = 192 * 1024;
 /** FC4.2: list summaries carry the full code up to this length, for thumbnails. */
-export const THUMBNAIL_CODE_MAX = 8000;
+export { THUMBNAIL_CODE_MAX };
 export const GALLERY_SORTS = ['updated', 'created', 'name'] as const;
 export type GallerySortKey = typeof GALLERY_SORTS[number];
 

@@ -3,6 +3,7 @@ import { useLatestRequest } from '../hooks/useLatestRequest';
 import { CopyPlus, ExternalLink, Link2, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GalleryCard, GalleryFilters } from './GalleryCard';
+import { thumbnailSource } from '../utils/thumbnails';
 import { collectTags, type GallerySort } from '../domain/gallery-view';
 import { getGalleryDiagram, listGalleryDiagrams, type GalleryDiagramDetail, type GalleryDiagramSummary } from '../api/gallery';
 
@@ -169,7 +170,7 @@ export function GalleryPanel({ onLoadDiagram, onReuseDiagram, onStatusChange, va
                   description={item.description}
                   tags={item.tags}
                   updatedAt={item.updatedAt}
-                  source={item.code && item.config ? { code: item.code, config: item.config } : null}
+                  source={thumbnailSource(item.code, item.config)}
                   activeTag={tag}
                   onTag={(next) => changeFilter({ sort, tag: next })}
                   size={isPage ? 'page' : 'panel'}

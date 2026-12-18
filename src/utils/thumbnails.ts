@@ -7,6 +7,7 @@ import { normalizeRenderConfig, type ChartTheme, type MermaidRenderConfig } from
 import type { ValidatedSvg } from './mermaid-security';
 import type { RenderOptions } from './preview';
 import { renderMermaid } from './mermaid-render';
+import { THUMBNAIL_CODE_MAX } from './mermaid-source';
 
 export interface ThumbnailSource {
   code: string;
@@ -26,6 +27,16 @@ export interface ThumbnailServiceOptions {
   cacheSize?: number;
   /** Runs the next admission after a render settles, so input can run in between. */
   yieldTask?: (run: () => void) => void;
+}
+
+/**
+ * The thumbnail source for a diagram, or null when it is too large to render
+ * as a thumbnail (the card then says "Open to preview"). The same limit as the
+ * public gallery's list, so a large local diagram cannot stall the Local tab
+ * or keep the editor's preview waiting.
+ */
+export function thumbnailSource(code: string | undefined, config: MermaidRenderConfig | undefined): ThumbnailSource | null {
+  return typeof code === 'string' && code.length <= THUMBNAIL_CODE_MAX && config ? { code, config } : null;
 }
 
 export function thumbnailKey({ code, config }: ThumbnailSource) {
@@ -63,6 +74,8 @@ export function createThumbnailService(render: Renderer, {
       return Promise.resolve(cached);
     }
     if (signal?.aborted) return Promise.resolve(null);
+    // Callers pass sources from thumbnailSource(); never render an oversized one.
+    if (source.code.length > THUMBNAIL_CODE_MAX) return Promise.resolve({ ok: false });
     const config = normalizeRenderConfig(source.config);
     return new Promise((resolve) => {
       const start = () => {
