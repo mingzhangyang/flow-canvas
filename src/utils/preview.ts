@@ -31,6 +31,18 @@ export function projectPreview(state: PreviewState, doc: DiagramDocument): Previ
   };
 }
 
+// FC3.1: while the editor holds unsynced text the preview describes older
+// text. Show it as pending, keeping its image as the fallback, so the
+// indicator is honest and export stays disabled until the new text renders.
+export function holdWhileEditing(state: PreviewState, editing: boolean): PreviewState {
+  if (!editing) return state;
+  if (state.phase === 'ready') return { phase: 'pending', request: state.request, last: state.result };
+  if (state.phase === 'failed') return { phase: 'pending', request: state.request, last: state.last };
+  return state;
+}
+
+export const TEXT_RENDER_DELAY = 30;
+
 type Renderer = (code: string, config: MermaidRenderConfig, kind: 'svg', signal: AbortSignal) => Promise<ValidatedSvg | null>;
 
 function schedule(run: () => Promise<void>, ms: number) {
@@ -50,18 +62,30 @@ export function createPreviewScheduler(renderMermaid: Renderer, publish: (state:
     publish(next);
   }
 
+  // FC3.1: `pending` is not published. The hook derives it during render with
+  // projectPreview(lastPublished, doc), which equals this state: a pending
+  // state's fallback is the last published ready/failed result of the lineage.
+  // Publishing it only forced a second synchronous commit per edit. `empty`
+  // is still published because it drops the last-good image (FC2.3).
+  function track(next: PreviewState) {
+    if (next.phase === 'empty') update(next);
+    else state = next;
+  }
+
   return {
     submit(doc: DiagramDocument) {
       const next = projectPreview(state, doc);
       if (next === state) return;
       // FC2.1 preserves the config reference across edits and equivalent updates.
       // Keep the original 200 ms for preset bursts, which can straddle 150 ms.
-      const delay = lineage !== doc.lineage ? 0 : settings !== doc.mermaidConfig ? 200 : 150;
+      // Text edits arrive after the editor's EDIT_SYNC_DELAY (120 ms) pause, so
+      // last key -> render start stays at 150 ms.
+      const delay = lineage !== doc.lineage ? 0 : settings !== doc.mermaidConfig ? 200 : TEXT_RENDER_DELAY;
       lineage = doc.lineage;
       settings = doc.mermaidConfig;
       cancel();
       cancel = () => {};
-      update(next);
+      track(next);
       if (next.phase !== 'pending') return;
 
       const { request, last } = next;
@@ -88,6 +112,8 @@ export function createPreviewScheduler(renderMermaid: Renderer, publish: (state:
         controller.abort();
       };
     },
+    /** The scheduler's own state, including unpublished `pending`. */
+    current: () => state,
     dispose() {
       cancel();
       lineage = settings = undefined;

@@ -28,7 +28,7 @@ jobs:
         run: npm run lint
 
       - name: Unit tests
-        run: node --import tsx --test tests/unit/*.test.ts
+        run: npm run test:unit
 
       - name: Build and bundle budget
         run: npm run build:check
@@ -41,7 +41,9 @@ jobs:
 
   download-e2e:
     # Downloads revoke their object URL right after the click. Firefox and
-    # WebKit run the @download tests to confirm each engine keeps the file whole.
+    # WebKit run the @download tests to confirm each engine keeps the file whole,
+    # and the @editor tests because the CodeMirror editor is a contenteditable
+    # whose input handling differs between engines.
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -64,5 +66,5 @@ jobs:
       - name: Install Playwright ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
-      - name: Download and export end-to-end tests
+      - name: Download, export and editor end-to-end tests
         run: npm run test:e2e -- --project=${{ matrix.browser }}

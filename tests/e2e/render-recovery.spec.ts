@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
+import { expect, editor as codeEditor } from './editor-helpers';
 
 const invalidCode = 'flowchart TD\nA[Unclosed label';
-const editorSelector = 'textarea[aria-label="Mermaid code editor"]';
 const previewSelector = '.mermaid-wrapper img';
 
 async function expectPreviewLabel(page: Page, label: string) {
@@ -39,7 +39,7 @@ async function expectValidPreview(page: Page, label: string) {
 test('recovers repeatedly from syntax errors without leaking Mermaid elements', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/');
-  const editor = page.locator(editorSelector);
+  const editor = codeEditor(page);
   const panel = errorPanel(page);
   await editor.fill('flowchart TD\nA[Initial] --> B[Valid]');
   await expectValidPreview(page, 'Initial');
@@ -72,7 +72,7 @@ test('recovers repeatedly from syntax errors without leaking Mermaid elements', 
 test('saving an unchanged diagram preserves preview zoom, pan and export readiness', { tag: '@download' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  const editor = page.locator(editorSelector);
+  const editor = codeEditor(page);
   const source = 'flowchart TD\nA[Save without rerender] --> B[Ready]';
   await editor.fill(source);
   await expectValidPreview(page, 'Save without rerender');
@@ -142,7 +142,7 @@ test('saving an unchanged diagram preserves preview zoom, pan and export readine
 
 test('rapid edits and clearing the editor do not leave obsolete errors', async ({ page }) => {
   await page.goto('/');
-  const editor = page.locator(editorSelector);
+  const editor = codeEditor(page);
   await editor.fill(invalidCode);
   await expect(errorPanel(page)).toBeVisible();
   await editor.fill('flowchart TD\nA[Transient] -->');
@@ -165,7 +165,7 @@ test('mobile preview retains the last valid diagram through code and preview swi
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const view = page.getByRole('group', { name: 'Mobile view selector' });
-  const editor = page.locator(editorSelector);
+  const editor = codeEditor(page);
   await view.getByRole('button', { name: 'Code' }).click();
   await editor.fill('flowchart TD\nA[Mobile valid] --> B[Ready]');
   await view.getByRole('button', { name: 'Preview' }).click();
@@ -197,7 +197,7 @@ test('mobile preview retains the last valid diagram through code and preview swi
 
 test('PNG export failure leaves no temporary elements or preview error', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
-  const editor = page.locator(editorSelector);
+  const editor = codeEditor(page);
   await editor.fill('flowchart TD\nA[PNG source] --> B[Ready]');
   await expectValidPreview(page, 'PNG source');
   await page.evaluate(() => {
@@ -221,7 +221,7 @@ for (const obsolete of [
     const marker = page.locator('html');
     await holdResult(page, obsolete.code);
     await page.goto('/');
-    const editor = page.locator(editorSelector);
+    const editor = codeEditor(page);
     await editor.fill('flowchart TD\nA[Before obsolete] --> B[Valid]');
     await expectValidPreview(page, 'Before obsolete');
 
@@ -244,7 +244,7 @@ test('mobile Preview opens a file with the keyboard shortcut', async ({ page }) 
   const chooserPromise = page.waitForEvent('filechooser');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  const editor = page.locator(editorSelector);
+  const editor = codeEditor(page);
   await expect(page.getByTestId('preview-viewport')).toBeVisible();
   await expect(editor).toHaveCount(0);
   await expect(page.locator('input[type="file"]')).toHaveCount(1);
@@ -254,7 +254,7 @@ test('mobile Preview opens a file with the keyboard shortcut', async ({ page }) 
   const imported = 'flowchart TD\nA[Imported from Preview] --> B[Valid]';
   await chooser.setFiles({ name: 'mobile.mmd', mimeType: 'text/plain', buffer: Buffer.from(imported) });
   await expect(editor).toBeVisible();
-  await expect(editor).toHaveValue(imported);
+  await expect(editor).toHaveEditorText(imported);
   await expect(page.locator('input[type="file"]')).toHaveCount(1);
   await page.getByRole('group', { name: 'Mobile view selector' }).getByRole('button', { name: 'Preview' }).click();
   await expectValidPreview(page, 'Imported from Preview');
@@ -303,7 +303,7 @@ for (const action of ['clear', 'new', 'example', 'share']) {
     await holdResult(page, pending);
     page.on('dialog', dialog => dialog.accept());
     await page.goto('/');
-    const editor = page.locator(editorSelector);
+    const editor = codeEditor(page);
     await editor.fill('flowchart TD\nP[Private last good] --> B');
     await expectValidPreview(page, 'Private last good');
     await editor.fill(pending);
@@ -314,7 +314,7 @@ for (const action of ['clear', 'new', 'example', 'share']) {
         history.pushState(null, '', '/?state=' + value);
         dispatchEvent(new PopStateEvent('popstate'));
       }, state);
-      await expect(editor).toHaveValue(invalidCode);
+      await expect(editor).toHaveEditorText(invalidCode);
       await expect(page.getByTestId('preview-error')).toBeVisible();
     } else if (action === 'clear') {
       await editor.fill('');
@@ -334,7 +334,7 @@ for (const action of ['clear', 'new', 'example', 'share']) {
       await expect(page.locator(previewSelector)).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
-      if (action !== 'share') await expect(editor).toHaveValue('');
+      if (action !== 'share') await expect(editor).toHaveEditorText('');
     }
     await expectCleanRender(page);
   });
@@ -342,7 +342,7 @@ for (const action of ['clear', 'new', 'example', 'share']) {
 
 test('Save As and local library save preserve the verified image', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
-  await page.locator(editorSelector).fill('flowchart TD\nA[Metadata] --> B');
+  await codeEditor(page).fill('flowchart TD\nA[Metadata] --> B');
   await expectValidPreview(page, 'Metadata');
   const image = page.locator(previewSelector);
   const url = await image.getAttribute('src');

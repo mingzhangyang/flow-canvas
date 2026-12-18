@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
+import { expect } from './editor-helpers';
 
 const normal = 'flowchart TD\nA[Start] --> B[Finish]';
 const config = { theme: 'forest', securityLevel: 'loose', fontFamily: 'Arial; color:red', htmlLabels: true };
@@ -16,7 +17,7 @@ async function expectStaticPreview(page: Page) {
 
 test('legacy loose configuration is normalized on a shared URL and rendered as an inert image', async ({ page }) => {
   await page.goto(share(normal, { secure: [], themeCSS: 'body{display:none}', dompurifyConfig: { ADD_TAGS: ['script'] } }));
-  await expect(editor(page)).toHaveValue(normal);
+  await expect(editor(page)).toHaveEditorText(normal);
   await expectStaticPreview(page);
   await page.getByRole('tab', { name: 'Config' }).click();
   await expect(page.getByText('All diagrams, including local files and shared copies, use strict rendering. Embedded configuration cannot change this policy.', { exact: true })).toBeVisible();
@@ -31,7 +32,7 @@ test('blocks source config overrides and recovers without changing source or the
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), storageKey)).toContain('Private');
   const before = await page.evaluate((key) => localStorage.getItem(key), storageKey);
   await page.goto(share(source));
-  await expect(editor(page)).toHaveValue(source);
+  await expect(editor(page)).toHaveEditorText(source);
   await expect(page.getByTestId('preview-error')).toContainText('Rendering blocked for safety');
   await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
@@ -53,7 +54,7 @@ test('permanent gallery share cannot load remote HTML images or elevate security
     config, createdAt: 1, updatedAt: 1,
   } } }));
   await page.goto('/d/shared-123');
-  await expect(editor(page)).toHaveValue(source);
+  await expect(editor(page)).toHaveEditorText(source);
   await expect(page.getByTestId('preview-error')).toContainText('Rendering blocked for safety');
   await expect(page.locator('[data-flowcanvas-render-host]')).toHaveCount(0);
   expect(remoteRequests).toBe(0);
@@ -198,7 +199,7 @@ test('normalizes legacy IndexedDB settings and commits only validated font input
   }, { code: normal, config });
   await page.getByRole('tab', { name: 'Local' }).click();
   await page.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(editor(page)).toHaveValue(normal);
+  await expect(editor(page)).toHaveEditorText(normal);
   await page.getByRole('tab', { name: 'Config' }).click();
   const font = page.getByLabel('Font Family');
   await expect(font).toHaveValue('inherit');

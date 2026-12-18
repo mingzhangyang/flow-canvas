@@ -1,0 +1,123 @@
+// The only module that loads CodeMirror at runtime. components/CodeEditor.tsx
+// reaches it through a dynamic import so the editor stays out of the entry chunk.
+import { Annotation, EditorState, type Extension } from '@codemirror/state';
+import {
+  EditorView, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, placeholder,
+} from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { bracketMatching, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { classHighlighter } from '@lezer/highlight';
+import { mermaidStreamParser } from './mermaid-tokens';
+
+export interface MermaidEditorOptions {
+  parent: HTMLElement;
+  doc: string;
+  /** Called after every change made by the user. Reading the text is left to the caller. */
+  onEdit: () => void;
+  onBlur: () => void;
+  label: string;
+  describedBy: string;
+  placeholderText: string;
+}
+
+export interface MermaidEditor {
+  text(): string;
+  /** Replaces the whole document and its undo history (a different document). */
+  reset(doc: string): void;
+  /** Replaces the text inside the same document, keeping undo history. */
+  replace(doc: string): void;
+  focus(): void;
+  destroy(): void;
+}
+
+const mermaid = StreamLanguage.define(mermaidStreamParser);
+// Marks text the app pushed in, which must not echo back as an edit.
+const external = Annotation.define<boolean>();
+
+// Colors come from the app's CSS variables, so `.dark` restyles the editor
+// without reconfiguring or remounting it. Token colors live in index.css.
+const theme = EditorView.theme({
+  '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--foreground)' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': {
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+    lineHeight: '1.625',
+  },
+  '.cm-content': { padding: '1.25rem 0', caretColor: 'var(--primary)' },
+  '.cm-line': { padding: '0 1.25rem 0 0.75rem' },
+  // Native caret and selection (no drawSelection layer), see extensions().
+  '.cm-content ::selection': { backgroundColor: 'color-mix(in oklch, var(--primary) 26%, transparent)' },
+  '.cm-gutters': {
+    backgroundColor: 'transparent', color: 'var(--muted-foreground)', border: 'none', paddingLeft: '0.5rem',
+  },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--foreground)' },
+  '.cm-placeholder': { color: 'var(--muted-foreground)' },
+  '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
+    backgroundColor: 'color-mix(in oklch, var(--primary) 18%, transparent)', outline: 'none',
+  },
+  '.cm-searchMatch': { backgroundColor: 'color-mix(in oklch, var(--accent) 40%, transparent)' },
+  '.cm-searchMatch-selected': { backgroundColor: 'color-mix(in oklch, var(--accent) 70%, transparent)' },
+  '.cm-selectionMatch': { backgroundColor: 'color-mix(in oklch, var(--primary) 12%, transparent)' },
+  '.cm-panels': { backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)' },
+  '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--border)' },
+  '.cm-textfield, .cm-button': { fontSize: 'inherit' },
+});
+
+function extensions(options: MermaidEditorOptions): Extension[] {
+  return [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    highlightSpecialChars(),
+    history(),
+    // No drawSelection() or highlightActiveLine(): FC3.1 measured them at
+    // 8-11 ms extra per key to the next frame at 4x CPU throttling (their
+    // layers are measured and redrawn on every keystroke). The browser's own
+    // caret and selection are used instead; the gutter still marks the line.
+    bracketMatching(),
+    highlightSelectionMatches(),
+    search({ top: false }),
+    indentUnit.of('  '),
+    mermaid,
+    syntaxHighlighting(classHighlighter),
+    placeholder(options.placeholderText),
+    // App shortcuts (Mod-S, Shift-Mod-S, Mod-O, Mod-N, Shift-Mod-C) are not
+    // bound here, so they reach the window listener. Escape then Tab leaves the
+    // editor (CodeMirror's tab-focus escape).
+    keymap.of([...searchKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
+    EditorView.contentAttributes.of({
+      'aria-label': options.label,
+      'aria-describedby': options.describedBy,
+      id: 'mermaid-editor',
+      autocapitalize: 'off',
+      autocorrect: 'off',
+      spellcheck: 'false',
+      translate: 'no',
+    }),
+    EditorView.updateListener.of((update) => {
+      // Typing, commands, undo, search-replace: anything but the app's own replace.
+      if (update.docChanged && update.transactions.some((tr) => tr.docChanged && !tr.annotation(external))) {
+        options.onEdit();
+      }
+    }),
+    EditorView.domEventHandlers({ blur: () => { options.onBlur(); } }),
+    theme,
+  ];
+}
+
+export function createMermaidEditor(options: MermaidEditorOptions): MermaidEditor {
+  const stateFor = (doc: string) => EditorState.create({ doc, extensions: extensions(options) });
+  const view = new EditorView({ state: stateFor(options.doc), parent: options.parent });
+
+  return {
+    text: () => view.state.doc.toString(),
+    reset(doc) {
+      view.setState(stateFor(doc));
+    },
+    replace(doc) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: doc }, annotations: external.of(true) });
+    },
+    focus: () => view.focus(),
+    destroy: () => view.destroy(),
+  };
+}

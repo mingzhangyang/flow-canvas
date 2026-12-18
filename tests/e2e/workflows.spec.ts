@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
+import { expect } from './editor-helpers';
 
 // FC2.5: one continuous session crosses every FC2 boundary (document model,
 // controllers, render scheduling and export) instead of testing each alone.
@@ -75,14 +76,14 @@ test('one session crosses edit, recovery, save, share, library and export withou
   expect(shareUrl).toContain('?state=');
   const localBefore = await page.evaluate((key) => localStorage.getItem(key), KEY);
   await page.goto(shareUrl);
-  await expect(editor(page)).toHaveValue(flow('Beta'));
+  await expect(editor(page)).toHaveEditorText(flow('Beta'));
   await editor(page).fill(flow('Gamma'));
   await expect(svgButton(page)).toBeEnabled();
   const shared = await downloadText(page, () => svgButton(page).click());
   expect(shared.bytes.toString()).toContain('Gamma start');
   expect(await page.evaluate((key) => localStorage.getItem(key), KEY)).toBe(localBefore);
   await page.getByRole('button', { name: 'Return to local draft' }).click();
-  await expect(editor(page)).toHaveValue(flow('Beta'));
+  await expect(editor(page)).toHaveEditorText(flow('Beta'));
   await expect(svgButton(page)).toBeEnabled();
 
   // A library round trip restores the saved source and a fresh verified preview.
@@ -96,7 +97,7 @@ test('one session crosses edit, recovery, save, share, library and export withou
   await page.getByRole('tab', { name: 'Local' }).click();
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page.getByRole('tab', { name: 'Editor' }).click();
-  await expect(editor(page)).toHaveValue(flow('Beta'));
+  await expect(editor(page)).toHaveEditorText(flow('Beta'));
   await expect.poll(async () => (await stored(page))?.isDirty).toBe(false);
 
   // PNG uses a fresh strict render of the loaded document.

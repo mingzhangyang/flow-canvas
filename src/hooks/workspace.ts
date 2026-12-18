@@ -14,6 +14,43 @@ export interface EditorGuard {
   isCurrentDocument: () => boolean;
 }
 
+// FC3.1: the channel between the editor and the workspace. The editor binds
+// its flush (run before every document read) and reports whether it holds
+// unsynced text, which the preview shows as pending so export never offers a
+// result for text that is no longer on screen.
+export interface EditorSync {
+  bind(flush: () => void): () => void;
+  flush(): void;
+  setPending(pending: boolean): void;
+  isPending(): boolean;
+  subscribe(listener: () => void): () => void;
+}
+
+export function createEditorSync(): EditorSync {
+  let flushEditor: (() => void) | null = null;
+  let pending = false;
+  const listeners = new Set<() => void>();
+  return {
+    bind(flush) {
+      flushEditor = flush;
+      return () => {
+        if (flushEditor === flush) flushEditor = null;
+      };
+    },
+    flush: () => flushEditor?.(),
+    setPending(next) {
+      if (next === pending) return;
+      pending = next;
+      listeners.forEach((listener) => listener());
+    },
+    isPending: () => pending,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 // Expose only the document operations needed by the editor, never the mutable refs.
 export interface DocumentActions {
   draft: DiagramDocument;

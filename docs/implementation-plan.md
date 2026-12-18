@@ -73,7 +73,7 @@ In scope:
 - Lazy-loaded CodeMirror 6 editor module, Mermaid stream highlighting, theme bound to the existing CSS variables.
 - Edit buffer and flush points between the editor and the workspace controller.
 - Preview scheduler change (no `pending` publish; the text delay moves into the edit buffer).
-- End-to-end test helpers for a `contenteditable` editor, and migration of the 55 `toHaveValue` assertions. 47 of them are on the editor; the other 8 are on form fields and stay as they are.
+- End-to-end test helpers for a `contenteditable` editor, and migration of the 55 `toHaveValue` assertions. 48 of them are on the editor; the other 7 are on the Font Family field and stay as they are.
 - `bench:keystroke` updated to measure both editors with the same method, and a before/after run on one host.
 
 Not in scope:

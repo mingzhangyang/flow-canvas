@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
+import { expect, editor as codeEditor, primaryModifier } from './editor-helpers';
 
 function toBase64Url(value: string) {
   return Buffer.from(value, 'utf-8')
@@ -31,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 test('supports autosave/new/open/save/share flows', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
 
-  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
+  const editor = codeEditor(page);
   await expect(editor).toBeVisible();
 
   const source = 'graph TD\nA[Start] --> B[Done]';
@@ -41,7 +42,7 @@ test('supports autosave/new/open/save/share flows', { tag: '@download' }, async 
     .toBe(source);
 
   await page.reload();
-  await expect(editor).toHaveValue(source);
+  await expect(editor).toHaveEditorText(source);
 
   await openActionsMenu(page);
   const downloadPromise = page.waitForEvent('download');
@@ -54,7 +55,7 @@ test('supports autosave/new/open/save/share flows', { tag: '@download' }, async 
     mimeType: 'text/plain',
     buffer: Buffer.from('graph LR\nX --> Y'),
   });
-  await expect(editor).toHaveValue('graph LR\nX --> Y');
+  await expect(editor).toHaveEditorText('graph LR\nX --> Y');
 
   await openActionsMenu(page);
   const saveOpenedFilePromise = page.waitForEvent('download');
@@ -82,7 +83,7 @@ test('supports autosave/new/open/save/share flows', { tag: '@download' }, async 
   page.once('dialog', (dialog) => dialog.accept());
   await openActionsMenu(page);
   await page.getByRole('button', { name: 'New' }).click();
-  await expect(editor).toHaveValue('');
+  await expect(editor).toHaveEditorText('');
 });
 
 test('does not overwrite autosaved draft when opening shared link', async ({ page }) => {
@@ -100,13 +101,16 @@ test('does not overwrite autosaved draft when opening shared link', async ({ pag
   }));
 
   await page.goto('/');
-  await page.locator('textarea[aria-label="Mermaid code editor"]').fill(localDraft);
+  await codeEditor(page).fill(localDraft);
+  // FC3.1: the editor syncs after a short pause; wait for the autosave.
+  await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('flowcanvas.draft.v2') ?? '{}').code))
+    .toBe(localDraft);
   const before = await page.evaluate(() => localStorage.getItem('flowcanvas.draft.v2'));
 
   await page.goto(`/?state=${stateParam}`);
 
-  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
-  await expect(editor).toHaveValue(sharedDraft);
+  const editor = codeEditor(page);
+  await expect(editor).toHaveEditorText(sharedDraft);
   await expect
     .poll(async () => page.evaluate(() => localStorage.getItem('flowcanvas.draft.v2')))
     .toBe(before);
@@ -114,22 +118,24 @@ test('does not overwrite autosaved draft when opening shared link', async ({ pag
 
 test('supports keyboard shortcuts for save, save as, share, and new', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
+  // Cmd on a Mac platform (the WebKit project emulates one), Ctrl elsewhere.
+  const mod = await primaryModifier(page);
 
-  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
+  const editor = codeEditor(page);
   await editor.fill('graph TD\nA --> B');
 
   const saveDownloadPromise = page.waitForEvent('download');
-  await page.keyboard.press('ControlOrMeta+KeyS');
+  await page.keyboard.press(`${mod}+KeyS`);
   const saveDownload = await saveDownloadPromise;
   expect(saveDownload.suggestedFilename()).toBe('untitled.mmd');
 
   page.once('dialog', (dialog) => dialog.accept('shortcut-saveas'));
   const saveAsDownloadPromise = page.waitForEvent('download');
-  await page.keyboard.press('ControlOrMeta+Shift+KeyS');
+  await page.keyboard.press(`${mod}+Shift+KeyS`);
   const saveAsDownload = await saveAsDownloadPromise;
   expect(saveAsDownload.suggestedFilename()).toBe('shortcut-saveas.mmd');
 
-  await page.keyboard.press('ControlOrMeta+Shift+KeyC');
+  await page.keyboard.press(`${mod}+Shift+KeyC`);
   await expect(page.getByText('Share link copied').first()).toBeVisible();
 
   const copied = await page.evaluate(() => {
@@ -140,14 +146,14 @@ test('supports keyboard shortcuts for save, save as, share, and new', { tag: '@d
 
   await editor.fill('graph TD\nA --> C');
   page.once('dialog', (dialog) => dialog.accept());
-  await page.keyboard.press('ControlOrMeta+KeyN');
-  await expect(editor).toHaveValue('');
+  await page.keyboard.press(`${mod}+KeyN`);
+  await expect(editor).toHaveEditorText('');
 });
 
 test('exports SVG and PNG from preview controls', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
 
-  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
+  const editor = codeEditor(page);
   await editor.fill('graph TD\nA --> B\nB --> C');
   await expect(page.locator('.mermaid-wrapper img').first()).toBeVisible();
 
@@ -184,7 +190,7 @@ test('supports mobile editor and menu interactions', async ({ page }) => {
 
   const mobileViewSelector = page.getByRole('group', { name: 'Mobile view selector' });
   await mobileViewSelector.getByRole('button', { name: 'Code' }).click();
-  const editor = page.locator('textarea[aria-label="Mermaid code editor"]:visible').first();
+  const editor = codeEditor(page).filter({ visible: true });
   await expect(editor).toBeVisible();
   await editor.fill('graph TD\nMobile --> Preview');
 
@@ -197,10 +203,10 @@ test('supports mobile editor and menu interactions', async ({ page }) => {
   await expect(mobileDialog).toHaveClass(/pointer-events-none/);
 
   await mobileViewSelector.getByRole('button', { name: 'Preview' }).click();
-  await expect(page.locator('textarea[aria-label="Mermaid code editor"]:visible')).toHaveCount(0);
+  await expect(codeEditor(page).filter({ visible: true })).toHaveCount(0);
 
   await mobileViewSelector.getByRole('button', { name: 'Code' }).click();
-  await expect(page.locator('textarea[aria-label="Mermaid code editor"]:visible').first()).toHaveValue('graph TD\nMobile --> Preview');
+  await expect(codeEditor(page).filter({ visible: true })).toHaveEditorText('graph TD\nMobile --> Preview');
 });
 
 test('supports local IndexedDB library save, load, and delete', async ({ page }) => {
@@ -211,7 +217,7 @@ test('supports local IndexedDB library save, load, and delete', async ({ page })
 
   await page.goto('/');
 
-  const editor = page.locator('textarea[aria-label="Mermaid code editor"]').first();
+  const editor = codeEditor(page);
   const original = 'graph TD\nLocal --> Library';
   await editor.fill(original);
 
@@ -228,7 +234,7 @@ test('supports local IndexedDB library save, load, and delete', async ({ page })
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page.getByRole('tab', { name: 'Editor' }).click();
 
-  await expect(editor).toHaveValue(original);
+  await expect(editor).toHaveEditorText(original);
 
   await page.getByRole('tab', { name: 'Local' }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -264,12 +270,12 @@ test('renders gallery as a dedicated page', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/gallery$/);
   await expect(page.getByText('Browse reusable Mermaid diagrams.')).toBeVisible();
-  await expect(page.locator('textarea[aria-label="Mermaid code editor"]')).toHaveCount(0);
+  await expect(codeEditor(page)).toHaveCount(0);
 
   await page.locator('header').getByRole('button', { name: 'Editor' }).click();
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('textarea[aria-label="Mermaid code editor"]').first()).toBeVisible();
+  await expect(codeEditor(page)).toBeVisible();
 });
 
 test('renders about, privacy, and terms pages', async ({ page }) => {
@@ -284,11 +290,11 @@ test('renders about, privacy, and terms pages', async ({ page }) => {
 
     await expect(page).toHaveURL(new RegExp(`${infoPage.path}$`));
     await expect(page.getByText(infoPage.text).first()).toBeVisible();
-    await expect(page.locator('textarea[aria-label="Mermaid code editor"]')).toHaveCount(0);
+    await expect(codeEditor(page)).toHaveCount(0);
   }
 
   await page.locator('header').getByRole('button', { name: 'Editor' }).click();
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('textarea[aria-label="Mermaid code editor"]').first()).toBeVisible();
+  await expect(codeEditor(page)).toBeVisible();
 });
