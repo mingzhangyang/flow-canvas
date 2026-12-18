@@ -85,13 +85,24 @@ test('Save right after typing downloads the last key @editor @download', async (
   expect(await stored(page)).toMatchObject({ code: base + '\nB --> Z', isDirty: false });
 });
 
-test('reload right after typing keeps the text @editor', async ({ page }) => {
+test('a browser reload right after typing keeps the text @editor', async ({ page, browserName }) => {
+  // Known issue, Firefox only: Playwright's Firefox reload does not fire
+  // beforeunload, and in about 1 of 10 runs it cut the pagehide handler off
+  // part-way through synchronous code (traced in FC3.1). The page-initiated
+  // reload test below runs on Firefox instead.
+  test.skip(browserName === 'firefox', "Playwright's Firefox reload skips beforeunload and can cut pagehide short");
   await startTyping(page, base);
   await page.keyboard.type('\nB --> Kept');
-  // Reload from the page, as F5 or the toolbar would. Playwright's own reload
-  // in Firefox skips beforeunload and cut the pagehide handler off part-way
-  // through plain synchronous code in about 1 of 10 runs (traced in FC3.1);
-  // a page-initiated reload passed 60 of 60.
+  // Browser-initiated, like F5 or the toolbar button. beforeunload flushes the
+  // last burst before unload starts; pagehide is the fallback.
+  await page.reload();
+  await expect(editor(page)).toHaveEditorText(base + '\nB --> Kept');
+});
+
+// location.reload() fires beforeunload in every engine, including Firefox.
+test('a reload started by the page right after typing keeps the text @editor', async ({ page }) => {
+  await startTyping(page, base);
+  await page.keyboard.type('\nB --> Kept');
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => location.reload())]);
   await expect(editor(page)).toHaveEditorText(base + '\nB --> Kept');
 });
@@ -117,6 +128,50 @@ test('Back right after typing keeps the text in the workspace being left @editor
   const draft = (await stored(page))?.code as string;
   expect(draft.startsWith(local.trimEnd())).toBe(true);
   expect(draft.trimEnd().endsWith('%% local note')).toBe(true);
+});
+
+test('undo history survives switching side tabs @editor', async ({ page }) => {
+  const mod = await startTyping(page, base);
+  await page.keyboard.type('\nB --> Undoable');
+  await page.getByRole('tab', { name: 'Config' }).click();
+  await expect(editor(page)).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Editor' }).click();
+  await expect(editor(page)).toHaveEditorText(base + '\nB --> Undoable');
+  await editor(page).focus();
+  await page.keyboard.press(`${mod}+KeyZ`);
+  await expect(editor(page)).toHaveEditorText(base);
+  await expect.poll(async () => (await stored(page))?.code).toBe(base);
+});
+
+test('undo history survives switching side tabs after an example replaced the document @editor', async ({ page }) => {
+  const mod = await startTyping(page, base);
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Open menu' }).first().click();
+  await page.getByRole('button', { name: 'Examples' }).click();
+  await page.getByRole('button', { name: 'Sequence Diagram' }).click();
+  const example = await readEditorText(editor(page));
+  expect(example).toContain('sequenceDiagram');
+  await editor(page).focus();
+  await page.keyboard.press(`${mod}+End`);
+  await page.keyboard.type('\n%% typed');
+  // Enter keeps the line's indentation, so read the result back.
+  const typed = await readEditorText(editor(page));
+  expect(typed).toMatch(/\n\s*%% typed$/);
+  await page.getByRole('tab', { name: 'Config' }).click();
+  await expect(editor(page)).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Editor' }).click();
+  await expect(editor(page)).toHaveEditorText(typed);
+  await editor(page).focus();
+  await page.keyboard.press(`${mod}+KeyZ`);
+  await expect(editor(page)).toHaveEditorText(example);
+});
+
+test('Mod-/ toggles a %% comment on the current line @editor', async ({ page }) => {
+  const mod = await startTyping(page, base);
+  await page.keyboard.press(`${mod}+Slash`);
+  await expect(editor(page)).toHaveEditorText('flowchart TD\n%% A --> B');
+  await page.keyboard.press(`${mod}+Slash`);
+  await expect(editor(page)).toHaveEditorText(base);
 });
 
 test('loading an example replaces the text and its undo history @editor', async ({ page }) => {
@@ -258,6 +313,12 @@ test.describe('small screens', () => {
     await expect(box).toHaveCount(0);
     await expect(svgButton(page)).toBeEnabled();
     expect((await stored(page))?.code).toBe(base + '\nB --> Mobile');
+    // Coming back restores the same editor state, undo history included.
+    await views.getByRole('button', { name: 'Code' }).click();
+    await expect(box).toHaveEditorText(base + '\nB --> Mobile');
+    await box.focus();
+    await page.keyboard.press(`${mod}+KeyZ`);
+    await expect(box).toHaveEditorText(base);
   });
 });
 
