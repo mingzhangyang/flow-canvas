@@ -14,6 +14,7 @@
     "bench:render": "node scripts/bench-render.mjs",
     "bench:export": "npm run build && node scripts/bench-export.mjs",
     "bench:keystroke": "node scripts/bench-keystroke.mjs",
+    "bench:typing": "node scripts/bench-typing.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

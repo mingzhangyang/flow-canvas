@@ -45,6 +45,7 @@ No external API key is required for current MVP functionality.
 - `npm run test:unit`: unit tests (`node --test` with `tsx`)
 - `npm run test:e2e`: Playwright end-to-end tests (all tests in Chromium; `@download` and `@editor` tests also in Firefox and WebKit)
 - `npm run bench:keystroke`: per-keystroke editor cost (see `docs/fc2.5-follow-up.md` and `docs/fc3.1-codemirror-editor.md`)
+- `npm run bench:typing`: key delay while typing with pauses on large diagrams (baseline for FC3.2)
 - `npm run clean`: remove `dist/`
 
 ## Cloudflare Worker + D1 Deployment

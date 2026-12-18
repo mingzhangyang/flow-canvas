@@ -54,6 +54,7 @@ This document converts the review findings into an executable plan and tracks wh
 ## Stage FC3 - Editor
 
 - [x] FC3.1 — [Replace the textarea with CodeMirror 6 and stop re-rendering the app on every keystroke](fc3.1-codemirror-editor.md). The plan below is kept as written; results and differences are in the linked document.
+- [ ] FC3.2 — Keep typing responsive while large diagrams render: adaptive render delay, start gate, paused preview for very slow diagrams, large-render hint. [Plan](#fc32-plan--keep-typing-responsive-while-large-diagrams-render).
 
 ### FC3.1 plan — CodeMirror 6 editor
 
@@ -150,3 +151,156 @@ Migrated specs: every existing case passes unchanged in intent, with `toHaveValu
 - **Browser find (Ctrl+F) cannot see unrendered lines in long documents.** CodeMirror's search panel replaces it inside the editor.
 - **Screen readers announce a `contenteditable` differently from a textarea.** Mitigation: CodeMirror's ARIA support, the explicit description and keyboard escape. Not yet checked with a real screen reader. That is a follow-up.
 - **Benchmark comparability.** The two editors receive input differently. Both revisions run the same script on one host, and the per-key window and keys stay as in FC2.5.
+
+### FC3.2 plan — Keep typing responsive while large diagrams render
+
+Baseline `d259de0` (FC3.1, PR #12). This addresses FC2.5 finding 1: Mermaid renders in one long main-thread task, and a key typed while it runs waits until it ends.
+
+#### Baseline
+
+`npm run bench:typing` (`scripts/bench-typing.mjs`, added with this plan) types the way people do. It sends three keys 60 ms apart, then pauses 250 ms, six times (18 keys). The pause is longer than the 150 ms from last key to render start, so each pause can start a render. Flowcharts have labelled nodes (`N1[Node 1] --> N2[Node 2]`).
+
+Columns:
+- **render**: Mermaid execution of one settled render (initialize + render, between two marks added only to the benchmark build).
+- **starts**: Mermaid executions caused by the pattern, including the final one. The ideal is 1.
+- **key delay**: keydown event timestamp → keydown capture listener, so how long the key waited for the main thread.
+- **blocked**: keys that waited more than 100 ms.
+
+Host: Intel Xeon @ 2.10 GHz with 4 vCPUs, Node 22.23.5, headless Chromium 158.0.8127.88, Mermaid 11.14.0. 3 rounds, 54 keys per row; times in ms.
+
+| Nodes (chars) | 1× render p50 | 1× starts | 1× key delay p95 / max | 1× blocked | 4× render p50 | 4× starts | 4× key delay p95 / max | 4× blocked |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 40 (1,144) | 198 | 6 | 39 / 43 | 0/54 | 1,004 | 6 | 822 / 906 | 15/54 |
+| 120 (3,622) | 496 | 6 | 429 / 445 | 15/54 | 2,570 | 6 | 2,444 / 2,729 | 30/54 |
+| 250 (8,042) | 978 | 6 | 907 / 923 | 15/54 | 5,131 | 5 | 4,771 / 5,416 | 27/54 |
+| 500 (16,542) | 2,122 | 6 | 2,069 / 2,237 | 27/54 | 10,949 | 4 | 11,559 / 12,282 | 37/54 |
+
+Every short pause starts a render that nobody asked to see yet. On a slow device even a 40-node diagram freezes typing for about a second, and a 500-node diagram for up to 12 seconds, again at every pause. The render itself cannot be split or moved off the main thread: Mermaid needs DOM layout, and an abort cannot interrupt a running task (FC2.5).
+
+#### Goals
+
+1. **A render starts only after the user has paused at least as long as the render will take.** On this host, typing with ordinary short pauses should start no render while the keys arrive, so no key is delayed by Mermaid.
+2. **Diagrams that are too slow for live preview stop rendering automatically.** The user gets a clear "Render now" action instead of freezes several seconds long at every pause.
+3. **A freeze that does happen is announced before it starts.** The page shows that a large diagram is rendering before the long task blocks painting.
+4. **Small diagrams behave exactly as today:** 150 ms from last key to render start, and no new UI.
+5. Keep every read exact (FC3.1). Export still requires a render of the current text, and no stale image can be exported.
+
+#### Scope and non-goals
+
+In scope:
+- Measuring each preview render's Mermaid execution time.
+- A render delay that adapts to that measured cost.
+- A start gate that skips a render when the user is typing at the moment it would start.
+- A paused-preview mode with a Render now button and shortcut.
+- The large-render hint.
+- `bench:typing`, and before/after runs on one host.
+
+Not in scope:
+- Making Mermaid faster: no `htmlLabels` change, no layout engine change, no worker, iframe or `OffscreenCanvas` rendering, no splitting of Mermaid's task.
+- Predicting the cost of a document before its first render. Opening, loading or sharing a document still renders it once at once, as today.
+- Changing the edit sync (120 ms), storage, the export path or the SVG trust boundary.
+- A user setting to turn live preview off. Paused mode is automatic only.
+
+#### Design decisions
+
+1. **Measure the cost where it happens.**
+   - `renderMermaid(code, config, kind, options)` takes an options object: `signal`, `shouldStart` and `onMeasured`.
+   - It times `mermaid.initialize` + `mermaid.render` with `performance.now()`. Queue wait and the chunk import are excluded.
+   - It reports the time through `onMeasured(ms)` after a successful render.
+   - PNG export renders are not reported, because they use a different config and are not previews.
+2. **The cost belongs to the document lineage.**
+   - The scheduler keeps `cost`, the last successful preview render's execution time for the current lineage.
+   - A failed render leaves `cost` unchanged, because syntax errors fail early and would understate it.
+   - A new lineage (New, Open, example, library, gallery, share, return to local draft) resets `cost` to unknown and renders at once, as today.
+3. **Adaptive quiet time.** The required pause from last key to render start is `quiet = clamp(cost, 150, 1500)` ms; an unknown cost counts as 150.
+   - Text edits wait `max(30, quiet − EDIT_SYNC_DELAY)` after the sync.
+   - Config edits wait `max(200, quiet − EDIT_SYNC_DELAY)`.
+   - Below 150 ms of cost the delays are today's 30 ms and 200 ms, so small diagrams are unchanged.
+   - Effect on this host: 120 nodes at 1× need a pause of about 0.5 s, and 40 nodes at 4× need about 1 s. The 250 ms pauses in the benchmark start no render until the typing stops.
+4. **Start gate.** The scheduler gets the editor's `EditorSync` (`isPending`, `subscribe`) and passes `shouldStart: () => !isPending()` to the renderer.
+   - The gate is checked after the queue takes the job and Mermaid has loaded, immediately before `mermaid.initialize`.
+   - If the user is typing at that moment, the render is skipped: it returns `null` like a cancelled render, and the state stays `pending`.
+   - Usually the next sync submits a newer document anyway. If that sync produces no change (typed, then deleted back to the same text), the scheduler re-arms the same request when `isPending` turns false. So the preview can never stay pending.
+5. **Paused preview.** When `cost ≥ 2000` ms, the lineage switches to paused.
+   - Edits and config changes update the document, autosave and dirty state, but schedule no render.
+   - The viewer keeps the last image as the fallback (the existing pending style), disables export as it does for any stale preview, and shows a status bar: "Live preview paused · this diagram takes about N s to render · Render now".
+   - Render now, or Mod-Enter in the editor, flushes pending edits and renders at once.
+   - The mode returns to automatic when a successful render costs under 1500 ms. The gap between the two thresholds stops it from flip-flopping.
+   - A new lineage starts automatic.
+   - Effect on this host: 500 nodes at 1× and 120+ nodes at 4× are paused; everything else stays live.
+6. **Announce long renders before they block.** When the expected cost (the lineage's `cost`) is at least 500 ms, the scheduler waits one painted frame (`requestAnimationFrame`, then a 0 ms timeout) before calling the renderer. The pending pill reads "Rendering large diagram…" with no fade-in, so it is on screen during the freeze. The wait goes through the injected `later`, so the scheduler stays DOM-free and unit-testable.
+7. **One extra published value, published rarely.** The scheduler publishes `{ cost, paused }` through a second callback, and only when the rounded-to-100 ms cost or the mode changes. `useMermaidRender` returns it next to the preview state. FC3.1's zero commits per keystroke stays.
+8. **Mod-Enter.**
+   - It is bound in `editor/codemirror.ts` ahead of the default keymap, through a callback. This replaces CodeMirror's `insertBlankLine` on Mod-Enter; Enter still inserts a line.
+   - It works in both modes. In automatic mode it renders the current text at once.
+   - The README shortcut list gains it.
+9. **Ownership.**
+   - Timing lives in `utils/mermaid-render.ts`.
+   - Delay, gate, mode and hint decisions live in `utils/preview.ts`, which stays DOM-free and has injected clock and frame functions.
+   - UI lives in `MermaidViewer.tsx`.
+   - The architecture rules stay as they are; the scheduler gains no DOM access.
+10. **Tests make rendering slow on purpose.** End-to-end tests for this feature slow Mermaid down with an init script that wraps `SVGGraphicsElement.prototype.getBBox` (which Mermaid calls while laying out labels) in a busy-wait. That gives real, controllable main-thread blocking without production debug hooks. Step 1 confirms the call count per node, so the stub can be calibrated.
+
+#### Steps
+
+1. Add the `renderMermaid` options and timing. Calibrate the `getBBox` stub against the measured cost.
+2. Add the scheduler's cost tracking, adaptive delays, start gate, resume on `isPending → false`, paused mode with hysteresis, the painted-frame wait, and the `{ cost, paused }` channel. Then wire `useMermaidRender` and `AppLayout` to `EditorSync`.
+3. Add the viewer UI: paused status bar with Render now, the "Rendering large diagram…" pill state, and Mod-Enter in the editor. Update the README shortcuts.
+4. Add a `waitForPreview(page)` e2e helper that renders when the preview is paused. Use it wherever a test waits for export readiness on a large diagram, so a slow CI runner that crosses a threshold changes the path, not the result.
+5. Add `tests/e2e/large-diagram.spec.ts` (tagged `@editor`, so it also runs in Firefox and WebKit).
+6. Update `bench:typing` to press Render now in paused rows and to report paused rows. Add a 10-node row. Run it on `d259de0` and on the branch on one host, unthrottled and at 4×. Rerun `bench:render` and `bench:keystroke` to show what changed and what did not. Record everything in `docs/fc3.2-large-diagrams.md`.
+
+#### Test cases
+
+Unit (`tests/unit/preview.test.ts`, injected clock and frame functions):
+- Unknown or sub-150 ms cost: text delay 30 ms and config delay 200 ms (today's values).
+- Cost 600 ms: text delay 480 ms. Cost 1400 ms: config delay 1280 ms. Cost 1800 ms: quiet capped at 1500 ms.
+- A failed render does not change the cost. A new lineage resets it and renders with delay 0.
+- The gate:
+  - Typing pending at start: the renderer is never called, and the state stays pending.
+  - The edit then syncs with the same text: one render follows when typing stops.
+  - The edit syncs with new text: only the new text renders.
+- Paused mode:
+  - Entered at a 2000 ms cost.
+  - While paused, edits and config changes schedule nothing.
+  - `renderNow()` renders at once, flushing first.
+  - A 1400 ms result returns to automatic; a 1700 ms result stays paused.
+  - A new lineage starts automatic.
+- The painted-frame wait runs only when the expected cost is at least 500 ms.
+- `{ cost, paused }` is published only on a change. 50 edits at a constant cost publish nothing.
+- The FC3.1 seeded random-sequence test still holds (`projectPreview(lastPublished, doc)` equals the scheduler's state), extended with gate skips, pause and resume.
+- Architecture: `preview.ts` stays DOM-free; Mermaid is imported only in `mermaid-render.ts`.
+
+End-to-end (`tests/e2e/large-diagram.spec.ts`; the slowdown comes from the `getBBox` stub):
+1. With about 600 ms of cost, the 3-keys-and-250-ms pattern starts no render until typing stops. Then exactly one render starts, and no key waits more than 100 ms.
+2. Typing continuously at the moment a render is due skips it. Typing a key and deleting it again still produces a ready preview, with no stuck pending state.
+3. With a cost of at least 2000 ms, the status bar appears and export is disabled. Further edits start no render. Render now renders the on-screen text (including the last key typed 20 ms earlier), and then export downloads it (`@download`).
+4. Mod-Enter renders in paused mode. In automatic mode it renders at once. Enter still inserts a line.
+5. Removing the stub after a pause and rendering again returns to automatic. Loading an example starts automatic and renders at once.
+6. With a cost of at least 500 ms, "Rendering large diagram…" is visible in a screenshot taken during the render (the pill is painted before the long task).
+7. Small diagram (no stub): last key → render start is still 150 ms ± timer slack, and no status bar or large-render text appears.
+8. Mobile: the paused bar and Render now work in the Preview tab.
+
+Existing specs pass unchanged in intent. Waits on large diagrams go through `waitForPreview`.
+
+#### Acceptance criteria
+
+- `npm run lint`, the unit tests and `npm run build:check` pass, with entry growth ≤ 1 KiB gzip.
+- Chromium passes the full end-to-end suite. Firefox and WebKit pass every `@download` and `@editor` test. Nothing is skipped, retried or loosened.
+- `bench:typing`, run on `d259de0` and on the branch on one host (3 rounds, at 1× and 4×):
+  - Rows whose cost is between 150 ms and 2000 ms: starts = 1, and at most 1 of 54 keys blocked over 100 ms. Today 120 nodes at 1× start 6 renders with 15/54 keys blocked, and 40 nodes at 4× start 6 with 15/54.
+  - Paused rows: no render while typing, and 0/54 keys blocked.
+  - The 10-node row: starts and key delays unchanged within noise.
+- `bench:keystroke`: unchanged within noise (0 commits per keystroke).
+- `bench:render`: small-diagram scenarios unchanged. The large-diagram scenarios show the longer, intended debounce.
+- Results recorded in `docs/fc3.2-large-diagrams.md` and the PR.
+
+#### Risks
+
+- **Large previews arrive later.** With 1 s of cost the image appears about 1 s after the user stops typing, instead of 150 ms. That is intended: before, it arrived sooner but froze the keyboard. The pill shows a render is due.
+- **Paused mode needs a click.** Users of large diagrams on slow devices must press Render now (or Mod-Enter) to see changes or export. The status bar says why and how long a render takes.
+- **Device speed changes thresholds.** The same diagram can be live on a desktop and paused on a phone. That is the point, but CI runners are slower than development machines; mitigated by `waitForPreview`.
+- **The first render of a new lineage is not predicted.** Opening a huge file still freezes once. Prediction is a follow-up.
+- **Mod-Enter replaces CodeMirror's `insertBlankLine`.** It is documented in the README.
+- **The `getBBox` stub depends on Mermaid internals.** If an upgrade stops calling `getBBox`, the calibration check in step 1 fails loudly rather than letting tests pass without blocking.
+- **Benchmark comparability.** Timing depends on the host, so both revisions run on one host one after the other, as in FC3.1.
