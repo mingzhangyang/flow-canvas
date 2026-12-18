@@ -61,6 +61,7 @@ This document converts the review findings into an executable plan and tracks wh
 
 - [x] FC4.1 — [Chart theme art directions](fc4.1-chart-themes.md): four chart-only themes (Editorial, Blueprint, Botanical, Midnight), export on the theme ground with a transparent option, reduced motion. The [plan](#fc41-plan--chart-theme-art-directions) is kept as written; results are in the linked document. Entry bundle +1.25 KiB gzip (178.47 → 179.72 KiB), over the ≤ 1 KiB target; see the note under the plan's acceptance criteria. Real-device and screen-reader testing remain open.
   - [ ] Follow-up — interface polish (editor, preview canvas, settings, empty states, mobile) using the recorded spacing, radius and motion tokens.
+- [ ] FC4.2 — Templates and gallery upgrade: a template library across ten diagram types that opens as new documents, rendered gallery thumbnails, tag filter, sort and one-click reuse. See the [plan](#fc42-plan--templates-and-gallery-upgrade).
 
 ### FC3.1 plan — CodeMirror 6 editor
 
@@ -534,3 +535,109 @@ End-to-end (Chromium):
 - **CSS geometry properties.** `rx`/`ry` in CSS (Botanical) work in Chromium, Firefox and WebKit, but non-browser SVG tools may ignore them and draw square corners.
 - **Fonts differ by platform.** System stacks fall back differently on Linux, macOS and Windows; label sizes are measured at render time, so layout stays consistent per machine but not across machines.
 - **Preview ground on Mermaid themes.** The preview of `dark` now sits on `#333333` and light themes on white; this is a visible change for existing users, intended so the preview matches the export.
+
+### FC4.2 plan — Templates and gallery upgrade
+
+Baseline `481ac62` (FC4.1, PR #17). Entry bundle 179.72 KiB gzip on this host.
+
+#### Baseline
+
+1. **Templates.** Two overlapping sources of ready-made text:
+   - **Examples** (menu, Tools): 5 short diagrams (flowchart, sequence, class, state, Gantt) in `src/examples.ts`, which is in the entry bundle. Choosing one replaces the draft with a new document behind the discard prompt.
+   - **Insert → New diagram** (FC3.3): 8 starters of 3–6 lines (flowchart, sequence, class, state, ER, Gantt, pie, mindmap) in the lazy snippet chunk. With text, a starter opens as a new document; in a blank document it fills the text in place.
+   - There are no system architecture or user journey templates, and none of the existing ones looks like a real diagram.
+2. **Gallery cards.** The public gallery (`/gallery`) and the Local library tab show the first 280 characters of the code in a `<pre>`. Nothing is rendered.
+3. **Public gallery API.** `GET /api/gallery` returns summaries without the render configuration and with code cut at 280 characters, sorted by `updated_at` only. The Worker already accepts `tag`, but no client sends it.
+4. **Filter and sort.** Search by text only, in both galleries. The local list is always newest first.
+5. **Reuse.** Public **Load** opens the item as a tab-local shared copy at `/d/:id`. Local **Load** opens the item linked to its library record, so **Update Local** writes back to it. Neither offers "start a new document from this".
+
+#### Goals
+
+1. A template library of realistic diagrams for ten types: the eight core types (flowchart, sequence, class, state, entity–relationship, Gantt, **system architecture**, **user journey**) plus pie and mindmap, which the starters already cover and which are kept. One menu entry, **Templates**, replaces Examples and Insert → New diagram.
+2. A template always opens as a new untitled document (`untitled.mmd`, no library link) and never changes the current one. The discard prompt appears only when the current document has unsaved changes (FC3.3 behavior for documents with text).
+3. Every gallery card (public and local) shows a thumbnail rendered in the browser from the diagram's own code and theme, including the four FC4.1 chart themes. No generated SVG is stored anywhere.
+4. Thumbnails render lazily (only cards near the viewport), with bounded concurrency, behind the editor's preview, and through the FC1.3 path (`prepareMermaidSource` → strict config → `validateStaticSvg` → inert `<img>`).
+5. Opening a gallery shows the cards at once; thumbnails fill in afterwards. Typing cost is unchanged.
+6. Both galleries can be filtered by tag and sorted by last updated, created and name.
+7. Every card offers one-click reuse: **Use copy** opens the diagram as a new document, unlinked from its source.
+8. No new toolbar. Filter and sort share the existing search row; templates live in the menu.
+
+#### Scope and non-goals
+
+In scope: template data and menu; snippet support for the two new types; thumbnail renderer, cache and card component; background priority in the render queue; public list API fields and `sort` parameter; tag filter, sort and reuse in both galleries; unit and end-to-end tests; README.
+
+Not in scope:
+- Stored or server-generated thumbnails (decided: render in the browser).
+- Thumbnails for public items whose code is longer than 8,000 characters (the list omits their code; the card says "Open to preview").
+- Persisting the chosen sort or tag across reloads.
+- A template picker with previews, user-defined templates, template search.
+- Editing titles, descriptions or tags of library items.
+- A D1 index for `created_at` (the gallery is small; recorded as a risk).
+- Real-device and screen-reader testing (as in FC3 and FC4.1).
+
+#### Design decisions
+
+1. **Template data is a lazy chunk.** `src/templates/library.ts` (DOM-free) exports `TEMPLATES: { id, kind, label, title, code }[]`. It is loaded by `templates/loader.ts` when the menu opens, like the FC3.3 snippets. The entry keeps only the first-visit default diagram (`src/default-diagram.ts`); `src/examples.ts` is removed.
+2. **Ten types, twelve templates.** Flowchart ×2 (support escalation, release pipeline), sequence (OAuth sign-in with PKCE), class (order domain model), state (order lifecycle), ER (SaaS billing schema), Gantt (product launch), system architecture (`architecture-beta`: web platform with edge, services and data tiers), user journey (first-week onboarding), pie (cloud spend), mindmap (product strategy), and a second sequence (payment with retries). Each is 20–60 lines, uses the type's main features, and passes `prepareMermaidSource` and Mermaid's parser (unit and end-to-end).
+3. **One way to open a template.** `handleOpenTemplate(template)` in `useDocumentController`: `confirmDiscardChanges` (prompts only when dirty), then `commitDraft(openDocument(code, currentConfig))`. The FC3.3 in-place path for blank documents (`planStarter`, `starterCommand`) is removed: a blank document linked to a library record would otherwise keep that link and could be written back over it. Behavior change: a blank but dirty document now prompts.
+4. **Snippets for the new types.** `DiagramKind` gains `journey` and `architecture`, with detection (`journey`, `architecture-beta`) and 3–4 snippets each, so Insert → Syntax keeps working after a template opens.
+5. **Render queue priority.** `createRenderQueue` accepts `{ background: true }`. A background job starts only when no foreground job is waiting; a running job is never interrupted. The editor preview and exports are foreground, so they wait for at most one thumbnail.
+6. **Thumbnail service.** `utils/thumbnails.ts`:
+   - `requestThumbnail(source, signal)` with `source = { key, code, config }`. It calls `renderMermaid(code, config, 'svg', { signal, background: true })` and returns `{ svg, theme }` or a failure.
+   - At most **2** requests are admitted at once (waiting in the queue or rendering); the rest wait in FIFO order and are dropped if their signal aborts first. After each render the service yields one macrotask before admitting the next, so input events run between renders.
+   - An LRU cache of 48 results, keyed by code and normalized config (so identical content shares a render, and an edited item gets a new key). Failures are cached too, so a broken diagram is not re-rendered while the gallery is open. The cache holds validated strings only; no object URLs.
+7. **Thumbnail component.** `components/DiagramThumbnail.tsx`:
+   - An `IntersectionObserver` (200 px margin) requests the thumbnail when the card is near the viewport; leaving before the render starts aborts it.
+   - The image is `<img alt="">` from an object URL of the validated SVG (the viewer's path), revoked on change and unmount, on the theme's `chartGround`, `object-contain` in a 16:10 frame.
+   - States: placeholder (soft skeleton), image, "Preview unavailable" (render failed), "Open to preview" (no code in the summary). The card title remains the accessible name; the image is decorative.
+8. **Public list API.** Summaries gain `config` (normalized; omitted if invalid) and `code` (full source when ≤ 8,000 characters, else omitted). `previewCode` stays for older clients. `GET /api/gallery` accepts `sort=updated|created|name` (default `updated`; `name` is case-insensitive A→Z, ties by id). Unknown values are rejected like other bad parameters. Tag filtering uses the existing `tag` parameter.
+9. **Filter and sort.** `domain/gallery-view.ts` (DOM-free): `GallerySort`, `sortDiagrams`, `filterByTag`, `collectTags`. The search row of each gallery gains a **Sort** select and a **Tag** select (All tags + tags seen). Tags on cards are buttons that set the filter. The local library filters and sorts in memory over all items; the public gallery passes `tag` and `sort` to the API and lists the tags seen in loaded pages plus the active one.
+10. **Reuse.** **Use copy** on a card fetches the full item and opens it as a new document: code and render settings from the item, file name from its title, no library link, clean. The discard prompt guards unsaved work. From the public gallery it opens in the local draft (not a `/d/:id` shared copy), after the usual autosave-failure check. The existing **Open** (formerly Load) keeps its meaning in both galleries.
+11. **Bundle.** Templates and thumbnails stay out of the entry where possible: templates are a lazy chunk; the public gallery page becomes a lazy route chunk (`React.lazy`), which also takes its share of the new card code out of the entry. Target below.
+12. **Ownership.** `tests/unit/architecture.test.ts` adds: the template library is imported only dynamically from `templates/loader.ts`; `domain/gallery-view.ts` and `templates/library.ts` are DOM-free; `IntersectionObserver` is used only in `components/DiagramThumbnail.tsx`; thumbnails reach Mermaid only through `utils/mermaid-render.ts`.
+
+#### Steps
+
+1. This plan (separate commit).
+2. Render queue background priority; thumbnail service; unit tests.
+3. Template library, loader, snippet kinds; remove Examples and starters; menu **Templates**; unit tests (every template detected, valid source).
+4. Worker list fields and `sort`; API client; unit tests.
+5. `gallery-view` helpers; `DiagramThumbnail`; card and filter row in both galleries; reuse handlers; lazy gallery route.
+6. End-to-end tests; update specs that used Examples or starters.
+7. Run lint, unit, `build:check`, Chromium end-to-end, `bench:typing` (baseline and branch on one host). Record results in `docs/fc4.2-templates-gallery.md` and the PR.
+
+#### Test cases
+
+Unit:
+- Render queue: a foreground job queued behind waiting background jobs runs first; a running job is not interrupted; aborting a waiting background job resolves null.
+- Thumbnails: at most 2 admitted at once; an aborted waiting request never renders; same key renders once (cache); failures are cached; LRU evicts the oldest.
+- Templates: unique ids; ten kinds covered, including `architecture` and `journey`; each `detectDiagramKind` matches its kind; each passes `prepareMermaidSource`; each has at least 15 lines.
+- Snippets: detection of `journey` and `architecture-beta`; each new snippet inserted into its template passes `prepareMermaidSource`.
+- `gallery-view`: sort by updated, created and name (case-insensitive, stable ties); tag filter; tag collection sorted and unique.
+- Worker: `sort` accepted and rejected; list SQL orders accordingly; summaries carry `config` and `code` only within the limit; invalid config omitted.
+- Architecture rules in decision 12.
+
+End-to-end (Chromium):
+1. Templates menu lists every type; choosing system architecture on a dirty document prompts; cancel keeps the document; accept opens `untitled.mmd`, unlinked, rendered. Every template renders without a preview error.
+2. Local library: three saved items with different themes (one per art theme) show rendered thumbnails on their theme grounds; no `<pre>` code. Sort by name and created reorders; tag select and tag chip filter.
+3. Local **Use copy** opens an unlinked untitled-derived copy; **Update Local** afterwards prompts for a new title instead of writing to the source.
+4. Public gallery (mocked API): thumbnails render only for cards in view (requests counted after scrolling); sort and tag are sent to the API; an item without code shows "Open to preview"; a malicious item (raw HTML) shows "Preview unavailable" and loads no external resource; **Use copy** opens a new local document at `/`.
+5. Typing while the Local tab's thumbnails are rendering is not part of the flow (the editor is hidden); instead: opening the gallery with 40 items admits at most 2 thumbnail renders at a time.
+
+Existing specs pass, updated only where they named Examples, starters or "Load".
+
+#### Acceptance criteria
+
+- `npm run lint`, unit tests and `npm run build:check` pass. **Entry growth ≤ 1.5 KiB gzip** against 179.72 KiB; template data is not in the entry.
+- Chromium passes the full end-to-end suite. Firefox and WebKit `@download`/`@editor` runs are left to CI if their browsers are not installed here (as in FC4.1).
+- `bench:typing` on `481ac62` and the branch, one host, unthrottled and 4×: starts and blocked keys unchanged within noise.
+- Results recorded in `docs/fc4.2-templates-gallery.md` and the PR, including what was not tested.
+
+#### Risks
+
+- **`architecture-beta` is a beta diagram type.** Its syntax may change in a Mermaid upgrade, and FC4.1's theme CSS targets flowchart selectors, so art themes style it only through theme variables. The template is covered by an end-to-end render check, so an upgrade that breaks it fails CI.
+- **Rendering cost.** A large public item still blocks the main thread for its render; thumbnails run only while a gallery is open, one at a time, behind the editor's preview, and only for code ≤ 8,000 characters from the server.
+- **List payload.** Up to 24 × 8,000 characters per public page (~190 KB worst case, typically far less).
+- **Sorting by `created_at` without an index** scans the public rows; fine at current size, an index is a later migration.
+- **Blank documents now prompt** when they are dirty (decision 3).
+- **Tag list in the public gallery** shows only tags seen in loaded pages.
