@@ -252,7 +252,9 @@ test.describe('desktop', () => {
     await expect(box).toHaveEditorText(base + '\n    %% Note');
     await expect.poll(async () => (await stored(page))?.code).toBe(base + '\n    %% Note');
     await box.focus();
-    await page.keyboard.press(`${await primaryModifier(page)}+KeyZ`);
+    // A native textarea's undo key follows the host OS, not navigator.platform
+    // (WebKit on Linux reports a Mac platform but undoes with Ctrl+Z).
+    await page.keyboard.press('ControlOrMeta+KeyZ');
     await expect(box).toHaveEditorText(base);
     await expect.poll(async () => (await stored(page))?.code).toBe(base);
   });

@@ -94,5 +94,5 @@ test('ZOOMDEBUG app flow fallback undo @editor', async ({ page }) => {
     await page.waitForTimeout(300);
     out.push(`${variant}: ${state} -> ${JSON.stringify(await box.inputValue())}`);
   }
-  console.log('ZOOMDEBUG appflow\n' + out.join('\n'));
+  console.log('ZOOMDEBUG appflow platform=' + await page.evaluate(() => navigator.platform) + '\n' + out.join('\n'));
 });

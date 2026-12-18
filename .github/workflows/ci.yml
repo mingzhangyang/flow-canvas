@@ -76,7 +76,7 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Download, export and editor end-to-end tests
-        run: npm run test:e2e -- --project=${{ matrix.browser }} zz-debug  # TEMP, revert
+        run: npm run test:e2e -- --project=${{ matrix.browser }} editing-workflow zz-debug -g "fallback|ZOOMDEBUG app"  # TEMP, revert
 
       - name: Upload test results
         if: failure()
