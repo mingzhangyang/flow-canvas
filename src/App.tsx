@@ -22,10 +22,10 @@ export default function App() {
   const feedback = { activateCodeTab, focusMobileEditor, reportStatus: setGalleryStatus };
   const {
     route, workspace, documentActions, navigateToGallery, navigateToPath,
-    handleLoadFromGallery, retrySharedLoad, returnToLocalDraft,
+    handleLoadFromGallery, retrySharedLoad, returnToLocalDraft, editorSync,
   } = useWorkspaceController({ ...feedback, defaultCode: EXAMPLES[0].code, closeMenu });
   const { draft, sharePath, pendingSharedId, storageWarning, loadError } = workspace;
-  const { code, mermaidConfig, isDirty, currentFileName, currentLocalDiagramId, lastSavedAt } = draft;
+  const { code, lineage, mermaidConfig, isDirty, currentFileName, currentLocalDiagramId, lastSavedAt } = draft;
   const {
     fileInputRef,
     shareStatus,
@@ -109,6 +109,8 @@ export default function App() {
   const editorPanel = (
     <EditorPanel
       code={code}
+      docKey={lineage}
+      editorSync={editorSync}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
       mermaidConfig={mermaidConfig}
@@ -192,6 +194,7 @@ export default function App() {
           </div>
         ) : null}
         draft={draft}
+        editorSync={editorSync}
         onCopyShareLink={handleCopyShareLink}
         shareStatus={shareStatus}
       />

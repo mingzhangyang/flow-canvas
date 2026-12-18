@@ -2,11 +2,12 @@ import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 
 import { ChevronRight, FilePlus2, FolderOpen, Info, Library, Menu, Moon, Save, Share2, Sparkles, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
 import { type MermaidRenderConfig } from '../config/mermaid-config';
+import { CodeEditor } from './CodeEditor';
 import { ConfigPanel } from './ConfigPanel';
 import { LocalGalleryPanel } from './LocalGalleryPanel';
 import { type LocalDiagram } from '../utils/local-gallery';
+import type { EditorSync } from '../hooks/workspace';
 
 export type EditorTab = 'code' | 'config' | 'local';
 
@@ -17,6 +18,8 @@ interface EditorExample {
 
 interface EditorPanelProps {
   code: string;
+  docKey: symbol;
+  editorSync: EditorSync;
   activeTab: EditorTab;
   setActiveTab: Dispatch<SetStateAction<EditorTab>>;
   mermaidConfig: MermaidRenderConfig;
@@ -50,6 +53,8 @@ interface EditorPanelProps {
 
 export function EditorPanel({
   code,
+  docKey,
+  editorSync,
   activeTab,
   setActiveTab,
   mermaidConfig,
@@ -344,17 +349,9 @@ export function EditorPanel({
           {galleryStatus ? <p className="text-[11px] text-muted-foreground">{galleryStatus}</p> : null}
         </div>
 
-        <TabsContent value="code" className="flex-grow m-0 p-0 h-full">
-          <Textarea
-            value={code}
-            onChange={(e) => onCodeChange(e.target.value)}
-              className="code-editor-area h-full w-full resize-none rounded-none border-none bg-background/20 p-5 font-mono text-base leading-relaxed shadow-inner focus-visible:ring-0 md:text-sm whitespace-pre"
-              spellCheck={false}
-              id="mermaid-editor"
-              aria-label="Mermaid code editor"
-              placeholder="Enter Mermaid syntax here..."
-            />
-          </TabsContent>
+        <TabsContent value="code" className="flex-grow m-0 p-0 h-full min-h-0">
+          <CodeEditor value={code} docKey={docKey} onCodeChange={onCodeChange} sync={editorSync} />
+        </TabsContent>
 
         <TabsContent value="config" className="flex-grow m-0 p-4 overflow-auto">
           <ConfigPanel mermaidConfig={mermaidConfig} setMermaidConfig={setMermaidConfig} />

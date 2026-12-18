@@ -286,3 +286,28 @@
     transform: translateY(0) scale(1);
   }
 }
+
+/* FC3.1 CodeMirror editor. Token classes come from @lezer/highlight's
+   classHighlighter; colors follow the theme variables, so `.dark` restyles the
+   editor without reconfiguring it. Checked for >= 4.5:1 on the editor surface. */
+.code-editor .cm-editor.cm-focused {
+  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ring) 55%, transparent);
+}
+.code-editor .tok-keyword { color: oklch(0.45 0.13 200); font-weight: 600; }
+.code-editor .tok-atom { color: oklch(0.48 0.15 300); font-weight: 600; }
+.code-editor .tok-string { color: oklch(0.47 0.12 145); }
+.code-editor .tok-number { color: oklch(0.5 0.14 45); }
+.code-editor .tok-operator { color: oklch(0.5 0.16 20); }
+.code-editor .tok-comment { color: var(--muted-foreground); font-style: italic; }
+.code-editor .tok-meta { color: oklch(0.48 0.1 260); }
+.code-editor .tok-punctuation { color: var(--muted-foreground); }
+.dark .code-editor .tok-keyword { color: oklch(0.8 0.12 195); }
+.dark .code-editor .tok-atom { color: oklch(0.8 0.12 305); }
+.dark .code-editor .tok-string { color: oklch(0.82 0.13 145); }
+.dark .code-editor .tok-number { color: oklch(0.82 0.12 60); }
+.dark .code-editor .tok-operator { color: oklch(0.78 0.14 25); }
+.dark .code-editor .tok-meta { color: oklch(0.8 0.08 260); }
+@media (max-width: 47.99rem) {
+  /* 16 px keeps iOS Safari from zooming into the editor on focus. */
+  .code-editor .cm-editor { font-size: 16px; }
+}

@@ -67,6 +67,9 @@ const owned: Array<[string, RegExp, string[]]> = [
   ['Web Storage', /\b(?:localStorage|sessionStorage)\b/, ['utils/persistence.ts']],
   ['IndexedDB', /\bindexedDB\b/, ['utils/local-gallery.ts']],
   ['history writes', /history\.(?:pushState|replaceState)/, ['hooks/useWorkspaceController.ts']],
+  // FC3.1: CodeMirror is loaded at runtime by one module; the tokenizer uses types only.
+  ['CodeMirror runtime import', /^\s*import\s+(?!type\b)[^'"]*?from\s+['"]@(?:codemirror|lezer)\//m, ['editor/codemirror.ts']],
+  ['CodeMirror type import', /^\s*import\s+type\b[^'"]*?from\s+['"]@(?:codemirror|lezer)\//m, ['editor/mermaid-tokens.ts']],
 ];
 
 test('the scanners recognize every import form and JSX download links', () => {
@@ -140,4 +143,24 @@ test('the viewer displays and delegates export without rendering or downloading 
   // Components never schedule renders directly; AppLayout owns the single subscription.
   assert.deepEqual([...graph].filter(([, deps]) => deps.includes('hooks/useMermaidRender.ts')).map(([file]) => file),
     ['components/AppLayout.tsx']);
+});
+
+// FC3.1: the editor is ~100 KiB gzip and must stay out of the entry chunk.
+test('CodeMirror is reached only through the dynamic import in CodeEditor', () => {
+  const lazy = /(?:^|\/)editor\/(?:codemirror|mermaid-tokens)$/;
+  const [staticImport, sideEffect, dynamicImport] = IMPORT_FORMS;
+  for (const [file, text] of files) {
+    if (file.startsWith('editor/')) continue;
+    const source = code(text);
+    const find = (form: RegExp) => [...source.matchAll(form)].map((m) => m[1]).filter((s) => lazy.test(s));
+    assert.deepEqual([...find(staticImport), ...find(sideEffect)], [], `${file} imports the editor statically`);
+    if (find(dynamicImport).length) assert.equal(file, 'components/CodeEditor.tsx', `${file} loads the editor`);
+  }
+});
+
+test('the edit buffer and the tokenizer stay free of React, DOM and I/O', () => {
+  for (const file of ['editor/edit-buffer.ts', 'editor/mermaid-tokens.ts']) {
+    assert.deepEqual(graph.get(file), [], file);
+    assert.doesNotMatch(code(files.get(file)!), /from\s+['"]react|\bwindow\.|\bdocument\.|\bfetch\(|localStorage/, file);
+  }
 });

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
+import { expect, fillEditor } from './editor-helpers';
 
 const KEY = 'flowcanvas.draft.v2';
 const original = 'flowchart TD\nA[Original] --> B';
@@ -12,7 +13,7 @@ const draft = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.get
 
 async function createLocal(page: Page, customSettings = false) {
   await page.goto('/');
-  await editor(page).fill(original);
+  await fillEditor(editor(page), original);
   if (customSettings) {
     await page.getByRole('tab', { name: 'Config' }).click();
     await page.getByRole('button', { name: /^Georgia$/ }).click();
@@ -32,7 +33,7 @@ async function createLocal(page: Page, customSettings = false) {
 async function openShared(page: Page) {
   const state = Buffer.from(JSON.stringify({ v: 2, code: 'graph TD\nS --> T', config })).toString('base64url');
   await page.goto('/?state=' + state);
-  await expect(editor(page)).toHaveValue('graph TD\nS --> T');
+  await expect(editor(page)).toHaveEditorText('graph TD\nS --> T');
   await localTab(page).click();
   await expect(item(page)).toBeVisible();
 }
@@ -45,7 +46,7 @@ async function verifyLostSettingsStayDirty(page: Page) {
     await Promise.all([page.waitForEvent('download'), page.keyboard.press(shortcut)]);
     await expect(page.getByText(/File contains code only/)).toBeVisible();
     await page.reload();
-    await expect(editor(page)).toHaveValue(original);
+    await expect(editor(page)).toHaveEditorText(original);
     await expect(page.getByText(/Unsaved changes/)).toBeVisible();
     expect(await draft(page)).toMatchObject({
       currentLocalDiagramId: null, localDiagramRevision: null,
@@ -56,7 +57,7 @@ async function verifyLostSettingsStayDirty(page: Page) {
   page.once('dialog', dialog => { confirmation = dialog.message(); });
   await page.keyboard.press('ControlOrMeta+KeyN');
   expect(confirmation).toContain('Discard unsaved changes before creating a new diagram');
-  await expect(editor(page)).toHaveValue(original);
+  await expect(editor(page)).toHaveEditorText(original);
 }
 
 test('deleting the current full library copy preserves settings dirtiness after downloads', { tag: '@download' }, async ({ page }) => {
@@ -81,8 +82,8 @@ for (const change of ['updated', 'deleted'] as const) {
     await openShared(page);
     if (change === 'updated') {
       await item(page).getByRole('button', { name: 'Load', exact: true }).click();
-      await expect(editor(page)).toHaveValue(original);
-      await editor(page).fill(newer);
+      await expect(editor(page)).toHaveEditorText(original);
+      await fillEditor(editor(page), newer);
       await localTab(page).click();
       await page.getByRole('button', { name: 'Update Local', exact: true }).click();
       await expect(item(page)).toContainText(newer);
@@ -91,7 +92,7 @@ for (const change of ['updated', 'deleted'] as const) {
       await expect(item(page)).toHaveCount(0);
     }
     await page.getByRole('button', { name: 'Return to local draft' }).click();
-    await expect(editor(page)).toHaveValue(original);
+    await expect(editor(page)).toHaveEditorText(original);
     expect(await draft(page)).toEqual(before);
     await localTab(page).click();
     await page.getByRole('button', { name: 'Update Local', exact: true }).click();
@@ -113,7 +114,7 @@ test('file export does not replace the library revision; a normal update preserv
   await createLocal(page);
   const before = await draft(page);
   await page.getByRole('tab', { name: 'Editor' }).click();
-  await editor(page).fill(newer);
+  await fillEditor(editor(page), newer);
   const download = page.waitForEvent('download');
   await page.keyboard.press('ControlOrMeta+KeyS');
   await download;
@@ -134,8 +135,8 @@ test('a recovered snapshot without a library revision fails closed', async ({ pa
     localStorage.setItem(key, JSON.stringify(value));
   }, KEY);
   await page.reload();
-  await expect(editor(page)).toHaveValue(original);
-  await editor(page).fill(newer);
+  await expect(editor(page)).toHaveEditorText(original);
+  await fillEditor(editor(page), newer);
   await localTab(page).click();
   await page.getByRole('button', { name: 'Update Local', exact: true }).click();
   await expect(page.getByText(/unknown revision/)).toBeVisible();
@@ -187,12 +188,14 @@ test('an in-flight update advances the revision without marking newer edits save
   await createLocal(page);
   const before = await draft(page);
   await page.getByRole('tab', { name: 'Editor' }).click();
-  await editor(page).fill(newer);
+  await fillEditor(editor(page), newer);
   await localTab(page).click();
   await expect(item(page)).toBeVisible();
   await delayNextLibraryOpen(page, () => page.getByRole('button', { name: 'Update Local', exact: true }).click());
   await page.getByRole('tab', { name: 'Editor' }).click();
-  await editor(page).fill(latest);
+  await fillEditor(editor(page), latest);
+  // FC3.1: the editor syncs after a short pause; capture the synced draft.
+  await expect.poll(async () => (await draft(page)).code).toBe(latest);
   const edited = await draft(page);
   await releaseLibraryOpen(page);
   await expect.poll(async () => (await draft(page)).localDiagramRevision).toBeGreaterThan(before.localDiagramRevision);
@@ -211,12 +214,12 @@ test('reloading the same library ID and revision replaces the pending save linea
   await createLocal(page);
   const before = await draft(page);
   await page.getByRole('tab', { name: 'Editor' }).click();
-  await editor(page).fill(newer);
+  await fillEditor(editor(page), newer);
   await localTab(page).click();
   await expect(item(page)).toBeVisible();
   await delayNextLibraryOpen(page, () => page.getByRole('button', { name: 'Update Local', exact: true }).click());
   await item(page).getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(editor(page)).toHaveValue(original);
+  await expect(editor(page)).toHaveEditorText(original);
   const reloaded = await draft(page);
   expect(reloaded).toMatchObject({ currentLocalDiagramId: before.currentLocalDiagramId, localDiagramRevision: before.localDiagramRevision });
   await expect(page.getByText('Loaded "Revision test" from local library', { exact: true })).toBeVisible();
@@ -252,7 +255,7 @@ test('a stale local list cannot delete a newer revision from another tab', async
   await createLocal(page);
   const other = await context.newPage();
   await other.goto('/');
-  await editor(other).fill(newer);
+  await fillEditor(editor(other), newer);
   await localTab(other).click();
   await other.getByRole('button', { name: 'Update Local' }).click();
   await expect(item(other)).toContainText(newer);

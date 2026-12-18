@@ -12,8 +12,7 @@ export function useDocumentController(
   actions: DocumentActions,
   { activateCodeTab, focusMobileEditor, reportStatus }: EditorFeedback,
 ) {
-  const { draft, readDraft, isCurrentEditor, captureEditor, commitDraft, confirmDiscardChanges, beginFileRead, navigateToGallery } = actions;
-  const { code, mermaidConfig, currentFileName } = draft;
+  const { readDraft, isCurrentEditor, captureEditor, commitDraft, confirmDiscardChanges, beginFileRead, navigateToGallery } = actions;
   const [isPublishingToGallery, setIsPublishingToGallery] = useState(false);
 
   const files = useEditorFileActions({
@@ -110,6 +109,8 @@ export function useDocumentController(
   };
 
   const handlePublishToGallery = async () => {
+    // Read once: the editor may hold text newer than the last render.
+    const { code, mermaidConfig, currentFileName } = readDraft();
     if (!code.trim()) {
       reportStatus('Cannot publish an empty diagram');
       return;

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { fillEditor } from './editor-helpers';
 
 // utils/download.ts revokes the object URL in the same task as the anchor
 // click. This holds the browser to that: each engine must already have taken
@@ -47,7 +48,7 @@ async function download(page: Page, trigger: () => Promise<unknown>) {
 test('downloads stay complete when the object URL is revoked right after the click', { tag: '@download' }, async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto('/');
-  await editor(page).fill(source);
+  await fillEditor(editor(page), source);
   await expect(svgButton(page)).toBeEnabled();
 
   const saved = await download(page, () => page.keyboard.press('ControlOrMeta+KeyS'));

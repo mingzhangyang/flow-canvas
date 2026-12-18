@@ -3,7 +3,7 @@ import { getGalleryDiagram, type GalleryDiagramDetail } from '../api/gallery';
 import { openDocument, type DiagramDocument } from '../domain/document';
 import { titleToFileName } from '../utils/file-name';
 import { getShareSource, loadWorkspace, persistDraft } from '../utils/persistence';
-import { commitDocument, type DocumentActions, type EditorFeedback, type Workspace } from './workspace';
+import { commitDocument, createEditorSync, type DocumentActions, type EditorFeedback, type Workspace } from './workspace';
 
 type AppRoute = 'editor' | 'gallery' | 'about' | 'privacy' | 'terms';
 
@@ -40,35 +40,46 @@ export function useWorkspaceController({
     setWorkspace(next);
   };
 
+  // FC3.1: the editor keeps recent keystrokes until a pause. Every read of the
+  // workspace flushes them first, so saves, prompts and navigation see the text
+  // on screen. The editor's buffer clears itself before committing, so the
+  // flush that commitDraft runs from inside a flush is a no-op.
+  const [editorSync] = useState(createEditorSync);
+  const latest = () => {
+    editorSync.flush();
+    return workspaceRef.current;
+  };
+
   const commitDraft = (draft: DiagramDocument) => {
-    const base = workspaceRef.current;
+    const base = latest();
     const next = commitDocument(base, draft, persistDraft);
     if (next !== base) installWorkspace(next);
   };
 
   const confirmDiscardChanges = (action: string) => {
-    if (!workspaceRef.current.draft.isDirty && !workspaceRef.current.volatile) return true;
+    const current = latest();
+    if (!current.draft.isDirty && !current.volatile) return true;
     return window.confirm(`Discard unsaved changes before ${action}?`);
   };
 
-  const confirmWorkspaceSwitch = () => !workspaceRef.current.volatile
+  const confirmWorkspaceSwitch = () => !latest().volatile
     || window.confirm('Autosave failed. Leave this diagram and discard the in-memory changes?');
 
   // File reads distinguish edits from navigation so cancellation feedback
   // can still be shown in the initiating editor.
   const captureEditor = () => {
-    const expected = workspaceRef.current;
+    const expected = latest();
     const navigation = navigationRef.current;
     return {
       isCurrentNavigation: () => navigationRef.current === navigation
         && getRouteFromPath(window.location.pathname) === 'editor'
         && (getShareSource(window.location)?.path ?? null) === expected.sharePath,
-      isCurrentDocument: () => workspaceRef.current === expected,
+      isCurrentDocument: () => latest() === expected,
     };
   };
 
   const beginFileRead = () => {
-    const current = workspaceRef.current;
+    const current = latest();
     if (current.pendingSharedId) {
       installWorkspace({ ...current, pendingSharedId: null, loadError: 'Shared load interrupted. Reload to retry.' });
     }
@@ -86,7 +97,7 @@ export function useWorkspaceController({
   }, [workspace.volatile]);
 
   const navigateToPath = (path: '/' | '/gallery' | '/about' | '/privacy' | '/terms') => {
-    const target = path === '/' ? workspaceRef.current.sharePath ?? '/' : path;
+    const target = path === '/' ? latest().sharePath ?? '/' : path;
     if (window.location.pathname + window.location.search !== target) {
       navigationRef.current += 1;
       window.history.pushState(null, '', target);
@@ -105,7 +116,7 @@ export function useWorkspaceController({
   const navigateToGallery = () => navigateToPath('/gallery');
 
   const handleLoadFromGallery = (diagram: GalleryDiagramDetail) => {
-    if (window.location.pathname !== '/gallery' || workspaceRef.current !== workspace) return false;
+    if (window.location.pathname !== '/gallery' || latest() !== workspace) return false;
     if (!confirmWorkspaceSwitch()) return false;
     const path = `/d/${encodeURIComponent(diagram.id)}`;
     const next = loadWorkspace(defaultCode, { pathname: path, search: '' });
@@ -126,14 +137,16 @@ export function useWorkspaceController({
 
   useEffect(() => {
     const handlePopState = () => {
+      // Keystrokes from before Back/Forward belong to the workspace being left.
+      const current = latest();
       navigationRef.current += 1;
       closeMenu();
       const nextRoute = getRouteFromPath(window.location.pathname);
       if (nextRoute === 'editor') {
         const nextSharePath = getShareSource(window.location)?.path ?? null;
-        if (nextSharePath !== workspaceRef.current.sharePath) {
+        if (nextSharePath !== current.sharePath) {
           if (!confirmWorkspaceSwitch()) {
-            window.history.replaceState(null, '', workspaceRef.current.sharePath ?? '/');
+            window.history.replaceState(null, '', current.sharePath ?? '/');
             setRoute('editor');
             return;
           }
@@ -150,9 +163,9 @@ export function useWorkspaceController({
 
   useEffect(() => {
     if (route !== 'editor' || !pendingSharedId) return;
-    const expected = workspaceRef.current;
+    const expected = latest();
     let cancelled = false;
-    const isCurrent = () => !cancelled && workspaceRef.current === expected
+    const isCurrent = () => !cancelled && latest() === expected
       && getShareSource(window.location)?.path === expected.sharePath;
     const loadSharedDiagram = async () => {
       try {
@@ -176,7 +189,7 @@ export function useWorkspaceController({
   }, [route, pendingSharedId, sharePath, activateCodeTab, focusMobileEditor, reportStatus]);
 
   const retrySharedLoad = () => {
-    const current = workspaceRef.current;
+    const current = latest();
     const source = getShareSource(window.location);
     if (!source?.id || source.path !== current.sharePath) return;
     installWorkspace({ ...current, loadError: null, pendingSharedId: source.id });
@@ -184,9 +197,10 @@ export function useWorkspaceController({
 
   return {
     route, workspace, navigateToPath, navigateToGallery, returnToLocalDraft, retrySharedLoad, handleLoadFromGallery,
+    editorSync,
     documentActions: {
       draft: workspace.draft,
-      readDraft: () => workspaceRef.current.draft,
+      readDraft: () => latest().draft,
       isCurrentEditor: () => workspaceRef.current === workspace && getRouteFromPath(window.location.pathname) === 'editor',
       captureEditor, commitDraft, confirmDiscardChanges, beginFileRead, navigateToGallery,
     } satisfies DocumentActions,

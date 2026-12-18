@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
+import { expect, fillEditor } from './editor-helpers';
 
 const normal = 'flowchart TD\nA[Start] --> B[Finish]';
 const config = { theme: 'forest', securityLevel: 'loose', fontFamily: 'Arial; color:red', htmlLabels: true };
@@ -16,7 +17,7 @@ async function expectStaticPreview(page: Page) {
 
 test('legacy loose configuration is normalized on a shared URL and rendered as an inert image', async ({ page }) => {
   await page.goto(share(normal, { secure: [], themeCSS: 'body{display:none}', dompurifyConfig: { ADD_TAGS: ['script'] } }));
-  await expect(editor(page)).toHaveValue(normal);
+  await expect(editor(page)).toHaveEditorText(normal);
   await expectStaticPreview(page);
   await page.getByRole('tab', { name: 'Config' }).click();
   await expect(page.getByText('All diagrams, including local files and shared copies, use strict rendering. Embedded configuration cannot change this policy.', { exact: true })).toBeVisible();
@@ -26,17 +27,17 @@ test('legacy loose configuration is normalized on a shared URL and rendered as a
 test('blocks source config overrides and recovers without changing source or the local draft', async ({ page }) => {
   const source = '---\nconfig:\n  securityLevel: loose\n---\n' + normal;
   await page.goto('/');
-  await editor(page).fill('flowchart TD\nPrivate --> Draft');
+  await fillEditor(editor(page), 'flowchart TD\nPrivate --> Draft');
   const storageKey = 'flowcanvas.draft.v2';
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), storageKey)).toContain('Private');
   const before = await page.evaluate((key) => localStorage.getItem(key), storageKey);
   await page.goto(share(source));
-  await expect(editor(page)).toHaveValue(source);
+  await expect(editor(page)).toHaveEditorText(source);
   await expect(page.getByTestId('preview-error')).toContainText('Rendering blocked for safety');
   await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
   await expect(page.locator('[data-flowcanvas-render-host]')).toHaveCount(0);
-  await editor(page).fill(normal);
+  await fillEditor(editor(page), normal);
   await expectStaticPreview(page);
   expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);
 });
@@ -53,11 +54,11 @@ test('permanent gallery share cannot load remote HTML images or elevate security
     config, createdAt: 1, updatedAt: 1,
   } } }));
   await page.goto('/d/shared-123');
-  await expect(editor(page)).toHaveValue(source);
+  await expect(editor(page)).toHaveEditorText(source);
   await expect(page.getByTestId('preview-error')).toContainText('Rendering blocked for safety');
   await expect(page.locator('[data-flowcanvas-render-host]')).toHaveCount(0);
   expect(remoteRequests).toBe(0);
-  await editor(page).fill(normal);
+  await fillEditor(editor(page), normal);
   await expectStaticPreview(page);
 });
 
@@ -75,7 +76,7 @@ test('valid rendered SVG can be downloaded without active hyperlinks or injected
     Object.defineProperty(window, 'previewBlobs', { value: blobs });
   });
   await page.goto('/');
-  await editor(page).fill(normal + '\nclick A "https://example.invalid/"');
+  await fillEditor(editor(page), normal + '\nclick A "https://example.invalid/"');
   await expectStaticPreview(page);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -142,7 +143,7 @@ test('blocks image metadata before any same-origin or external image request', a
     await route.abort();
   });
   await page.goto('/');
-  await editor(page).fill(normal);
+  await fillEditor(editor(page), normal);
   await expectStaticPreview(page);
   for (const metadata of [
     '@{img: "/security-pixel.png"}',
@@ -151,12 +152,12 @@ test('blocks image metadata before any same-origin or external image request', a
     '@{\n  "img": "/security-pixel.png"\n}',
     '@{"\\x69mg": "https://example.invalid/security-pixel.png"}',
   ]) {
-    await editor(page).fill(normal + '\nA' + metadata);
+    await fillEditor(editor(page), normal + '\nA' + metadata);
     await expect(page.getByTestId('preview-error')).toContainText('Extended node/edge metadata');
     await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
     await expect(page.locator('[data-flowcanvas-render-host]')).toHaveCount(0);
-    await editor(page).fill(normal);
+    await fillEditor(editor(page), normal);
     await expectStaticPreview(page);
   }
   expect(requests).toEqual([]);
@@ -166,13 +167,13 @@ test('rejects oversized diagrams instead of exporting Mermaid fallback output', 
   await page.goto('/');
   const prefix = normal + '\n%% ';
   const exact = prefix + 'x'.repeat(50_000 - prefix.length);
-  await editor(page).fill(exact);
+  await fillEditor(editor(page), exact);
   await expectStaticPreview(page);
-  await editor(page).fill('flowchart TD\nA[' + 'x'.repeat(50_000) + ']');
+  await fillEditor(editor(page), 'flowchart TD\nA[' + 'x'.repeat(50_000) + ']');
   await expect(page.getByTestId('preview-error')).toContainText('The diagram is too large');
   await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
-  await editor(page).fill(normal);
+  await fillEditor(editor(page), normal);
   await expectStaticPreview(page);
 });
 
@@ -198,7 +199,7 @@ test('normalizes legacy IndexedDB settings and commits only validated font input
   }, { code: normal, config });
   await page.getByRole('tab', { name: 'Local' }).click();
   await page.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(editor(page)).toHaveValue(normal);
+  await expect(editor(page)).toHaveEditorText(normal);
   await page.getByRole('tab', { name: 'Config' }).click();
   const font = page.getByLabel('Font Family');
   await expect(font).toHaveValue('inherit');

@@ -4,7 +4,7 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 
 ## Features
 
-- Live Mermaid syntax editing
+- Live Mermaid syntax editing in a CodeMirror 6 editor (highlighting, undo history, search, line numbers), loaded on demand
 - Instant rendered preview with syntax error feedback
 - Zoom, pan, and reset controls
 - SVG and PNG export
@@ -18,6 +18,7 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Responsive editor/preview layout for desktop and mobile
 - Built-in example diagrams
 - Keyboard shortcuts (`Cmd/Ctrl+S`, `Cmd/Ctrl+Shift+S`, `Cmd/Ctrl+O`, `Cmd/Ctrl+N`, `Cmd/Ctrl+Shift+C`)
+- Editor shortcuts: `Cmd/Ctrl+Z` undo, `Cmd/Ctrl+Shift+Z` or `Ctrl+Y` redo, `Cmd/Ctrl+/` toggle `%%` comment, `Tab`/`Shift+Tab` indent, `Cmd/Ctrl+F` search. Press `Esc` then `Tab` to move focus out of the editor. On macOS, use `Cmd` for app shortcuts while typing: inside the editor `Ctrl+N`, `Ctrl+O`, `Ctrl+F` and similar keys keep their native macOS text meaning (next line, split line, next character).
 
 ## Prerequisites
 
@@ -41,8 +42,9 @@ No external API key is required for current MVP functionality.
 - `npm run build`: production build
 - `npm run build:check`: production build + entry bundle budget validation
 - `npm run preview`: preview built output
-- `npm run test:e2e`: Playwright end-to-end tests (all tests in Chromium; `@download` tests also in Firefox and WebKit)
-- `npm run bench:keystroke`: per-keystroke editor cost (see `docs/fc2.6-keystroke-baseline.md`)
+- `npm run test:unit`: unit tests (`node --test` with `tsx`)
+- `npm run test:e2e`: Playwright end-to-end tests (all tests in Chromium; `@download` and `@editor` tests also in Firefox and WebKit)
+- `npm run bench:keystroke`: per-keystroke editor cost (see `docs/fc2.5-follow-up.md` and `docs/fc3.1-codemirror-editor.md`)
 - `npm run clean`: remove `dist/`
 
 ## Cloudflare Worker + D1 Deployment
@@ -87,7 +89,7 @@ Install the Playwright browsers once before running E2E locally:
 
 `npx playwright install --with-deps chromium firefox webkit`
 
-Chromium runs every test. Firefox and WebKit run only tests tagged `@download`, which cover Save, Save As, SVG and PNG downloads. Pick one engine with `npm run test:e2e -- --project=chromium` (or `firefox`, `webkit`).
+Chromium runs every test. Firefox and WebKit run only tests tagged `@download` (Save, Save As, SVG and PNG downloads) or `@editor` (the CodeMirror editor: typing, syncing, shortcuts, accessibility, theme and lazy loading). Pick one engine with `npm run test:e2e -- --project=chromium` (or `firefox`, `webkit`).
 
 ## Development Plan
 

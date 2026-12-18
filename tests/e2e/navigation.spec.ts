@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
+import { expect, editor as codeEditor, fillEditor } from './editor-helpers';
 
 function galleryItem(id: string) {
   return { id, title: id, tags: [], description: '', previewCode: 'graph TD', code: 'graph TD\nA --> B',
@@ -60,7 +61,7 @@ test('a gallery detail cannot reopen a diagram after leaving and returning', asy
 test('returning to the editor does not revive a pending file import', async ({ page }) => {
   await page.goto('/');
   const editor = page.getByRole('textbox', { name: 'Mermaid code editor' });
-  await editor.fill('graph LR\nKeep --> Me');
+  await fillEditor(editor, 'graph LR\nKeep --> Me');
   await page.evaluate(() => {
     File.prototype.text = () => new Promise<string>(resolve => {
       window.addEventListener('release-import', () => resolve('late'), { once: true });
@@ -77,7 +78,7 @@ test('returning to the editor does not revive a pending file import', async ({ p
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
   await expect(page.getByText(/File open cancelled/)).toHaveCount(0);
-  await expect(editor).toHaveValue('graph LR\nKeep --> Me');
+  await expect(editor).toHaveEditorText('graph LR\nKeep --> Me');
 });
 
 test('a late publish result cannot navigate away from the selected page', async ({ page }) => {
@@ -105,7 +106,7 @@ test('a late publish result cannot navigate away from the selected page', async 
 test('superseded file reads cannot overwrite the latest import feedback or content', async ({ page }) => {
   await page.goto('/');
   const editor = page.getByRole('textbox', { name: 'Mermaid code editor' });
-  await editor.fill('graph LR\nKeep --> Me');
+  await fillEditor(editor, 'graph LR\nKeep --> Me');
   await page.evaluate(() => {
     File.prototype.text = function () {
       return new Promise<string>((resolve, reject) => {
@@ -132,18 +133,18 @@ test('superseded file reads cannot overwrite the latest import feedback or conte
   await finishRead('old.mmd');
   await expect(failure).toBeVisible();
   await expect(page.getByText(/File open cancelled/)).toHaveCount(0);
-  await expect(editor).toHaveValue('graph LR\nKeep --> Me');
+  await expect(editor).toHaveEditorText('graph LR\nKeep --> Me');
 
   await selectFile('failOld.mmd');
   await selectFile('latest.mmd');
   await finishRead('latest.mmd');
-  await expect(editor).toHaveValue('graph LR\nImported --> latest');
+  await expect(editor).toHaveEditorText('graph LR\nImported --> latest');
   // The first failure may still be shown until its existing timer elapses.
   // Wait for it to clear before resolving a different obsolete failure.
   await expect(failure).toHaveCount(0);
   await finishRead('failOld.mmd');
   await expect(failure).toHaveCount(0);
-  await expect(editor).toHaveValue('graph LR\nImported --> latest');
+  await expect(editor).toHaveEditorText('graph LR\nImported --> latest');
 });
 
 test('a stale publication cannot close a newly opened mobile menu', async ({ page }) => {
@@ -196,7 +197,7 @@ test('a failed clipboard write cannot prompt for a superseded document', async (
   await page.keyboard.press('Control+Shift+c');
   await expect(page.locator('html')).toHaveAttribute('data-copy', 'pending');
   await page.keyboard.press('Control+n');
-  await expect(editor).toHaveValue('');
+  await expect(editor).toHaveEditorText('');
   await page.evaluate(() => window.dispatchEvent(new Event('reject-copy')));
   await expect(page.locator('html')).toHaveAttribute('data-copy', 'pending');
 });

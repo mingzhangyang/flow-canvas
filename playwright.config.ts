@@ -22,15 +22,16 @@ export default defineConfig({
     },
     // Downloads revoke their object URL right after the click (utils/download.ts).
     // Firefox and WebKit run every test tagged @download to confirm each engine
-    // has taken the bytes by then. Chromium runs the whole suite.
+    // has taken the bytes by then, and every @editor test because CodeMirror's
+    // contenteditable input differs between engines. Chromium runs the whole suite.
     {
       name: 'firefox',
-      grep: /@download/,
+      grep: /@download|@editor/,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
-      grep: /@download/,
+      grep: /@download|@editor/,
       use: { ...devices['Desktop Safari'] },
     },
   ],

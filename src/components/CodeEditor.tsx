@@ -1,0 +1,170 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createEditBuffer, EDIT_SYNC_DELAY } from '../editor/edit-buffer';
+import type { EditorSync } from '../hooks/workspace';
+
+// CodeMirror is ~100 KiB gzip, so it is loaded on demand. The import starts
+// when this module is evaluated, overlapping the first render.
+type EditorModule = typeof import('../editor/codemirror');
+let editorModule: Promise<EditorModule> | null = null;
+function loadEditorModule() {
+  editorModule ??= import('../editor/codemirror').catch((error: unknown) => {
+    editorModule = null;
+    throw error;
+  });
+  return editorModule;
+}
+loadEditorModule().catch(() => {});
+
+interface TextSurface {
+  text(): string;
+  reset(doc: string): void;
+  replace(doc: string): void;
+  destroy(): void;
+}
+
+interface CodeEditorProps {
+  value: string;
+  /** Identity of the document (its lineage). A new key replaces text and undo history. */
+  docKey: symbol;
+  onCodeChange: (value: string) => void;
+  /** Every document read runs the bound flush first; pending state marks the preview stale. */
+  sync: EditorSync;
+}
+
+const LABEL = 'Mermaid code editor';
+const PLACEHOLDER = 'Enter Mermaid syntax here...';
+const surfaceClass = 'code-editor h-full min-h-0 w-full overflow-hidden bg-background/20 font-mono text-base leading-relaxed shadow-inner md:text-sm';
+
+export function CodeEditor({ value, docKey, onCodeChange, sync }: CodeEditorProps) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const hintId = useId();
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const surfaceRef = useRef<TextSurface | null>(null);
+  const moduleRef = useRef<EditorModule | null>(null);
+  const latest = useRef({ value, docKey, onCodeChange });
+  latest.current = { value, docKey, onCodeChange };
+  const shownKey = useRef(docKey);
+  const [buffer] = useState(() => createEditBuffer((text) => latest.current.onCodeChange(text), EDIT_SYNC_DELAY,
+    undefined, sync.setPending));
+
+  useEffect(() => {
+    let active = true;
+    loadEditorModule().then((module) => {
+      moduleRef.current = module;
+      if (active) setStatus('ready');
+    }, () => {
+      if (active) setStatus('failed');
+    });
+    return () => { active = false; };
+  }, []);
+
+  // Every read of the document flushes first, so Save, share and navigation
+  // see the text on screen. Unmounting (mobile Preview, other tabs) flushes too.
+  useEffect(() => {
+    const unbind = sync.bind(buffer.flush);
+    return () => {
+      buffer.flush();
+      unbind();
+    };
+  }, [sync, buffer]);
+
+  useEffect(() => {
+    const flushWhenHidden = () => {
+      if (document.visibilityState === 'hidden') buffer.flush();
+    };
+    window.addEventListener('pagehide', buffer.flush);
+    document.addEventListener('visibilitychange', flushWhenHidden);
+    return () => {
+      window.removeEventListener('pagehide', buffer.flush);
+      document.removeEventListener('visibilitychange', flushWhenHidden);
+    };
+  }, [buffer]);
+
+  useLayoutEffect(() => {
+    let surface: TextSurface | null = null;
+    if (status === 'ready' && hostRef.current && moduleRef.current) {
+      const editor = moduleRef.current.createMermaidEditor({
+        parent: hostRef.current,
+        doc: latest.current.value,
+        onEdit: () => buffer.edit(editor.text),
+        onBlur: buffer.flush,
+        label: LABEL,
+        describedBy: hintId,
+        placeholderText: PLACEHOLDER,
+      });
+      surface = editor;
+    } else if (status === 'failed' && textareaRef.current) {
+      const textarea = textareaRef.current;
+      textarea.value = latest.current.value;
+      const set = (doc: string) => { textarea.value = doc; };
+      surface = { text: () => textarea.value, reset: set, replace: set, destroy: () => {} };
+    }
+    if (!surface) return;
+    shownKey.current = latest.current.docKey;
+    surfaceRef.current = surface;
+    return () => {
+      buffer.flush();
+      surfaceRef.current = null;
+      surface.destroy();
+    };
+  }, [status, buffer, hintId]);
+
+  // Text from outside: a new document resets the editor, a same-document
+  // change is applied unless the editor holds newer, unsynced text.
+  useLayoutEffect(() => {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    if (docKey !== shownKey.current) {
+      shownKey.current = docKey;
+      buffer.discard();
+      surface.reset(value);
+      return;
+    }
+    if (!buffer.pending && surface.text() !== value) surface.replace(value);
+  }, [value, docKey, buffer]);
+
+  const hint = (
+    <p id={hintId} className="sr-only">
+      Tab inserts indentation. Press Escape, then Tab, to move focus out of the editor.
+    </p>
+  );
+
+  if (status === 'failed') {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <p role="status" className="border-b border-border/60 px-4 py-1.5 text-xs text-muted-foreground">
+          The full editor could not be loaded. Using the basic editor.
+        </p>
+        <textarea
+          ref={textareaRef}
+          onInput={() => buffer.edit(() => textareaRef.current?.value ?? '')}
+          onBlur={buffer.flush}
+          className={`${surfaceClass} flex-1 resize-none whitespace-pre border-none p-5 outline-none focus-visible:ring-0`}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          id="mermaid-editor"
+          aria-label={LABEL}
+          placeholder={PLACEHOLDER}
+        />
+      </div>
+    );
+  }
+
+  if (status === 'loading') {
+    return (
+      <div className={`${surfaceClass} overflow-auto p-5`} aria-busy="true">
+        <p role="status" className="sr-only">Loading editor…</p>
+        <pre className="whitespace-pre text-muted-foreground">{value || PLACEHOLDER}</pre>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {hint}
+      <div ref={hostRef} className={surfaceClass} />
+    </>
+  );
+}
