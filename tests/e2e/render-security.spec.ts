@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { expect, fillEditor } from './editor-helpers';
+import { expect, chooseExport, expectDownloads, fillEditor, openExportMenu, transparentSwitch } from './editor-helpers';
 
 const normal = 'flowchart TD\nA[Start] --> B[Finish]';
 const config = { theme: 'forest', securityLevel: 'loose', fontFamily: 'Arial; color:red', htmlLabels: true };
@@ -11,7 +11,7 @@ async function expectStaticPreview(page: Page) {
   await expect(image(page)).toBeVisible();
   await expect.poll(() => image(page).evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
   await expect(page.locator('.mermaid-wrapper svg, .mermaid-wrapper iframe')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeEnabled();
+  await expectDownloads(page, true);
   await expect(page.getByTestId('preview-error')).toHaveCount(0);
 }
 
@@ -34,8 +34,7 @@ test('blocks source config overrides and recovers without changing source or the
   await page.goto(share(source));
   await expect(editor(page)).toHaveEditorText(source);
   await expect(page.getByTestId('preview-error')).toContainText('Rendering blocked for safety');
-  await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
+  await expectDownloads(page, false);
   await expect(page.locator('[data-flowcanvas-render-host]')).toHaveCount(0);
   await fillEditor(editor(page), normal);
   await expectStaticPreview(page);
@@ -81,7 +80,7 @@ test('valid rendered SVG can be downloaded without active hyperlinks or injected
   const downloadSvg = async () => {
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Download as SVG' }).click(),
+      chooseExport(page, 'Download SVG'),
     ]);
     const stream = await download.createReadStream();
     const parts: Buffer[] = [];
@@ -104,8 +103,10 @@ test('valid rendered SVG can be downloaded without active hyperlinks or injected
     return canonical(a) === canonical(b);
   }, [grounded.replace(ground, ''), verified.toString('utf8')]);
   expect(same).toBe(true);
-  await page.getByRole('tab', { name: 'Config' }).click();
-  await page.getByRole('checkbox', { name: /Transparent background/ }).check();
+  await openExportMenu(page);
+  await transparentSwitch(page).click();
+  await expect(transparentSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
   const bytes = await downloadSvg();
   expect(bytes.equals(verified)).toBe(true);
   for (const output of [grounded, bytes.toString('utf8')]) {
@@ -172,8 +173,7 @@ test('blocks image metadata before any same-origin or external image request', a
   ]) {
     await fillEditor(editor(page), normal + '\nA' + metadata);
     await expect(page.getByTestId('preview-error')).toContainText('Extended node/edge metadata');
-    await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
+    await expectDownloads(page, false);
     await expect(page.locator('[data-flowcanvas-render-host]')).toHaveCount(0);
     await fillEditor(editor(page), normal);
     await expectStaticPreview(page);
@@ -189,8 +189,7 @@ test('rejects oversized diagrams instead of exporting Mermaid fallback output', 
   await expectStaticPreview(page);
   await fillEditor(editor(page), 'flowchart TD\nA[' + 'x'.repeat(50_000) + ']');
   await expect(page.getByTestId('preview-error')).toContainText('The diagram is too large');
-  await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
+  await expectDownloads(page, false);
   await fillEditor(editor(page), normal);
   await expectStaticPreview(page);
 });

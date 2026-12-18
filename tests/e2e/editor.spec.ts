@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, type Page } from '@playwright/test';
-import { editor, expect, fillEditor, primaryModifier, readEditorText } from './editor-helpers';
+import { chooseExport, editor, expect, expectExportReady, fillEditor, primaryModifier, readEditorText } from './editor-helpers';
 
 // FC3.1: CodeMirror owns the text and syncs it to the document model after a
 // pause. These cases check that every read still sees the text on screen, and
@@ -9,7 +9,6 @@ import { editor, expect, fillEditor, primaryModifier, readEditorText } from './e
 
 const KEY = 'flowcanvas.draft.v2';
 const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), KEY);
-const svgButton = (page: Page) => page.getByRole('button', { name: 'Download as SVG' });
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript((key) => {
@@ -33,7 +32,7 @@ async function startTyping(page: Page, source: string) {
   await page.goto('/');
   await fillEditor(editor(page), source);
   await expect.poll(async () => (await stored(page))?.code).toBe(source);
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   await editor(page).focus();
   const mod = await primaryModifier(page);
   await page.keyboard.press(`${mod}+End`);
@@ -71,9 +70,9 @@ test('a burst of keystrokes writes the draft once, after the pause @editor', asy
 test('while text is unsynced the preview is pending and export is disabled @editor', async ({ page }) => {
   await startTyping(page, base);
   await page.keyboard.type('\nB --> Fresh');
-  await expect(svgButton(page)).toBeDisabled();
-  await expect(svgButton(page)).toBeEnabled();
-  const [download] = await Promise.all([page.waitForEvent('download'), svgButton(page).click()]);
+  await expectExportReady(page, false);
+  await expectExportReady(page);
+  const [download] = await Promise.all([page.waitForEvent('download'), chooseExport(page, 'Download SVG')]);
   expect((await readFile(await download.path())).toString()).toContain('Fresh');
 });
 
@@ -183,7 +182,7 @@ test('opening a template replaces the text and its undo history @editor', async 
   await expect(editor(page)).toHaveEditorText(base + '\nB --> Undoable');
   // Undo and redo are edits: they sync and render like typing.
   await expect.poll(async () => (await stored(page))?.code).toBe(base + '\nB --> Undoable');
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
 
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Open menu' }).first().click();
@@ -311,7 +310,7 @@ test.describe('small screens', () => {
     await page.keyboard.type('\nB --> Mobile');
     await views.getByRole('button', { name: 'Preview' }).click();
     await expect(box).toHaveCount(0);
-    await expect(svgButton(page)).toBeEnabled();
+    await expectExportReady(page);
     expect((await stored(page))?.code).toBe(base + '\nB --> Mobile');
     // Coming back restores the same editor state, undo history included.
     await views.getByRole('button', { name: 'Code' }).click();
@@ -354,7 +353,7 @@ test.describe('lazy loading', () => {
     await fillEditor(box, 'graph TD\nBasic --> Editor');
     const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`${mod}+KeyS`)]);
     expect((await readFile(await download.path())).toString()).toBe('graph TD\nBasic --> Editor');
-    await expect(svgButton(page)).toBeEnabled();
+    await expectExportReady(page);
     await page.reload();
     await expect(box).toHaveEditorText('graph TD\nBasic --> Editor');
   });

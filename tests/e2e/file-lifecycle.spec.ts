@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, type Page } from '@playwright/test';
-import { expect, editor as codeEditor, primaryModifier, fillEditor } from './editor-helpers';
+import { expect, editor as codeEditor, chooseExport, primaryModifier, fillEditor } from './editor-helpers';
 
 function toBase64Url(value: string) {
   return Buffer.from(value, 'utf-8')
@@ -70,7 +70,7 @@ test('supports autosave/new/open/save/share flows', { tag: '@download' }, async 
   const saveAsDownload = await saveAsDownloadPromise;
   expect(saveAsDownload.suggestedFilename()).toBe('custom-diagram.mmd');
 
-  await page.getByRole('button', { name: 'Copy share link' }).click();
+  await chooseExport(page, 'Copy link');
   await expect(page.getByText('Share link copied').first()).toBeVisible();
 
   const copied = await page.evaluate(() => {
@@ -158,12 +158,12 @@ test('exports SVG and PNG from preview controls', { tag: '@download' }, async ({
   await expect(page.locator('.mermaid-wrapper img').first()).toBeVisible();
 
   const svgDownloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download as SVG' }).click();
+  await chooseExport(page, 'Download SVG');
   const svgDownload = await svgDownloadPromise;
   expect(svgDownload.suggestedFilename()).toMatch(/^flowchart-\d+\.svg$/);
 
   const pngDownloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download as PNG' }).click();
+  await chooseExport(page, 'Download PNG');
   await expect(page.getByText('PNG export started', { exact: true })).toBeVisible();
   const png = await pngDownloadPromise;
   expect(png.suggestedFilename()).toMatch(/^flowchart-\d+\.png$/);

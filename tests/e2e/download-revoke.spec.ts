@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { fillEditor, waitForPreview } from './editor-helpers';
+import { chooseExport, fillEditor, waitForPreview } from './editor-helpers';
 
 // utils/download.ts revokes the object URL in the same task as the anchor
 // click. This holds the browser to that: each engine must already have taken
@@ -31,7 +31,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 const editor = (page: Page) => page.getByRole('textbox', { name: 'Mermaid code editor' });
-const svgButton = (page: Page) => page.getByRole('button', { name: 'Download as SVG' });
 // A large diagram makes a slow, partial or late read of the blob more likely to show.
 const source = 'flowchart TD\n' + Array.from({ length: 119 }, (_, i) => `N${i}[Node ${i}] --> N${i + 1}[Node ${i + 1}]`).join('\n');
 
@@ -56,14 +55,14 @@ test('downloads stay complete when the object URL is revoked right after the cli
   expect(saved.name).toBe('untitled.mmd');
   expect(saved.bytes.toString()).toBe(source);
 
-  const svg = await download(page, () => svgButton(page).click());
+  const svg = await download(page, () => chooseExport(page, 'Download SVG'));
   expect(svg.name).toMatch(/\.svg$/);
   const text = svg.bytes.toString();
   expect(text.trimEnd()).toMatch(/<\/svg>$/);
   expect(text).toContain('Node 0');
   expect(text).toContain('Node 119');
 
-  const png = await download(page, () => page.getByRole('button', { name: 'Download as PNG' }).click());
+  const png = await download(page, () => chooseExport(page, 'Download PNG'));
   expect(png.name).toMatch(/\.png$/);
   expect(png.bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
   // A truncated file loses its final IEND chunk.

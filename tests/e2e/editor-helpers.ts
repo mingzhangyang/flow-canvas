@@ -157,10 +157,64 @@ export function takeProbe(page: Page) {
  * the threshold changes the path, not the result.
  */
 export async function waitForPreview(page: Page, timeout = 60_000) {
-  const svg = page.getByRole('button', { name: 'Download as SVG' });
+  const trigger = exportTrigger(page);
   const renderNow = page.getByRole('button', { name: 'Render now' });
   await baseExpect.poll(async () => {
     if (await renderNow.count() && await renderNow.isEnabled()) await renderNow.click().catch(() => {});
-    return svg.isEnabled();
-  }, { timeout }).toBe(true);
+    return trigger.getAttribute('data-can-export');
+  }, { timeout }).toBe('true');
+}
+
+// FC4.3: SVG, PNG, the transparent-background preference and Copy link are
+// in the viewer's Export menu.
+
+export type ExportItem = 'Download SVG' | 'Download PNG' | 'Copy link';
+
+export function exportTrigger(page: Page) {
+  return page.getByRole('button', { name: 'Export', exact: true });
+}
+
+export function exportMenu(page: Page) {
+  return page.getByRole('menu', { name: 'Export' });
+}
+
+export function exportItem(page: Page, name: ExportItem) {
+  return exportMenu(page).getByRole('menuitem', { name, exact: true });
+}
+
+export function transparentSwitch(page: Page) {
+  return exportMenu(page).getByRole('menuitemcheckbox', { name: 'Transparent background' });
+}
+
+/** Opens the Export menu, unless it is open already. */
+export async function openExportMenu(page: Page) {
+  if (!(await exportMenu(page).isVisible())) await exportTrigger(page).click();
+  await baseExpect(exportMenu(page)).toBeVisible();
+  return exportMenu(page);
+}
+
+/** Opens the Export menu and chooses an item, as a user would. */
+export async function chooseExport(page: Page, name: ExportItem) {
+  await openExportMenu(page);
+  await exportItem(page, name).click();
+}
+
+/**
+ * Waits for the downloads to be offered (or withheld) without opening the
+ * menu, so focus stays where the test put it: the trigger mirrors the items'
+ * state in data-can-export. expectDownloads checks the items themselves.
+ */
+export async function expectExportReady(page: Page, ready = true, options?: { timeout?: number }) {
+  await baseExpect(exportTrigger(page)).toHaveAttribute('data-can-export', String(ready), options);
+}
+
+/** Opens the menu, checks both downloads, and closes it again with Escape. */
+export async function expectDownloads(page: Page, enabled: boolean) {
+  await openExportMenu(page);
+  for (const name of ['Download SVG', 'Download PNG'] as const) {
+    if (enabled) await baseExpect(exportItem(page, name)).toBeEnabled();
+    else await baseExpect(exportItem(page, name)).toBeDisabled();
+  }
+  await page.keyboard.press('Escape');
+  await baseExpect(exportMenu(page)).toHaveCount(0);
 }

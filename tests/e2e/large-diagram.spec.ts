@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, type Page } from '@playwright/test';
 import {
-  editor, expect, fillEditor, primaryModifier, readEditorText, setRenderSlowdown, slowRendering, takeProbe, waitForPreview,
+  chooseExport, editor, expect, expectExportReady, fillEditor, primaryModifier, readEditorText, setRenderSlowdown, slowRendering, takeProbe, waitForPreview,
 } from './editor-helpers';
 
 // FC3.2: Mermaid renders in one main-thread task. These cases make it slow on
@@ -9,7 +9,6 @@ import {
 // that typing is not interrupted, that very slow diagrams pause live preview,
 // and that cheap diagrams behave as before. Tagged @editor: all three engines.
 
-const svgButton = (page: Page) => page.getByRole('button', { name: 'Download as SVG' });
 const renderNow = (page: Page) => page.getByRole('button', { name: 'Render now' });
 const paused = (page: Page) => page.getByTestId('preview-paused');
 const flow = (n: number) => 'flowchart TD\n' + Array.from({ length: n - 1 }, (_, i) => `N${i}[Node ${i}] --> N${i + 1}[Node ${i + 1}]`).join('\n');
@@ -23,7 +22,7 @@ const VERY_SLOW = 80;
 async function open(page: Page, delay: number, source = doc) {
   await slowRendering(page, delay);
   await page.goto('/');
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   await fillEditor(editor(page), source);
   await waitForPreview(page);
   await editor(page).focus();
@@ -57,7 +56,7 @@ test('typing with short pauses on a slow diagram starts no render until typing s
   expect(during.keyDelays).toHaveLength(12);
   expect(during.keyDelays.filter((ms) => ms > 300)).toEqual([]);
   expect(during.keyDelays.filter((ms) => ms > 100).length).toBeLessThanOrEqual(1);
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   const after = await takeProbe(page);
   expect(after.starts).toHaveLength(1);
   // The hint was on screen, and a frame had painted it, before Mermaid blocked.
@@ -79,7 +78,7 @@ test('a render due while the user types is skipped and runs once typing stops, e
     await page.waitForTimeout(60);
   }
   expect((await takeProbe(page)).starts).toHaveLength(0);
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   expect((await takeProbe(page)).starts).toHaveLength(1);
 
   // Unchanged text: sync, then keep typing and deleting past the due time, and
@@ -93,8 +92,8 @@ test('a render due while the user types is skipped and runs once typing stops, e
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(50);
   }
-  await expect(svgButton(page)).toBeEnabled();
-  const [download] = await Promise.all([page.waitForEvent('download'), svgButton(page).click()]);
+  await expectExportReady(page);
+  const [download] = await Promise.all([page.waitForEvent('download'), chooseExport(page, 'Download SVG')]);
   expect((await readFile(await download.path())).toString()).toContain('Kept' + 'ab'.repeat(6) + 'Z');
   expect(await readEditorText(editor(page))).toMatch(/Kept(ab){6}Z$/);
 });
@@ -105,7 +104,7 @@ test('a very slow diagram pauses live preview; Render now renders the text on sc
   await page.keyboard.type('\nN9 --> Fresh');
   await expect(paused(page)).toBeVisible();
   await expect(paused(page)).toContainText(/takes about \d+\.\d s to render/);
-  await expect(svgButton(page)).toBeDisabled();
+  await expectExportReady(page, false);
   await page.waitForTimeout(1500);
   expect((await takeProbe(page)).starts).toHaveLength(0);
   await expect(page.getByTestId('preview-progress')).toHaveCSS('opacity', '0');
@@ -113,7 +112,7 @@ test('a very slow diagram pauses live preview; Render now renders the text on sc
   await page.keyboard.type('Last');
   await page.waitForTimeout(20);
   await renderNow(page).click();
-  await expect(svgButton(page)).toBeEnabled({ timeout: 30_000 });
+  await expectExportReady(page, true, { timeout: 30_000 });
   await expect(paused(page)).toHaveCount(0);
   const { starts } = await takeProbe(page);
   expect(starts).toHaveLength(1);
@@ -122,7 +121,7 @@ test('a very slow diagram pauses live preview; Render now renders the text on sc
   expect(starts[0].hint).toBe('Rendering large diagram…');
   expect(starts[0].hintOpacity).toBe('1');
   expect(starts[0].lastFrameAt).toBeGreaterThan(starts[0].hintSetAt);
-  const [download] = await Promise.all([page.waitForEvent('download'), svgButton(page).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), chooseExport(page, 'Download SVG')]);
   expect((await readFile(await download.path())).toString()).toContain('FreshLast');
 });
 
@@ -132,7 +131,7 @@ test('Mod-Enter renders now in both modes and Enter still inserts a line @editor
   await page.keyboard.type('\nN9 --> Keyed');
   await expect(paused(page)).toBeVisible();
   await page.keyboard.press(`${mod}+Enter`);
-  await expect(svgButton(page)).toBeEnabled({ timeout: 30_000 });
+  await expectExportReady(page, true, { timeout: 30_000 });
   expect(await readEditorText(editor(page))).toBe(doc + '\nN9 --> Keyed');
 
   // A fast render resumes live preview; there, Mod-Enter renders at once
@@ -141,7 +140,7 @@ test('Mod-Enter renders now in both modes and Enter still inserts a line @editor
   await page.keyboard.type('X');
   await expect(paused(page)).toBeVisible();
   await page.keyboard.press(`${mod}+Enter`);
-  await expect(svgButton(page)).toBeEnabled({ timeout: 30_000 });
+  await expectExportReady(page, true, { timeout: 30_000 });
   await expect(paused(page)).toHaveCount(0);
   await takeProbe(page);
   await page.evaluate(() => document.addEventListener('keydown', (event) => {
@@ -149,7 +148,7 @@ test('Mod-Enter renders now in both modes and Enter still inserts a line @editor
   }, true));
   await page.keyboard.type('Y');
   await page.keyboard.press(`${mod}+Enter`);
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   const { starts } = await takeProbe(page);
   const enterAt = await page.evaluate(() => (window as typeof window & { __enterAt: number }).__enterAt);
   expect(starts).toHaveLength(1);
@@ -166,19 +165,19 @@ test('a fast render resumes live preview and a new document starts live @editor'
   await expect(paused(page)).toBeVisible();
   await setRenderSlowdown(page, 0);
   await renderNow(page).click();
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   // Live again: the next edit renders without a click.
   await editor(page).focus();
   await page.keyboard.type('Live');
-  await expect(svgButton(page)).toBeDisabled();
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page, false);
+  await expectExportReady(page);
   await expect(paused(page)).toHaveCount(0);
 
   // Pause again, then load an example: it renders at once.
   await setRenderSlowdown(page, VERY_SLOW);
   await page.keyboard.type('Slow');
   await page.keyboard.press(`${mod}+Enter`);
-  await expect(svgButton(page)).toBeEnabled({ timeout: 30_000 });
+  await expectExportReady(page, true, { timeout: 30_000 });
   await page.keyboard.type('Again');
   await expect(paused(page)).toBeVisible();
   await setRenderSlowdown(page, 0);
@@ -186,7 +185,7 @@ test('a fast render resumes live preview and a new document starts live @editor'
   await page.getByRole('button', { name: 'Open menu' }).first().click();
   await page.getByRole('button', { name: 'Templates' }).click();
   await page.getByRole('button', { name: 'Sign-in with OAuth (PKCE)' }).click();
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   await expect(paused(page)).toHaveCount(0);
 });
 
@@ -202,7 +201,7 @@ test('a cheap diagram still renders 150 ms after the last key, with no new UI @e
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
   await page.keyboard.type('\nB --> C');
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   const { starts } = await takeProbe(page);
   expect(starts).toHaveLength(1);
   const { lastKey, sawLarge } = await page.evaluate(() => {
@@ -235,7 +234,7 @@ test.describe('small screens', () => {
     await views.getByRole('button', { name: 'Preview' }).click();
     await expect(paused(page)).toBeVisible();
     await renderNow(page).tap();
-    await expect(svgButton(page)).toBeEnabled({ timeout: 30_000 });
+    await expectExportReady(page, true, { timeout: 30_000 });
     await expect(paused(page)).toHaveCount(0);
   });
 });

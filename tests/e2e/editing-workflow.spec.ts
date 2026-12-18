@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, type Locator, type Page } from '@playwright/test';
-import { editor, expect, fillEditor, primaryModifier } from './editor-helpers';
+import { chooseExport, editor, expect, expectExportReady, fillEditor, primaryModifier } from './editor-helpers';
 
 // FC3.3: saved split width, restored view, quick insert, view shortcuts,
 // full-screen preview and mobile editing. Cases that type, insert or use the
@@ -10,7 +10,6 @@ const DRAFT = 'flowcanvas.draft.v2';
 const VIEW = 'flowcanvas.view.v1';
 const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), DRAFT);
 const view = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), VIEW);
-const svgButton = (page: Page) => page.getByRole('button', { name: 'Download as SVG' });
 const image = (page: Page) => page.getByTestId('diagram-image');
 const base = 'flowchart TD\n    A[Start] --> B[End]';
 
@@ -92,7 +91,7 @@ test.describe('desktop', () => {
   test('the side tab and preview zoom come back after a reload; renders keep a manual zoom @editor', async ({ page }) => {
     await page.goto('/');
     await fillEditor(editor(page), base);
-    await expect(svgButton(page)).toBeEnabled();
+    await expectExportReady(page);
     const fitted = await settledScale(page);
 
     await clickZoomIn(page);
@@ -103,7 +102,7 @@ test.describe('desktop', () => {
 
     // A new render keeps the manual zoom instead of fitting again.
     await fillEditor(editor(page), base + '\n    B --> C[Again]');
-    await expect(svgButton(page)).toBeEnabled();
+    await expectExportReady(page);
     await page.waitForTimeout(400);
     expect(await settledScale(page)).toBeCloseTo(zoomed, 2);
 
@@ -186,7 +185,7 @@ test.describe('desktop', () => {
     await menu.getByRole('button', { name: 'Web platform architecture' }).click();
     await expect.poll(async () => (await stored(page))?.code).toMatch(/^architecture-beta\n/);
     expect(await stored(page)).toMatchObject({ currentFileName: 'untitled.mmd', currentLocalDiagramId: null, localDiagramRevision: null, isDirty: false });
-    await expect(svgButton(page)).toBeEnabled();
+    await expectExportReady(page);
     await expect(page.getByTestId('preview-error')).toHaveCount(0);
     // The syntax list follows the new diagram type.
     menu = await openMenu(page);
@@ -218,7 +217,7 @@ test.describe('desktop', () => {
   test('a manual zoom does not carry over to another document @editor', async ({ page }) => {
     await page.goto('/');
     await fillEditor(editor(page), base);
-    await expect(svgButton(page)).toBeEnabled();
+    await expectExportReady(page);
     await clickZoomIn(page);
     await expect.poll(async () => typeof (await view(page))?.zoom).toBe('number');
     page.once('dialog', (dialog) => dialog.accept());
@@ -226,7 +225,7 @@ test.describe('desktop', () => {
     await menu.getByRole('button', { name: 'Templates' }).click();
     await menu.getByRole('button', { name: 'Sign-in with OAuth (PKCE)' }).click();
     await expect.poll(async () => (await view(page))?.zoom).toBe('fit');
-    await expect(svgButton(page)).toBeEnabled();
+    await expectExportReady(page);
     const fitted = await settledScale(page);
     // Fit mode is in effect: a resize fits again.
     await page.setViewportSize({ width: 1100, height: 760 });
@@ -272,7 +271,7 @@ test.describe('desktop', () => {
     await page.goto('/');
     const box = editor(page);
     await fillEditor(box, base);
-    await expect(svgButton(page)).toBeEnabled();
+    await expectExportReady(page);
     const fitted = await settledScale(page);
     await box.focus();
     await page.keyboard.press('Alt+Equal');
@@ -355,8 +354,8 @@ test.describe('desktop', () => {
       const size = await page.evaluate(() => [window.innerWidth, window.innerHeight]);
       return [rect.width, rect.height].join('x') === size.join('x');
     }).toBe(true);
-    await expect(svgButton(page)).toBeEnabled();
-    const [download] = await Promise.all([page.waitForEvent('download'), svgButton(page).click()]);
+    await expectExportReady(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), chooseExport(page, 'Download SVG')]);
     expect(await readFile((await download.path())!, 'utf8')).toContain('<svg');
     expect((await stored(page)).code).toBe(typed);
 

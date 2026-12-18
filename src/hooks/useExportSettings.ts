@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { DEFAULT_EXPORT_SETTINGS, type ExportSettings } from '../domain/export-settings';
 import { loadExportSettings, persistExportSettings } from '../utils/persistence';
 
-// FC4.1: one store for the page. The Config tab changes it; export reads it at
-// click time. Read lazily so importing this module touches no storage.
+// FC4.1: one store for the page. The Export menu changes it (FC4.3); export
+// reads it at click time. Read lazily so importing this module touches no storage.
 let current: ExportSettings | null = null;
 const listeners = new Set<() => void>();
 

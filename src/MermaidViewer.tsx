@@ -1,6 +1,6 @@
 import { type FC, type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
-import { ZoomIn, ZoomOut, Maximize, Download, Expand, FileImage, Link2, Shrink } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, Expand, Shrink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DiagramDocument } from './domain/document';
 import { HINT_AT, type PreviewState, type PreviewTiming } from './utils/preview';
@@ -10,6 +10,7 @@ import { useDiagramExport } from './hooks/useDiagramExport';
 import type { ViewStore } from './hooks/useViewState';
 import { ZOOM_MAX, ZOOM_MIN } from './domain/view-state';
 import { chartGround } from './config/mermaid-config';
+import { ExportMenu } from './components/ExportMenu';
 
 /** FC3.3: what the app's shortcuts can do with the mounted preview. */
 export interface PreviewControls {
@@ -43,7 +44,7 @@ const RENDER_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+Enter' : '
 
 const RESIZE_FIT_DEBOUNCE_MS = 120;
 const roundScale = (scale: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(scale * 1000) / 1000));
-const controlClass = 'rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm pointer-coarse:size-10';
+const controlClass = 'rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm pointer-coarse:size-10 max-[22.5rem]:pointer-coarse:size-9';
 
 /** FC3.3: user gestures that make the zoom manual. */
 export function useZoomMode(viewStore: ViewStore) {
@@ -261,10 +262,10 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
         ) : null}
 
         <div
-          className="pointer-events-auto flex max-w-full flex-wrap justify-end items-center gap-2 rounded-[1.75rem] border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
+          className="pointer-events-auto flex max-w-full flex-nowrap justify-end items-center gap-1.5 sm:gap-2 rounded-[1.75rem] border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
           aria-label="Viewer controls"
         >
-          <div className="flex items-center gap-1 rounded-[1.35rem] bg-muted/42 p-1 shadow-inner">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 rounded-[1.35rem] bg-muted/42 p-1 shadow-inner">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -312,42 +313,13 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
             </Button>
           </div>
 
-          <div className="flex items-center gap-1 rounded-[1.35rem] bg-primary/8 p-1 shadow-inner">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="rounded-2xl px-2.5 text-primary hover:bg-primary/14 hover:text-primary"
-              onClick={onCopyShareLink}
-              aria-label="Copy share link"
-              title="Share"
-            >
-              <Link2 className="h-4 w-4" />
-              Share
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-              onClick={() => download('svg')}
-              aria-label="Download as SVG"
-              title="Download SVG"
-              disabled={!canExport}
-            >
-              <Download className="h-4 w-4" />
-              SVG
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="rounded-2xl px-2.5 text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm"
-              onClick={() => download('png')}
-              aria-label="Download as PNG"
-              title="Download PNG"
-              disabled={!canExport || isExportingPng}
-            >
-              <FileImage className="h-4 w-4" />
-              {isExportingPng ? 'PNG...' : 'PNG'}
-            </Button>
+          <div className="flex shrink-0 items-center rounded-[1.35rem] bg-primary/8 p-1 shadow-inner">
+            <ExportMenu
+              canExport={canExport}
+              isExportingPng={isExportingPng}
+              onDownload={download}
+              onCopyShareLink={onCopyShareLink}
+            />
           </div>
         </div>
       </div>
@@ -411,7 +383,7 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
   const isLarge = isGenerating && (timing.cost ?? 0) >= HINT_AT;
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-dot-pattern">
+    <div data-export-menu-bounds="" className="relative flex h-full w-full flex-col overflow-hidden bg-dot-pattern">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_28%_18%,color-mix(in_oklch,var(--primary)_16%,transparent),transparent_26rem),radial-gradient(circle_at_82%_72%,color-mix(in_oklch,var(--accent)_18%,transparent),transparent_24rem)] opacity-80" />
       <div 
          data-testid="preview-progress"

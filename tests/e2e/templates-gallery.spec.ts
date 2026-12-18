@@ -1,12 +1,11 @@
 import { test, type Page } from '@playwright/test';
-import { editor, expect, primaryModifier } from './editor-helpers';
+import { editor, expect, expectExportReady, exportTrigger, primaryModifier } from './editor-helpers';
 
 // FC4.2: templates open as new documents; galleries show rendered thumbnails,
 // filter by tag, sort, and reuse a diagram as a new document.
 
 const DRAFT = 'flowcanvas.draft.v2';
 const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), DRAFT);
-const svgButton = (page: Page) => page.getByRole('button', { name: 'Download as SVG' });
 const config = (theme: string) => ({ theme, securityLevel: 'strict', fontFamily: 'inherit', htmlLabels: true });
 const GROUNDS: Record<string, string> = {
   editorial: 'rgb(255, 255, 255)', blueprint: 'rgb(11, 61, 145)', midnight: 'rgb(14, 17, 22)', default: 'rgb(255, 255, 255)',
@@ -20,7 +19,7 @@ async function openMenu(page: Page) {
 test('every template opens as a new document and renders without an error', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/');
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   let menu = await openMenu(page);
   await menu.getByRole('button', { name: 'Templates' }).click();
   const labels = await menu.getByRole('region', { name: /templates$/ }).getByRole('button').allTextContents();
@@ -37,7 +36,7 @@ test('every template opens as a new document and renders without an error', asyn
     await menu.getByRole('button', { name: 'Templates' }).click();
     await menu.getByRole('button', { name: label, exact: true }).click();
     await expect.poll(async () => (await stored(page))?.currentFileName, { message: label }).toBe('untitled.mmd');
-    await expect(svgButton(page), label).toBeEnabled({ timeout: 20_000 });
+    await expect(exportTrigger(page), label).toHaveAttribute('data-can-export', 'true', { timeout: 20_000 });
     await expect(page.getByTestId('preview-error'), label).toHaveCount(0);
     expect((await stored(page)).code.split('\n').length, label).toBeGreaterThanOrEqual(9);
   }
@@ -110,7 +109,7 @@ test('a large local diagram is not rendered as a thumbnail and does not hold up 
   const large = 'flowchart TD\n' + Array.from({ length: 700 }, (_, i) => `    N${i}[Step ${i}] --> N${i + 1}`).join('\n');
   expect(large.length).toBeGreaterThan(8000);
   await page.goto('/');
-  await expect(svgButton(page)).toBeEnabled();
+  await expectExportReady(page);
   await seedLibrary(page, [
     libraryItems[0],
     { id: 'l-big', title: 'Huge map', description: '', tags: [], code: large, config: config('midnight'), createdAt: 1, updatedAt: 1 },
