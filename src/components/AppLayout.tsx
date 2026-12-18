@@ -60,7 +60,8 @@ export function AppLayout({
   // Changes on the first keystroke of a burst and at sync, not on every key.
   // editorPanel is a stable element here, so the editor does not re-render.
   const editing = useEditing(editorSync);
-  const preview = holdWhileEditing(useMermaidRender(draft), editing);
+  const render = useMermaidRender(draft, editorSync);
+  const preview = holdWhileEditing(render.preview, editing);
 
   return (
     <div className="fc-app-glow relative flex h-[100dvh] flex-col overflow-hidden bg-background">
@@ -84,6 +85,8 @@ export function AppLayout({
                 <MermaidViewer
                   draft={draft}
                   preview={preview}
+                  timing={render.timing}
+                  onRenderNow={render.renderNow}
                   onCopyShareLink={onCopyShareLink}
                   shareStatus={shareStatus}
                 />
@@ -101,6 +104,8 @@ export function AppLayout({
                 <MermaidViewer
                   draft={draft}
                   preview={preview}
+                  timing={render.timing}
+                  onRenderNow={render.renderNow}
                   onCopyShareLink={onCopyShareLink}
                   shareStatus={shareStatus}
                 />

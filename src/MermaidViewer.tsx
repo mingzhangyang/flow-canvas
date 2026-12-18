@@ -3,7 +3,7 @@ import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pa
 import { ZoomIn, ZoomOut, Maximize, Download, FileImage, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DiagramDocument } from './domain/document';
-import type { PreviewState } from './utils/preview';
+import { HINT_AT, type PreviewState, type PreviewTiming } from './utils/preview';
 import { getSvgDimensions } from './utils/svg-dimensions';
 import { svgBlob } from './utils/diagram-export';
 import { useDiagramExport } from './hooks/useDiagramExport';
@@ -11,13 +11,20 @@ import { useDiagramExport } from './hooks/useDiagramExport';
 interface MermaidViewerProps {
   draft: DiagramDocument;
   preview: PreviewState;
+  /** FC3.2: measured render cost and whether live preview is paused. */
+  timing: PreviewTiming;
+  onRenderNow: () => void;
   onCopyShareLink: () => void;
   shareStatus: string;
 }
 
+// The editor's Mod-Enter: Cmd on Apple platforms, Ctrl elsewhere.
+const RENDER_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+Enter' : 'Control+Enter';
+
 const RESIZE_FIT_DEBOUNCE_MS = 120;
 
-const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, onCopyShareLink, shareStatus }) => {
+const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, timing, onRenderNow, onCopyShareLink, shareStatus }) => {
+  const renderRequested = timing.requested;
   const displayed = preview.phase === 'ready' ? preview.result
     : preview.phase === 'empty' ? null : preview.last;
   const svgCode = displayed?.svg;
@@ -140,6 +147,29 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, onCopyShareLink, 
           </div>
         ) : null}
 
+        {timing.paused && preview.phase === 'pending' ? (
+          <section
+            data-testid="preview-paused"
+            aria-label="Live preview paused"
+            className="pointer-events-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 self-center rounded-xl border border-border/70 bg-background/95 px-3 py-2 text-xs shadow-lg"
+          >
+            <p role="status" className="min-w-0 flex-1 text-muted-foreground">
+              <span className="font-semibold text-foreground">Live preview paused.</span>{' '}
+              This diagram takes about {((timing.cost ?? 0) / 1000).toFixed(1)} s to render.
+            </p>
+            <Button
+              size="sm"
+              className="rounded-full"
+              onClick={onRenderNow}
+              disabled={renderRequested}
+              title={RENDER_KEY}
+              aria-keyshortcuts={RENDER_KEY}
+            >
+              {renderRequested ? 'Rendering…' : 'Render now'}
+            </Button>
+          </section>
+        ) : null}
+
         <div
           className="pointer-events-auto flex max-w-full flex-wrap justify-end items-center gap-2 rounded-[1.75rem] border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
           aria-label="Viewer controls"
@@ -252,16 +282,23 @@ const ViewerInner: FC<MermaidViewerProps> = ({ draft, preview, onCopyShareLink, 
 };
 
 export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
-  const isGenerating = props.preview.phase === 'pending';
+  const { preview, timing } = props;
+  const renderRequested = timing.requested;
+  // Nothing renders while paused, unless Render now was pressed.
+  const isGenerating = preview.phase === 'pending' && (!timing.paused || renderRequested);
+  // FC3.2: a slow render blocks painting, so its hint appears at once (no fade)
+  // and the scheduler waits one painted frame before starting Mermaid.
+  const isLarge = isGenerating && (timing.cost ?? 0) >= HINT_AT;
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-dot-pattern">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_28%_18%,color-mix(in_oklch,var(--primary)_16%,transparent),transparent_26rem),radial-gradient(circle_at_82%_72%,color-mix(in_oklch,var(--accent)_18%,transparent),transparent_24rem)] opacity-80" />
       <div 
-         className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center text-muted-foreground transition-opacity duration-300 ${isGenerating ? 'opacity-100' : 'opacity-0'}`}
+         data-testid="preview-progress"
+         className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center text-muted-foreground ${isLarge ? '' : 'transition-opacity duration-300'} ${isGenerating ? 'opacity-100' : 'opacity-0'}`}
       >
           <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin mr-2" />
-          <p className="text-xs font-medium">Computing...</p>
+          <p className="text-xs font-medium" role={isLarge ? 'status' : undefined}>{isLarge ? 'Rendering large diagram…' : 'Computing...'}</p>
       </div>
 
       <TransformWrapper

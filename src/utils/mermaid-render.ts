@@ -1,5 +1,6 @@
 import { createRenderQueue } from './render-queue';
 import type { MermaidRenderConfig } from '../config/mermaid-config';
+import type { RenderOptions } from './preview';
 import { createSecureMermaidConfig, prepareMermaidSource, validateStaticSvg, type ValidatedSvg } from './mermaid-security';
 
 type MermaidApi = (typeof import('mermaid'))['default'];
@@ -20,11 +21,14 @@ function loadMermaid() {
 
 // Mermaid has global configuration. Serialize initialization and rendering together,
 // including export, and skip queued requests that no longer belong to the editor.
+// FC3.2: `shouldStart` is checked once the queue has taken the job and Mermaid
+// has loaded, so a render is not started while the user is typing; `onMeasured`
+// receives the Mermaid execution time, without queue wait or chunk loading.
 export function renderMermaid(
   code: string,
   config: MermaidRenderConfig,
   kind: 'svg' | 'png',
-  signal?: AbortSignal,
+  { signal, shouldStart = () => true, onMeasured }: RenderOptions = {},
 ): Promise<ValidatedSvg | null> {
   const isCancelled = () => signal?.aborted;
   const render = async () => {
@@ -32,7 +36,7 @@ export function renderMermaid(
     const source = prepareMermaidSource(code);
     const secureConfig = createSecureMermaidConfig(config, kind);
     const mermaid = await loadMermaid();
-    if (isCancelled()) return null;
+    if (isCancelled() || !shouldStart()) return null;
 
     const id = `mermaid-${kind}-${Date.now()}-${idCounter++}`;
     // Keep measurement possible, but never append Mermaid's temporary error SVG
@@ -46,8 +50,10 @@ export function renderMermaid(
     });
     document.body.appendChild(host);
     try {
+      const started = performance.now();
       mermaid.initialize(secureConfig);
       const { svg } = await mermaid.render(id, source, host);
+      if (!isCancelled()) onMeasured?.(performance.now() - started);
       return isCancelled() ? null : validateStaticSvg(svg);
     } finally {
       // Even when the renderer throws or cancellation occurs mid-render, remove

@@ -7,6 +7,9 @@
 //   delay     keydown event timestamp -> keydown capture listener: how long each
 //             key waited for the main thread
 //   blocked   keys that waited more than 100 ms
+//   paused    FC3.2 paused live preview after the pattern; the final render was
+//             then started with Render now (still counted in starts)
+// The same script runs on revisions before FC3.2, where nothing pauses.
 // Builds a temporary production SPA; only this build gets two performance marks
 // around Mermaid execution. No source, config or SVG enters the trace.
 import { build, preview } from 'vite';
@@ -27,7 +30,7 @@ assert.ok(throttle >= 1, '--throttle needs a rate of at least 1');
 // Three keys 60 ms apart, then a 250 ms pause, six times. The pause is longer
 // than the 150 ms from last key to render start, so each one can start a render.
 const GROUPS = 6, GROUP_KEYS = 3, KEY_GAP = 60, PAUSE = 250;
-const SIZES = [40, 120, 250, 500];
+const SIZES = [10, 40, 120, 250, 500];
 
 const outDir = await mkdtemp(join(tmpdir(), 'fc-typing-'));
 const probes = {
@@ -56,7 +59,7 @@ try {
   server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port: 4190, strictPort: true } });
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   console.log(process.version, browser.version(), { rounds, throttle });
-  const results = Object.fromEntries(SIZES.map(n => [n, { render: [], delay: [], starts: [] }]));
+  const results = Object.fromEntries(SIZES.map(n => [n, { render: [], delay: [], starts: [], paused: 0 }]));
   for (let round = 0; round < rounds; round++) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.on('pageerror', e => console.error(e.message));
@@ -70,8 +73,23 @@ try {
     });
     await page.goto('http://127.0.0.1:4190');
     const editor = page.getByRole('textbox', { name: 'Mermaid code editor' });
-    const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="Download as SVG"]:enabled'),
-      null, { timeout: 180_000 });
+    const isPaused = async () => (await page.getByTestId('preview-paused').count()) > 0;
+    // Waits for an exportable preview; a paused preview (FC3.2) is rendered with Render now.
+    const ready = async () => {
+      const deadline = Date.now() + 180_000;
+      for (;;) {
+        if (await page.locator('button[aria-label="Download as SVG"]:enabled').count()) return;
+        // While the requested render runs the button reads "Rendering…".
+        const renderNow = page.getByRole('button', { name: 'Render now', exact: true });
+        if (await renderNow.count()) {
+          // It can turn into "Rendering…" between the check and the click.
+          await renderNow.click({ timeout: 2000 }).catch(() => {});
+          await editor.focus();
+        }
+        assert.ok(Date.now() < deadline, 'preview did not become ready');
+        await page.waitForTimeout(50);
+      }
+    };
     const marks = () => page.evaluate(() => performance.getEntriesByType('mark').map(m => [m.name, m.startTime]));
     await ready();
     for (const n of SIZES) {
@@ -104,6 +122,7 @@ try {
       const delays = await page.evaluate(() => window.__delay);
       assert.equal(delays.length, GROUPS * GROUP_KEYS, 'one keydown per key');
       result.delay.push(...delays);
+      if (await isPaused()) result.paused++;
       // Includes the render after the last pause: the ideal is 1.
       await ready();
       result.starts.push((await marks()).filter(([name]) => name === 'render-start').length);
@@ -112,13 +131,14 @@ try {
     await page.close();
   }
   console.table(SIZES.map(n => {
-    const { render, delay, starts } = results[n];
+    const { render, delay, starts, paused } = results[n];
     return {
       nodes: n, chars: flow(n).length,
       renderP50: pick(render, 0.5), renderMax: pick(render, 1),
       startsP50: pick(starts, 0.5),
       delayP50: pick(delay, 0.5), delayP95: pick(delay, 0.95), delayMax: pick(delay, 1),
       blocked: `${delay.filter(d => d > 100).length}/${delay.length}`,
+      paused: `${paused}/${rounds}`,
     };
   }));
 } finally {

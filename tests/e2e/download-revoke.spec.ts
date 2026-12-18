@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { fillEditor } from './editor-helpers';
+import { fillEditor, waitForPreview } from './editor-helpers';
 
 // utils/download.ts revokes the object URL in the same task as the anchor
 // click. This holds the browser to that: each engine must already have taken
@@ -49,7 +49,8 @@ test('downloads stay complete when the object URL is revoked right after the cli
   test.setTimeout(90_000);
   await page.goto('/');
   await fillEditor(editor(page), source);
-  await expect(svgButton(page)).toBeEnabled();
+  // FC3.2: on a slow runner this diagram may pause live preview; render it then.
+  await waitForPreview(page);
 
   const saved = await download(page, () => page.keyboard.press('ControlOrMeta+KeyS'));
   expect(saved.name).toBe('untitled.mmd');

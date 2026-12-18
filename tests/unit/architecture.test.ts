@@ -164,3 +164,13 @@ test('the edit buffer and the tokenizer stay free of React, DOM and I/O', () => 
     assert.doesNotMatch(code(files.get(file)!), /from\s+['"]react|\bwindow\.|\bdocument\.|\bfetch\(|localStorage/, file);
   }
 });
+
+// FC3.2: delay, gate, pause and hint decisions stay testable with injected
+// clock and frame functions; the hook supplies the DOM ones.
+test('the preview scheduler stays free of React and DOM', () => {
+  const source = code(files.get('utils/preview.ts')!);
+  assert.doesNotMatch(source, /from\s+['"]react|\bwindow\.|\bdocument\.|requestAnimationFrame|\bfetch\(|localStorage/);
+  // Only types, config and the DOM-free edit-buffer constant.
+  assert.deepEqual([...graph.get('utils/preview.ts')!].sort(),
+    ['config/mermaid-config.ts', 'domain/document.ts', 'editor/edit-buffer.ts', 'utils/mermaid-security.ts']);
+});
