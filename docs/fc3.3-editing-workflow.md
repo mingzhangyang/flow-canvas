@@ -14,7 +14,6 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
   - Fit (button or Alt+0) returns to fit mode.
   - A saved scale is applied to the first image after mount, centered. The pan position is not saved.
   - A different document (New, Open, an example, a starter, a library or shared diagram) returns to fit mode; edits of the same document keep the manual zoom.
-  - Fit is computed from the diagram's layout size and the viewport (`setTransform`), not by `zoomToElement`, which divided the transformed rectangle by the library's scale; while an earlier zoom animation was running (seen on WebKit) the two disagreed and the fit jumped to the maximum zoom (10).
 - **Editor commands** (`editor/commands.ts`, DOM-free):
   - `run`/`bind` channel. With no editor mounted, the app shows the code (Editor tab; Code view on phones), and the latest command waits until the editor binds.
   - `applyEdit(buffer, edit)`: commit typed text, apply the edit, commit the edit.
@@ -60,7 +59,9 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
 - **Insert from another tab** inserts at the cursor the editor had before it unmounted. The editor keeps its selection across a remount (FC3.1 follow-up). So in the "Insert from the Config tab" case the comment lands after the last line, not after the header.
 - **Starters** (changed in review). The plan replaced the current document in place and kept its file name; undo was the safety net. That lost the text after a reload and let the next Save to Local overwrite the library copy. A starter now opens as a new document behind the discard prompt, except on a blank editor.
 - **Shortcut scope** (changed in review). The plan intercepted the Alt keys everywhere. They are now limited as described under Shortcuts.
-- **Full-screen test on Firefox.** Headless Firefox really enters browser full screen, so the window grows (1280 → 1366 wide). The test compares the preview with `window.innerWidth`/`innerHeight` instead of the viewport size.
+- **Full-screen test on Firefox.** Headless Firefox really enters browser full screen, so the window grows (1280 → 1366 wide). The test compares the preview with `window.innerWidth`/`innerHeight` instead of the viewport size. The open-menu check blurs the menu button first: Firefox activates a focused button on Alt+Enter, which closed the menu through its own toggle (full screen correctly stayed off).
+- **WebKit manual zoom (test timing, not a code bug).** Instrumented CI runs showed that headless WebKit can go 300–600 ms without a frame after a click. The test's "settled" check (two equal samples 150 ms apart) read the scale between the first and second Zoom in (7.33); the second click's animation then finished during the next render and reached the 10× cap. The app never changed a manual zoom on render. The same stall made the Fit check read 10 before the fit animation began. The test now waits for each click's zoom to start and treats the scale as settled only after one second without change.
+- **Fallback undo test on WebKit.** Playwright's WebKit reports `navigator.platform` as `MacIntel` on Linux, so the test pressed Meta+Z, which a native Linux textarea ignores. It now presses `ControlOrMeta+Z` (the host's key). In CI, Ctrl+Z, `execCommand('undo')` and the app's flow all undid the insert on WebKit.
 - **Five existing end-to-end tests** left the page on the Local tab and then reloaded or opened another page. They now expect the Local tab to be restored and click Editor (`library-revision.spec.ts`: `openShared`, the revisionless snapshot, the second tab; `draft-recovery.spec.ts`: the recovered library identity). Their intent is unchanged; the restored tab is the new behavior.
 
 ## Verification
@@ -69,7 +70,7 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
 | --- | --- |
 | `npm run lint` | passed |
 | Unit tests | 120/120 passed (97 before: 3 view-state, 10 snippet, 5 command, 3 shortcut-scope and 2 architecture tests are new) |
-| `npm run build:check` | passed. Entry **178.59 KiB** gzip (baseline 174.74, **+3.85 KiB**; plan ≤ 3 KiB). Snippet chunk 2.2 KiB |
+| `npm run build:check` | passed. Entry **178.47 KiB** gzip (baseline 174.74, **+3.73 KiB**; plan ≤ 3 KiB). Snippet chunk 2.2 KiB |
 | E2E, Chromium, full suite | 104/104 passed (93 before + 11 new) |
 | E2E, Firefox and WebKit | **Not run on this host**: the Playwright Firefox and WebKit builds could not be downloaded here (the network policy blocks `cdn.playwright.dev`). They run in CI on the PR (`download-e2e` job, `@download` and `@editor`); results are in the PR. |
 
@@ -84,7 +85,7 @@ Baseline `ad56eb7` (FC3.2, PR #15). The plan is in [implementation-plan.md](impl
 
 ### Bundle
 
-The +3.31 KiB comes from (standalone minified gzip deltas): the zoom mode, full-screen button and controls in `MermaidViewer` (+0.66), shortcuts and full screen in `AppLayout` (+0.81), the Insert and Edit menu sections (+0.44), the view state (+0.7) and App wiring (+0.26). New icons (Undo2, Redo2, SquarePlus, Expand, Shrink) account for 0.41 KiB of the build total. The review fixes added 0.54 KiB more (shortcut scoping, starters as new documents, zoom reset per document, focus after full screen, the fit computation), for **+3.85 KiB**. The 0.85 KiB over the plan's target was not cut further: the remaining candidates were dropping icons or shortening accessible labels. The overrun is recorded in the plan.
+The +3.31 KiB comes from (standalone minified gzip deltas): the zoom mode, full-screen button and controls in `MermaidViewer` (+0.66), shortcuts and full screen in `AppLayout` (+0.81), the Insert and Edit menu sections (+0.44), the view state (+0.7) and App wiring (+0.26). New icons (Undo2, Redo2, SquarePlus, Expand, Shrink) account for 0.41 KiB of the build total. The review fixes added 0.42 KiB more (shortcut scoping, starters as new documents, zoom reset per document, focus after full screen), for **+3.73 KiB**. The 0.73 KiB over the plan's target was not cut further: the remaining candidates were dropping icons or shortening accessible labels. The overrun is recorded in the plan.
 
 ### bench:typing
 
@@ -104,7 +105,7 @@ Starts and blocked keys are identical in every row. The 120-node row at 4× sits
 
 | Criterion | Result |
 | --- | --- |
-| Lint, unit tests, `build:check`; entry growth ≤ 3 KiB | Lint, unit and build passed. **Entry +3.85 KiB: 0.85 KiB over** (see Bundle; recorded in the plan). |
+| Lint, unit tests, `build:check`; entry growth ≤ 3 KiB | Lint, unit and build passed. **Entry +3.73 KiB: 0.73 KiB over** (see Bundle; recorded in the plan). |
 | Full Chromium suite; Firefox and WebKit on `@download` and `@editor`; nothing skipped, retried or loosened | Chromium passed. **Firefox and WebKit were not run locally**; they are left to CI on the PR. Five existing tests were updated for the restored tab (see Differences). |
 | `bench:typing` unchanged within noise | Met: starts and blocked keys identical in every row. |
 | Results in this document and the PR; PR states that real-device and screen-reader testing were not done | Done. |
