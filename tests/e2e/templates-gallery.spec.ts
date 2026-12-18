@@ -208,7 +208,7 @@ test('public gallery thumbnails render lazily, safely, and the list follows sort
         if (node instanceof HTMLElement && node.dataset.flowcanvasRenderHost !== undefined) w.__hosts += 1;
       }
       w.__maxHosts = Math.max(w.__maxHosts, document.querySelectorAll('[data-flowcanvas-render-host]').length);
-    }).observe(document.documentElement, { childList: true, subtree: true });
+    }).observe(document, { childList: true, subtree: true });
   });
   await page.goto('/gallery');
   const grid = page.getByRole('region', { name: 'Gallery diagrams' });
@@ -273,17 +273,41 @@ test('a thumbnail that failed for a transient reason renders on retry; a parse e
     publicItem(5, { title: 'Broken', code: 'flowchart TD\n    A --> (((' }),
   ];
   await page.route('**/api/gallery?*', (route) => route.fulfill({ json: { items, page: 1, limit: 24, hasMore: false } }));
-  // The first load of the chart-theme styles fails as a dropped connection would.
-  let failed = 0;
-  await page.route(/chart-themes/, (route) => {
-    if (failed++ === 0) return route.abort('connectionreset');
-    return route.continue();
+  // The first check of Mermaid's output throws a plain error, as an interrupted
+  // render would; it is not a parse or policy error, so it must be retried.
+  // (A failed chunk fetch is not used here: some Chromium versions remember a
+  // failed dynamic import until reload, so it cannot recover in that browser.)
+  await page.addInitScript(() => {
+    const w = window as typeof window & { __throws: number; __hosts: number };
+    w.__throws = 0;
+    w.__hosts = 0;
+    const parse = DOMParser.prototype.parseFromString;
+    DOMParser.prototype.parseFromString = function (this: DOMParser, text: string, type: DOMParserSupportedType) {
+      if (type === 'image/svg+xml' && w.__throws === 0) {
+        w.__throws += 1;
+        throw new Error('Render interrupted');
+      }
+      return parse.call(this, text, type);
+    };
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof HTMLElement && node.dataset.flowcanvasRenderHost !== undefined) w.__hosts += 1;
+      }
+    }).observe(document, { childList: true, subtree: true });
   });
   await page.goto('/gallery');
   const thumb = page.getByRole('article', { name: 'Botanical flow' }).locator('[data-thumbnail]');
   await expect(thumb).toHaveAttribute('data-thumbnail', 'ready', { timeout: 15_000 });
-  expect(failed).toBeGreaterThan(1);
   const broken = page.getByRole('article', { name: 'Broken' });
   await expect(broken.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', 'failed');
   await expect(broken).toContainText('Preview unavailable');
+  // Past the 1 s and 3 s retry delays: one failed render, its retry, and one
+  // render of the broken diagram, which is not retried.
+  await page.waitForTimeout(4500);
+  const counts = await page.evaluate(() => {
+    const w = window as typeof window & { __throws: number; __hosts: number };
+    return { throws: w.__throws, hosts: w.__hosts };
+  });
+  expect(counts).toEqual({ throws: 1, hosts: 3 });
+  await expect(broken.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', 'failed');
 });
