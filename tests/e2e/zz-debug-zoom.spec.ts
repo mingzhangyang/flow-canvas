@@ -32,3 +32,30 @@ test('ZOOMDEBUG manual zoom across a render @editor', async ({ page }) => {
   const log = await page.evaluate(() => (window as typeof window & { __zoomLog?: string[] }).__zoomLog ?? []);
   console.log('ZOOMDEBUG\n' + log.join('\n'));
 });
+
+test('ZOOMDEBUG textarea undo paths @editor', async ({ page }) => {
+  await page.route('**/codemirror*', (route) => route.abort());
+  await page.goto('/');
+  const box = editor(page);
+  await expect(box).toHaveJSProperty('tagName', 'TEXTAREA');
+  const out: string[] = [];
+  for (const how of ['Control+KeyZ', 'Meta+KeyZ', 'execCommand']) {
+    await box.fill('one');
+    await box.focus();
+    const inserted = await box.evaluate((node: HTMLTextAreaElement) => {
+      node.setSelectionRange(3, 3);
+      return document.execCommand('insertText', false, ' two');
+    });
+    if (how === 'execCommand') await box.evaluate(() => document.execCommand('undo'));
+    else await page.keyboard.press(how);
+    out.push(`${how}: insertText=${inserted} value=${JSON.stringify(await box.inputValue())}`);
+    // Typed text, for comparison.
+    await box.fill('one');
+    await box.press('End');
+    await page.keyboard.type(' typed');
+    if (how === 'execCommand') await box.evaluate(() => document.execCommand('undo'));
+    else await page.keyboard.press(how);
+    out.push(`${how} after typing: value=${JSON.stringify(await box.inputValue())}`);
+  }
+  console.log('ZOOMDEBUG textarea\n' + out.join('\n'));
+});

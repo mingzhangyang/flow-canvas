@@ -18,16 +18,28 @@ const base = 'flowchart TD\n    A[Start] --> B[End]';
 const scale = (page: Page) => image(page).locator('xpath=../..')
   .evaluate((node) => new DOMMatrix(getComputedStyle(node).transform).a);
 
-/** The scale once zoom and fit animations have settled. */
+/**
+ * The scale once zoom and fit animations have settled: unchanged for a full
+ * second. Headless WebKit in CI can go 300–600 ms without a frame after a
+ * click, so a shorter quiet window can read the scale before an animation
+ * has started.
+ */
 async function settledScale(page: Page) {
-  let last = Number.NaN;
+  const samples: number[] = [];
   await expect.poll(async () => {
-    const previous = last;
-    await page.waitForTimeout(150);
-    last = await scale(page);
-    return Math.abs(last - previous) < 0.001;
-  }, { timeout: 10_000 }).toBe(true);
-  return last;
+    await page.waitForTimeout(200);
+    samples.push(await scale(page));
+    const recent = samples.slice(-6);
+    return recent.length === 6 && Math.max(...recent) - Math.min(...recent) < 0.001;
+  }, { timeout: 15_000 }).toBe(true);
+  return samples[samples.length - 1];
+}
+
+/** Clicks Zoom in and waits until the preview has zoomed in. */
+async function clickZoomIn(page: Page) {
+  const before = await settledScale(page);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(() => scale(page)).toBeGreaterThan(before * 1.05);
 }
 
 const panelWidths = (page: Page) => page.evaluate(() => {
@@ -83,8 +95,8 @@ test.describe('desktop', () => {
     await expect(svgButton(page)).toBeEnabled();
     const fitted = await settledScale(page);
 
-    await page.getByRole('button', { name: 'Zoom in' }).click();
-    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await clickZoomIn(page);
+    await clickZoomIn(page);
     const zoomed = await settledScale(page);
     expect(zoomed).toBeGreaterThan(fitted * 1.2);
     await expect.poll(async () => (await view(page))?.zoom).toBeCloseTo(zoomed, 2);
@@ -198,8 +210,7 @@ test.describe('desktop', () => {
     await page.goto('/');
     await fillEditor(editor(page), base);
     await expect(svgButton(page)).toBeEnabled();
-    await settledScale(page);
-    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await clickZoomIn(page);
     await expect.poll(async () => typeof (await view(page))?.zoom).toBe('number');
     page.once('dialog', (dialog) => dialog.accept());
     const menu = await openMenu(page);
