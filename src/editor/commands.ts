@@ -19,7 +19,7 @@ export type EditorCommand =
    * it is after the flush, so the snippet data stays out of the entry bundle
    * and out of the editor.
    */
-  | { kind: 'edit'; label: string; replacesText: boolean; plan: (doc: string, head: number) => EditPlan }
+  | { kind: 'edit'; label: string; plan: (doc: string, head: number) => EditPlan }
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'focus' };

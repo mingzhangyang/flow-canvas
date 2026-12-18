@@ -178,7 +178,7 @@ test('snippets and editor commands stay free of React, DOM, I/O and CodeMirror',
   assert.deepEqual(importers, ['editor/snippet-loader.ts']);
   assert.deepEqual(graph.get('editor/snippets.ts'), ['editor/commands.ts']);
   assert.deepEqual(graph.get('editor/commands.ts'), []);
-  for (const file of ['editor/snippets.ts', 'editor/commands.ts', 'editor/snippet-loader.ts']) {
+  for (const file of ['editor/snippets.ts', 'editor/commands.ts', 'editor/snippet-loader.ts', 'utils/view-shortcuts.ts']) {
     assert.doesNotMatch(code(files.get(file)!), /from\s+['"](?:react|@codemirror|@lezer)|\bwindow\.|\bdocument\.|\bfetch\(|localStorage/, file);
   }
 });

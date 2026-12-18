@@ -29,6 +29,8 @@ interface EditorPanelProps {
   editorCommands: EditorCommands;
   /** FC3.3: shows the code, then runs the command in the editor. */
   onEditorCommand: (command: EditorCommand) => void;
+  /** FC3.3: a starter. A blank document runs the command; otherwise App opens it as a new document. */
+  onStarter: (starter: { label: string; code: string }, inPlace: EditorCommand) => void;
   /** FC3.3: wrap long lines (small screens). */
   wrapEditor: boolean;
   activeTab: EditorTab;
@@ -68,6 +70,7 @@ export function EditorPanel({
   editorSync,
   editorCommands,
   onEditorCommand,
+  onStarter,
   wrapEditor,
   activeTab,
   setActiveTab,
@@ -358,7 +361,7 @@ export function EditorPanel({
                   <section aria-label="New diagram">
                     <p className={subLabelClass}>New diagram</p>
                     {code.trim() ? (
-                      <p className="px-3 pb-1 text-[11px] text-muted-foreground">Replaces the current text. Undo restores it.</p>
+                      <p className="px-3 pb-1 text-[11px] text-muted-foreground">Opens as a new document, like Examples.</p>
                     ) : null}
                     {loaded.STARTERS.map((starter) => (
                       <Button
@@ -366,7 +369,11 @@ export function EditorPanel({
                         variant="ghost"
                         size="sm"
                         className={subRowClass}
-                        onClick={() => runCommand(loaded.starterCommand(starter), onDone)}
+                        onClick={() => {
+                          previousFocusedElementRef.current = null;
+                          onDone();
+                          onStarter(starter, loaded.starterCommand(starter));
+                        }}
                       >
                         {starter.label}
                       </Button>
@@ -442,7 +449,7 @@ export function EditorPanel({
             <Menu className="h-4 w-4" />
           </Button>
           {isMenuOpen ? (
-            <div data-testid="desktop-menu" className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-3xl border border-border/70 bg-popover/92 p-3 shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82">
+            <div data-testid="desktop-menu" data-menu-open="" className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-3xl border border-border/70 bg-popover/92 p-3 shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82">
               {renderMenuItems(closeDesktopMenu)}
             </div>
           ) : null}
@@ -501,6 +508,7 @@ export function EditorPanel({
         }`}
         role="dialog"
         aria-modal="true"
+        data-menu-open={isMobileMenuOpen ? '' : undefined}
         aria-label="Editor actions"
       >
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted-foreground/30" />

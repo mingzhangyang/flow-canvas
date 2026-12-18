@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { EXAMPLES } from './examples';
 import { EditorPanel, type EditorTab } from './components/EditorPanel';
 import { type MobileView } from './components/MobileTopBar';
@@ -41,7 +41,7 @@ export default function App() {
     handleSaveFile,
     handleSaveAsFile,
     handleCopyShareLink,
-    handleExampleChange, handleCodeChange, handleMermaidConfigChange, handleLoadFromLocalLibrary,
+    handleExampleChange, handleOpenStarter, handleCodeChange, handleMermaidConfigChange, handleLoadFromLocalLibrary,
     handleSaveToLocalLibrary, handleLocalDiagramDeleted, handlePublishToGallery, isPublishingToGallery,
   } = useDocumentController(documentActions, feedback);
 
@@ -50,14 +50,9 @@ export default function App() {
 
   // FC3.3: menus and shortcuts reach the editor through one channel. The code
   // is shown first; when the editor is not mounted yet, the command waits for it.
-  const codeRef = useRef(code);
-  codeRef.current = code;
   const handleEditorCommand = useCallback((command: EditorCommand) => {
     setActiveTab('code');
     if (!isDesktop) setMobileView('editor');
-    if (command.kind === 'edit' && command.replacesText && codeRef.current.trim()) {
-      setGalleryStatus(`Started a ${command.label.toLowerCase()} diagram. Undo restores the previous text.`);
-    }
     editorCommands.run(command);
   }, [isDesktop, editorCommands]);
   const focusCode = useCallback(() => handleEditorCommand({ kind: 'focus' }), [handleEditorCommand]);
@@ -136,6 +131,9 @@ export default function App() {
       editorSync={editorSync}
       editorCommands={editorCommands}
       onEditorCommand={handleEditorCommand}
+      onStarter={(starter, inPlace) => {
+        if (!handleOpenStarter(starter.label, starter.code)) handleEditorCommand(inPlace);
+      }}
       wrapEditor={!isDesktop}
       activeTab={activeTab}
       setActiveTab={setActiveTab}

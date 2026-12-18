@@ -16,6 +16,8 @@ export interface PreviewControls {
   zoomOut(): void;
   fit(): void;
   focus(): void;
+  /** FC3.3: after entering or leaving full screen, focus stays on its toggle. */
+  focusFullscreenToggle(): void;
   /** Whether an element is inside the preview (viewport or its controls). */
   contains(element: Element | null): boolean;
 }
@@ -118,12 +120,30 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
     else zoomOut();
   }, [zoomMode, zoom.restore]);
 
+  // A different document (New, Open, an example, a library or shared
+  // diagram) starts fitted: a zoom chosen for one diagram can leave another
+  // tiny, huge or off screen. Edits of the same document keep it.
+  const lineage = draft.lineage;
+  const shownLineage = useRef(lineage);
+  useEffect(() => {
+    if (shownLineage.current === lineage) return;
+    shownLineage.current = lineage;
+    if (zoomMode.current === 'fit') return;
+    zoomMode.current = 'fit';
+    zoom.restore.current = null;
+    viewStore.saveZoom('fit');
+    fitToView();
+  }, [lineage, zoomMode, zoom.restore, viewStore, fitToView]);
+
+  const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     const api: PreviewControls = {
       zoomIn: () => zoomBy('in'),
       zoomOut: () => zoomBy('out'),
       fit: fitAction,
       focus: () => viewportRef.current?.focus(),
+      focusFullscreenToggle: () => fullscreenButtonRef.current?.focus(),
       contains: (element) => !!element && !!viewportRef.current?.parentElement?.contains(element),
     };
     controlsRef.current = api;
@@ -279,6 +299,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
               variant="ghost"
               size="icon-sm"
               className={controlClass}
+              ref={fullscreenButtonRef}
               onClick={onToggleFullscreen}
               aria-label={fullscreen ? 'Exit full screen' : 'Full screen preview'}
               aria-keyshortcuts="Alt+Enter"

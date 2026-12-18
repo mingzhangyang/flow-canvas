@@ -146,7 +146,14 @@ export function CodeEditor({ value, docKey, onCodeChange, sync, commands, wrap =
         replace: set,
         apply(plan) {
           textarea.focus();
-          textarea.setRangeText(plan.insert, plan.from, plan.to);
+          // insertText goes through the browser's editing, so the browser's
+          // undo can take it back. setRangeText would not enter the undo stack;
+          // it stays as the fallback where insertText is unsupported.
+          textarea.setSelectionRange(plan.from, plan.to);
+          const typed = plan.insert === '' ? document.execCommand('delete') : document.execCommand('insertText', false, plan.insert);
+          if (!typed || textarea.value.slice(plan.from, plan.from + plan.insert.length) !== plan.insert) {
+            textarea.setRangeText(plan.insert, plan.from, plan.to);
+          }
           textarea.setSelectionRange(plan.anchor, plan.head);
           edit();
         },

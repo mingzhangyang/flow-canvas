@@ -142,29 +142,75 @@ test.describe('desktop', () => {
     await expect.poll(async () => (await stored(page))?.code).toBe(base + '\n    B --> C');
   });
 
-  test('a starter replaces the text in the same document, and undo restores it @editor', async ({ page }) => {
+  test('a starter opens as a new document behind the discard prompt, and fills a blank document in place @editor', async ({ page }) => {
     await page.goto('/');
+    // A dirty document linked to a library copy, as after Save to Local and more edits.
+    await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({
+      v: 2, code: 'flowchart TD\n    A[Kept] --> B', mermaidConfig: { theme: 'default', securityLevel: 'strict', fontFamily: 'inherit', htmlLabels: true },
+      currentFileName: 'research.mmd', currentLocalDiagramId: 'local-123', localDiagramRevision: 5, lastSavedAt: 5,
+      isDirty: true, configDirty: false,
+    })), DRAFT);
+    await page.reload();
     const box = editor(page);
-    await fillEditor(box, base);
-    await expect.poll(async () => (await stored(page))?.code).toBe(base);
-    const fileName = (await stored(page)).currentFileName;
-    const menu = await openMenu(page);
+    await expect(box).toHaveEditorText('flowchart TD\n    A[Kept] --> B');
+
+    // Cancelling the prompt changes nothing.
+    const prompts: string[] = [];
+    page.once('dialog', (dialog) => { prompts.push(dialog.message()); return dialog.dismiss(); });
+    let menu = await openMenu(page);
     await openInsert(menu);
-    await expect(menu.getByText('Replaces the current text. Undo restores it.')).toBeVisible();
+    await expect(menu.getByText('Opens as a new document, like Examples.')).toBeVisible();
     await menu.getByRole('region', { name: 'New diagram' }).getByRole('button', { name: 'Sequence' }).click();
-    await expect(page.getByText(/Started a sequence diagram/)).toBeVisible();
+    await expect.poll(() => prompts).toEqual(['Discard unsaved changes before starting a new sequence diagram?']);
+    await expect(box).toHaveEditorText('flowchart TD\n    A[Kept] --> B');
+    expect(await stored(page)).toMatchObject({ currentFileName: 'research.mmd', currentLocalDiagramId: 'local-123' });
+
+    // Accepting opens a new document: no file name or library identity carries over.
+    page.once('dialog', (dialog) => dialog.accept());
+    menu = await openMenu(page);
+    await openInsert(menu);
+    await menu.getByRole('region', { name: 'New diagram' }).getByRole('button', { name: 'Sequence' }).click();
     await expect.poll(async () => (await stored(page))?.code).toMatch(/^sequenceDiagram\n/);
-    expect((await stored(page)).currentFileName).toBe(fileName);
+    expect(await stored(page)).toMatchObject({ currentFileName: 'untitled.mmd', currentLocalDiagramId: null, localDiagramRevision: null });
     await expect(svgButton(page)).toBeEnabled();
     // The syntax list follows the new diagram type.
-    const again = await openMenu(page);
-    await openInsert(again);
-    await expect(again.getByText('Syntax · Sequence')).toBeVisible();
+    menu = await openMenu(page);
+    await openInsert(menu);
+    await expect(menu.getByText('Syntax · Sequence')).toBeVisible();
+
+    // A blank document takes the starter in place, as one undo step, with no prompt.
     await page.keyboard.press('Escape');
-    await editor(page).focus();
+    await fillEditor(box, '');
+    await expect.poll(async () => (await stored(page))?.code).toBe('');
+    page.once('dialog', () => { throw new Error('no prompt expected for a blank document'); });
+    menu = await openMenu(page);
+    await openInsert(menu);
+    await expect(menu.getByText('Opens as a new document, like Examples.')).toHaveCount(0);
+    await menu.getByRole('region', { name: 'New diagram' }).getByRole('button', { name: 'Pie' }).click();
+    await expect.poll(async () => (await stored(page))?.code).toMatch(/^pie title/);
+    await expect(box).toBeFocused();
     await page.keyboard.press(`${await primaryModifier(page)}+KeyZ`);
-    await expect(box).toHaveEditorText(base);
-    await expect.poll(async () => (await stored(page))?.code).toBe(base);
+    await expect(box).toHaveEditorText('');
+    page.removeAllListeners('dialog');
+  });
+
+  test('a manual zoom does not carry over to another document @editor', async ({ page }) => {
+    await page.goto('/');
+    await fillEditor(editor(page), base);
+    await expect(svgButton(page)).toBeEnabled();
+    await settledScale(page);
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(async () => typeof (await view(page))?.zoom).toBe('number');
+    page.once('dialog', (dialog) => dialog.accept());
+    const menu = await openMenu(page);
+    await menu.getByRole('button', { name: 'Examples' }).click();
+    await menu.getByRole('button', { name: 'Sequence Diagram' }).click();
+    await expect.poll(async () => (await view(page))?.zoom).toBe('fit');
+    await expect(svgButton(page)).toBeEnabled();
+    const fitted = await settledScale(page);
+    // Fit mode is in effect: a resize fits again.
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await expect.poll(() => scale(page)).not.toBeCloseTo(fitted, 2);
   });
 
   test('Insert from another side tab shows the editor and inserts there @editor', async ({ page }) => {
@@ -179,6 +225,25 @@ test.describe('desktop', () => {
     await expect(editor(page)).toBeFocused();
     // The editor comes back with its cursor where it was, at the end.
     await expect(editor(page)).toHaveEditorText(base + '\n    %% Note');
+  });
+
+  test('the basic fallback editor takes inserts into the browser undo history @editor', async ({ page }) => {
+    await page.route('**/codemirror*', (route) => route.abort());
+    await page.goto('/');
+    const box = editor(page);
+    await expect(box).toHaveJSProperty('tagName', 'TEXTAREA');
+    await fillEditor(box, base);
+    await box.focus();
+    await box.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.length, node.value.length));
+    const menu = await openMenu(page);
+    await openInsert(menu);
+    await menu.getByRole('button', { name: 'Comment', exact: true }).click();
+    await expect(box).toHaveEditorText(base + '\n    %% Note');
+    await expect.poll(async () => (await stored(page))?.code).toBe(base + '\n    %% Note');
+    await box.focus();
+    await page.keyboard.press(`${await primaryModifier(page)}+KeyZ`);
+    await expect(box).toHaveEditorText(base);
+    await expect.poll(async () => (await stored(page))?.code).toBe(base);
   });
 
   test('Alt shortcuts zoom, fit and switch focus without typing, and leave Ctrl/Cmd zoom to the browser @editor', async ({ page }) => {
@@ -211,6 +276,35 @@ test.describe('desktop', () => {
     });
     await page.keyboard.press(`${await primaryModifier(page)}+Equal`);
     expect(await page.evaluate(() => (window as typeof window & { __zoomKey?: boolean }).__zoomKey)).toBe(false);
+
+    // macOS: Option+P types π in the editor; that key is left for typing.
+    const optionKey = (selector: string, init: { code: string; key: string }) => page.evaluate(([css, code, key]) => {
+      const event = new KeyboardEvent('keydown', { code, key, altKey: true, bubbles: true, cancelable: true });
+      document.querySelector(css)!.dispatchEvent(event);
+      return event.defaultPrevented;
+    }, [selector, init.code, init.key] as const);
+    expect(await optionKey('.cm-content', { code: 'KeyP', key: 'π' })).toBe(false);
+    expect(await optionKey('.cm-content', { code: 'Equal', key: '≠' })).toBe(false);
+
+    // Other text fields keep every key.
+    await page.getByRole('tab', { name: 'Config' }).click();
+    const font = page.getByLabel('Font Family');
+    await font.focus();
+    const before = await settledScale(page);
+    await page.keyboard.press('Alt+Equal');
+    await page.waitForTimeout(400);
+    expect(await scale(page)).toBeCloseTo(before, 3);
+    // (Enter commits the field, which may re-render; full screen must not open.)
+    await page.keyboard.press('Alt+Enter');
+    await page.waitForTimeout(200);
+    await expect(page.getByTestId('fullscreen-preview')).toHaveCount(0);
+
+    // An open menu blocks them: Alt+Enter must not act behind it.
+    await openMenu(page);
+    await page.keyboard.press('Alt+Enter');
+    await page.waitForTimeout(200);
+    await expect(page.getByTestId('fullscreen-preview')).toHaveCount(0);
+    await expect(page.getByTestId('desktop-menu')).toBeVisible();
   });
 
   test('full-screen preview fills the window, exports, and leaves the editor intact @editor @download', async ({ page }) => {
@@ -227,10 +321,15 @@ test.describe('desktop', () => {
     const full = page.getByTestId('fullscreen-preview');
     await expect(full).toBeVisible();
     await expect(box).toHaveCount(0);
-    const size = page.viewportSize()!;
-    const rect = (await full.boundingBox())!;
-    expect(rect.width).toBe(size.width);
-    expect(rect.height).toBe(size.height);
+    // Focus stays on the toggle, not <body>.
+    await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeFocused();
+    // Where the browser grants real full screen (headless Firefox does), the
+    // window grows to the screen, so compare with the window, not the viewport.
+    await expect.poll(async () => {
+      const rect = (await full.boundingBox())!;
+      const size = await page.evaluate(() => [window.innerWidth, window.innerHeight]);
+      return [rect.width, rect.height].join('x') === size.join('x');
+    }).toBe(true);
     await expect(svgButton(page)).toBeEnabled();
     const [download] = await Promise.all([page.waitForEvent('download'), svgButton(page).click()]);
     expect(await readFile((await download.path())!, 'utf8')).toContain('<svg');
@@ -238,6 +337,7 @@ test.describe('desktop', () => {
 
     await page.keyboard.press('Escape');
     await expect(full).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Full screen preview' })).toBeFocused();
     await expect(box).toHaveEditorText(typed);
     await box.focus();
     await page.keyboard.press(`${mod}+KeyZ`);

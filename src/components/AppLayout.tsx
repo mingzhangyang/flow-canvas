@@ -5,6 +5,7 @@ import { holdWhileEditing } from '../utils/preview';
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ViewStore } from '../hooks/useViewState';
 import { SPLIT_MAX, SPLIT_MIN } from '../domain/view-state';
+import { viewShortcut, type ShortcutTarget } from '../utils/view-shortcuts';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { MermaidViewer, type PreviewControls } from '../MermaidViewer';
 import { MobileTopBar, type MobileView } from './MobileTopBar';
@@ -25,21 +26,17 @@ export function useIsDesktop() {
   return useSyncExternalStore(subscribeDesktop, isDesktopViewport, () => true);
 }
 
-// FC3.3 shortcuts. Ctrl/Cmd with +, - and 0 stay with the browser's page zoom.
-// Alt (Option) keys are matched by physical key, so Option's character layer
-// on macOS does not matter. Alt with Ctrl or Meta (AltGr) is not ours.
-type ViewShortcut = 'zoom-in' | 'zoom-out' | 'fit' | 'switch-view' | 'fullscreen';
-const SHORTCUT_CODES: Record<string, ViewShortcut> = {
-  Equal: 'zoom-in', NumpadAdd: 'zoom-in',
-  Minus: 'zoom-out', NumpadSubtract: 'zoom-out',
-  Digit0: 'fit', Numpad0: 'fit',
-  KeyP: 'switch-view',
-  Enter: 'fullscreen', NumpadEnter: 'fullscreen',
-};
+// The desktop menu and the mobile sheet mark themselves while open. Read at
+// key time, so a key pressed right after opening a menu is still caught.
+const menuOpen = () => document.querySelector('[data-menu-open]') !== null;
 
-export function viewShortcut(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'code'>) {
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
-  return SHORTCUT_CODES[event.code] ?? null;
+/** Where a key went, for the view shortcuts. */
+function shortcutTarget(element: Element | null): ShortcutTarget {
+  if (!(element instanceof HTMLElement)) return 'other';
+  if (element.closest('.cm-content')) return 'editor';
+  if (element.id === 'mermaid-editor') return 'editor'; // the basic fallback editor
+  if (element.isContentEditable || element.matches('input, textarea, select')) return 'text-field';
+  return 'other';
 }
 
 const clampSplit = (value: number) => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, value));
@@ -124,6 +121,17 @@ export function AppLayout({
     showFullscreen(next);
   }, [showFullscreen]);
 
+  // The preview remounts in another tree when full screen changes, which
+  // would drop focus to <body>. Put it on the full-screen toggle instead.
+  // (Leaving to the mobile Code view shows no preview; focusing the editor
+  // there would open the on-screen keyboard, so focus is left alone.)
+  const shownFullscreen = useRef(fullscreen);
+  useEffect(() => {
+    if (shownFullscreen.current === fullscreen) return;
+    shownFullscreen.current = fullscreen;
+    controlsRef.current?.focusFullscreenToggle();
+  }, [fullscreen]);
+
   useEffect(() => {
     const onChange = () => {
       if (!document.fullscreenElement && browserFullscreenRef.current) {
@@ -146,7 +154,7 @@ export function AppLayout({
         toggleFullscreen();
         return;
       }
-      const shortcut = viewShortcut(event);
+      const shortcut = viewShortcut(event, { target: shortcutTarget(event.target as Element | null), blocked: menuOpen() });
       if (!shortcut) return;
       event.preventDefault();
       const controls = controlsRef.current;

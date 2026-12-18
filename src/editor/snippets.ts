@@ -191,10 +191,15 @@ export function planStarter(doc: string, starter: Starter): EditPlan {
 
 /** The editor command for a snippet: inserted at the cursor. */
 export function snippetCommand(snippet: Snippet): EditorCommand {
-  return { kind: 'edit', label: snippet.label, replacesText: false, plan: (doc, head) => planInsertion(doc, head, snippet) };
+  return { kind: 'edit', label: snippet.label, plan: (doc, head) => planInsertion(doc, head, snippet) };
 }
 
-/** The editor command for a starter: replaces the text, as one undo step. */
+/**
+ * The editor command for a starter in a blank document: it fills the text as
+ * one undo step. A document with text gets the starter as a new document
+ * instead (App, behind the same confirmation as Examples), so its file name
+ * and library identity are never reused for different content.
+ */
 export function starterCommand(starter: Starter): EditorCommand {
-  return { kind: 'edit', label: starter.label, replacesText: true, plan: (doc) => planStarter(doc, starter) };
+  return { kind: 'edit', label: starter.label, plan: (doc) => planStarter(doc, starter) };
 }
