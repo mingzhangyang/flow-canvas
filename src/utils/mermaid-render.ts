@@ -1,11 +1,13 @@
 import { createRenderQueue } from './render-queue';
-import type { MermaidRenderConfig } from '../config/mermaid-config';
+import { isArtTheme, normalizeRenderConfig, type MermaidRenderConfig } from '../config/mermaid-config';
+import type { ChartThemeStyle } from '../config/chart-themes';
 import type { RenderOptions } from './preview';
 import { createSecureMermaidConfig, prepareMermaidSource, validateStaticSvg, type ValidatedSvg } from './mermaid-security';
 
 type MermaidApi = (typeof import('mermaid'))['default'];
 
 let mermaidLoader: Promise<MermaidApi> | null = null;
+let themesLoader: Promise<typeof import('../config/chart-themes')['CHART_THEMES']> | null = null;
 const enqueue = createRenderQueue();
 let idCounter = 0;
 
@@ -17,6 +19,19 @@ function loadMermaid() {
     });
   }
   return mermaidLoader;
+}
+
+// FC4.1: art theme styles are a chunk of their own, loaded on first use.
+function loadArtStyle(config: MermaidRenderConfig): Promise<ChartThemeStyle | undefined> {
+  const { theme } = normalizeRenderConfig(config);
+  if (!isArtTheme(theme)) return Promise.resolve(undefined);
+  if (!themesLoader) {
+    themesLoader = import('../config/chart-themes').then((mod) => mod.CHART_THEMES).catch((error) => {
+      themesLoader = null;
+      throw error;
+    });
+  }
+  return themesLoader.then((themes) => themes[theme]);
 }
 
 // Mermaid has global configuration. Serialize initialization and rendering together,
@@ -34,8 +49,8 @@ export function renderMermaid(
   const render = async () => {
     if (isCancelled()) return null;
     const source = prepareMermaidSource(code);
-    const secureConfig = createSecureMermaidConfig(config, kind);
-    const mermaid = await loadMermaid();
+    const [mermaid, art] = await Promise.all([loadMermaid(), loadArtStyle(config)]);
+    const secureConfig = createSecureMermaidConfig(config, kind, art);
     if (isCancelled() || !shouldStart()) return null;
 
     const id = `mermaid-${kind}-${Date.now()}-${idCounter++}`;

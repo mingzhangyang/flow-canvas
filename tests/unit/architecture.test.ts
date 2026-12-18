@@ -136,7 +136,7 @@ test('server code and client UI do not import each other', () => {
 test('only App, the workspace contract and controller hooks reach persistence', () => {
   const importers = [...graph].filter(([, deps]) => deps.includes('utils/persistence.ts')).map(([file]) => file).sort();
   assert.deepEqual(importers, [
-    'App.tsx', 'hooks/useEditorFileActions.ts', 'hooks/useViewState.ts', 'hooks/useWorkspaceController.ts', 'hooks/workspace.ts',
+    'App.tsx', 'hooks/useEditorFileActions.ts', 'hooks/useExportSettings.ts', 'hooks/useViewState.ts', 'hooks/useWorkspaceController.ts', 'hooks/workspace.ts',
   ]);
 });
 
@@ -148,6 +148,21 @@ test('the viewer displays and delegates export without rendering or downloading 
   // Components never schedule renders directly; AppLayout owns the single subscription.
   assert.deepEqual([...graph].filter(([, deps]) => deps.includes('hooks/useMermaidRender.ts')).map(([file]) => file),
     ['components/AppLayout.tsx']);
+});
+
+// FC4.1: the art theme styles are a chunk of their own, loaded by the renderer.
+test('chart theme styles are imported only dynamically, by the renderer', () => {
+  const [staticImport, sideEffect, dynamicImport] = IMPORT_FORMS;
+  const target = /(?:^|\/)config\/chart-themes$|^\.\/chart-themes$/;
+  for (const [file, text] of files) {
+    if (file === 'config/chart-themes.ts') continue;
+    const source = code(text);
+    // Type-only imports are erased from the bundle.
+    const find = (form: RegExp) => [...source.matchAll(form)]
+      .filter((m) => !/^\s*import\s+type\b/.test(m[0])).map((m) => m[1]).filter((s) => target.test(s));
+    assert.deepEqual([...find(staticImport), ...find(sideEffect)], [], `${file} imports chart themes statically`);
+    if (find(dynamicImport).length) assert.equal(file, 'utils/mermaid-render.ts', `${file} loads chart themes`);
+  }
 });
 
 // FC3.1: the editor is ~100 KiB gzip and must stay out of the entry chunk.

@@ -7,7 +7,7 @@ import { currentResult, type PreviewState } from '../../src/utils/preview';
 
 const doc = openDocument('graph TD\nA --> B');
 const request = { lineage: doc.lineage, contentVersion: doc.contentVersion };
-const result = { ...request, svg: '<svg/>' as ValidatedSvg };
+const result = { ...request, svg: '<svg/>' as ValidatedSvg, theme: 'default' as const };
 const ready = { phase: 'ready', request, result } as const;
 
 test('only a current ready result survives the export boundary', async () => {

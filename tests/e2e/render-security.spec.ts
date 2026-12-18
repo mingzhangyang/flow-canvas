@@ -78,22 +78,40 @@ test('valid rendered SVG can be downloaded without active hyperlinks or injected
   await page.goto('/');
   await fillEditor(editor(page), normal + '\nclick A "https://example.invalid/"');
   await expectStaticPreview(page);
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Download as SVG' }).click(),
-  ]);
-  const stream = await download.createReadStream();
-  const parts: Buffer[] = [];
-  for await (const part of stream) parts.push(Buffer.isBuffer(part) ? part : Buffer.from(part));
-  const verified = await image(page).evaluate(async (node: HTMLImageElement) => {
+  const downloadSvg = async () => {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download as SVG' }).click(),
+    ]);
+    const stream = await download.createReadStream();
+    const parts: Buffer[] = [];
+    for await (const part of stream) parts.push(Buffer.isBuffer(part) ? part : Buffer.from(part));
+    return Buffer.concat(parts);
+  };
+  const verified = Buffer.from(await image(page).evaluate(async (node: HTMLImageElement) => {
     const { previewBlobs } = window as typeof window & { previewBlobs: Map<string, Blob> };
     return Array.from(new Uint8Array(await previewBlobs.get(node.src)!.arrayBuffer()));
-  });
-  const bytes = Buffer.concat(parts);
-  expect(bytes.equals(Buffer.from(verified))).toBe(true);
-  const output = bytes.toString('utf8');
-  expect(output).toContain('<svg');
-  expect(output).not.toMatch(/<script\b|\bonload\s*=|href\s*=\s*["']https?:/i);
+  }));
+  // FC4.1: by default the export is the verified preview plus one ground rect,
+  // re-validated; with a transparent background it is the preview's exact bytes.
+  const grounded = (await downloadSvg()).toString('utf8');
+  const ground = /<rect x="[^"]*" y="[^"]*" width="[^"]*" height="[^"]*" data-flowcanvas-ground="" style="fill:#ffffff;stroke:none"\/>/g;
+  expect(grounded.match(ground)).toHaveLength(1);
+  // Re-validation re-serializes, which can reorder namespace attributes; compare
+  // both documents through the same parser and serializer.
+  const same = await page.evaluate(([a, b]) => {
+    const canonical = (svg: string) => new XMLSerializer().serializeToString(new DOMParser().parseFromString(svg, 'image/svg+xml'));
+    return canonical(a) === canonical(b);
+  }, [grounded.replace(ground, ''), verified.toString('utf8')]);
+  expect(same).toBe(true);
+  await page.getByRole('tab', { name: 'Config' }).click();
+  await page.getByRole('checkbox', { name: /Transparent background/ }).check();
+  const bytes = await downloadSvg();
+  expect(bytes.equals(verified)).toBe(true);
+  for (const output of [grounded, bytes.toString('utf8')]) {
+    expect(output).toContain('<svg');
+    expect(output).not.toMatch(/<script\b|\bonload\s*=|href\s*=\s*["']https?:/i);
+  }
 });
 
 test('static SVG validator rejects active elements, CSS resources and XML reinterpretation', async ({ page }) => {
