@@ -323,7 +323,7 @@ test('projecting the last published state always equals the scheduler state (200
 test('while the editor holds unsynced text, a ready or failed preview is shown as pending', () => {
   const doc = openDocument('A');
   const request = { lineage: doc.lineage, contentVersion: doc.contentVersion };
-  const result = { ...request, svg: 'a' as ValidatedSvg };
+  const result = { ...request, svg: 'a' as ValidatedSvg, theme: 'default' as const };
   const ready: PreviewState = { phase: 'ready', request, result };
   assert.equal(holdWhileEditing(ready, false), ready);
   const held = holdWhileEditing(ready, true);

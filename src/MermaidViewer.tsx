@@ -9,6 +9,7 @@ import { svgBlob } from './utils/diagram-export';
 import { useDiagramExport } from './hooks/useDiagramExport';
 import type { ViewStore } from './hooks/useViewState';
 import { ZOOM_MAX, ZOOM_MIN } from './domain/view-state';
+import { chartGround } from './config/mermaid-config';
 
 /** FC3.3: what the app's shortcuts can do with the mounted preview. */
 export interface PreviewControls {
@@ -61,6 +62,8 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   const displayed = preview.phase === 'ready' ? preview.result
     : preview.phase === 'empty' ? null : preview.last;
   const svgCode = displayed?.svg;
+  // FC4.1: the image is drawn on its theme's ground, as exports are.
+  const ground = displayed ? chartGround(displayed.theme) : undefined;
   const error = preview.phase === 'failed' ? preview.error : '';
   const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
   const zoomMode = zoom.mode;
@@ -375,6 +378,8 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
                   alt="Mermaid diagram preview"
                   draggable={false}
                   className="block max-w-none"
+                  style={{ backgroundColor: ground }}
+                  data-ground={ground}
                   onError={() => setActionStatus('Preview image failed to load')}
                 />
               </div>

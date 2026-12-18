@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { DiagramDocument } from '../domain/document';
 import { currentResult, type PreviewState } from '../utils/preview';
+import { getExportSettings } from './useExportSettings';
 import { exportDiagram, PngSizeError, type ExportFormat } from '../utils/diagram-export';
 
 export function useDiagramExport(doc: DiagramDocument, preview: PreviewState, report: (message: string) => void) {
@@ -24,7 +25,7 @@ export function useDiagramExport(doc: DiagramDocument, preview: PreviewState, re
     if (png) setIsExportingPng(true);
     const label = format.toUpperCase();
     try {
-      const started = await exportDiagram(doc, preview, format, signal);
+      const started = await exportDiagram(doc, preview, format, signal, getExportSettings());
       if (started && !signal.aborted) report(`${label} export started`);
     } catch (error) {
       if (!signal.aborted) report(png && error instanceof PngSizeError

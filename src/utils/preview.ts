@@ -1,10 +1,11 @@
 import type { ValidatedSvg } from './mermaid-security';
-import { normalizeRenderConfig, type MermaidRenderConfig } from '../config/mermaid-config';
+import { normalizeRenderConfig, type ChartTheme, type MermaidRenderConfig } from '../config/mermaid-config';
 import type { DiagramDocument } from '../domain/document';
 import { EDIT_SYNC_DELAY } from '../editor/edit-buffer';
 
 type Identity = Pick<DiagramDocument, 'lineage' | 'contentVersion'>;
-export type VerifiedPreview = Identity & { readonly svg: ValidatedSvg };
+/** FC4.1: `theme` is the chart theme the image was rendered with; the viewer paints its ground. */
+export type VerifiedPreview = Identity & { readonly svg: ValidatedSvg; readonly theme: ChartTheme };
 export type PreviewState =
   | { phase: 'empty' }
   | { phase: 'pending'; request: Identity; last: VerifiedPreview | null }
@@ -191,7 +192,7 @@ export function createPreviewScheduler(renderMermaid: Renderer, publish: (state:
           return;
         }
         settle();
-        update({ phase: 'ready', request, result: { ...request, svg } });
+        update({ phase: 'ready', request, result: { ...request, svg, theme: config.theme } });
         if (measured !== null) {
           cost = measured;
           if (!paused && cost >= PAUSE_AT) paused = true;

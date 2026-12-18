@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { Palette, Shield, Type } from 'lucide-react';
+import { Download, Palette, Shield, Type } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,7 @@ import {
   SECURITY_LEVEL_OPTIONS,
   THEME_OPTIONS,
 } from '../config/mermaid-config';
+import { setExportSettings, useExportSettings } from '../hooks/useExportSettings';
 
 interface ConfigPanelProps {
   mermaidConfig: MermaidRenderConfig;
@@ -21,6 +22,7 @@ interface ConfigPanelProps {
 export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProps) {
   // Keep incomplete font names (quotes, commas, etc.) out of committed state.
   const [fontDraft, setFontDraft] = useState<string | null>(null);
+  const exportSettings = useExportSettings();
   const selectedTheme = THEME_OPTIONS.find((option) => option.value === mermaidConfig.theme);
   const selectedSecurityLevel = SECURITY_LEVEL_OPTIONS.find((option) => option.value === mermaidConfig.securityLevel);
   const activePresetId = CONFIG_PRESETS.find((preset) => (
@@ -208,6 +210,34 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
             )}
           >
             {mermaidConfig.htmlLabels ? 'Enabled' : 'Disabled'}
+          </span>
+        </label>
+      </section>
+
+      <section className="fc-surface space-y-3 p-4" aria-labelledby="export-settings-heading">
+        <p id="export-settings-heading" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <Download className="h-3.5 w-3.5 text-primary" />
+          Export
+        </p>
+        <label
+          className={cn(
+            'flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+            exportSettings.transparent
+              ? 'border-primary/35 bg-primary/10'
+              : 'bg-muted/20 hover:bg-primary/5',
+          )}
+        >
+          <input
+            type="checkbox"
+            checked={exportSettings.transparent}
+            onChange={(e) => setExportSettings({ transparent: e.target.checked })}
+            className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+          />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">Transparent background</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              SVG and PNG exports leave out the theme's background color.
+            </span>
           </span>
         </label>
       </section>

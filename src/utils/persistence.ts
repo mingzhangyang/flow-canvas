@@ -2,6 +2,7 @@ import { createSnapshot as createDraft, restoreDocument, type DiagramDocument, t
 export { createDraft };
 import { type MermaidRenderConfig, DEFAULT_MERMAID_CONFIG, normalizeRenderConfig } from '../config/mermaid-config';
 import { parseViewState, type ViewState } from '../domain/view-state';
+import { parseExportSettings, type ExportSettings } from '../domain/export-settings';
 
 const CODE_STORAGE_KEY = 'flowcanvas.code.v1';
 const CONFIG_STORAGE_KEY = 'flowcanvas.config.v1';
@@ -233,4 +234,16 @@ export function loadViewState(): ViewState {
 
 export function persistViewState(view: ViewState) {
   writeStorage(VIEW_STORAGE_KEY, JSON.stringify({ v: 1, ...view }));
+}
+
+// FC4.1: export preferences are global, like the view state; a failed read or
+// write is ignored.
+export const EXPORT_STORAGE_KEY = 'flowcanvas.export.v1';
+
+export function loadExportSettings(): ExportSettings {
+  return parseExportSettings(readStorage(EXPORT_STORAGE_KEY).value);
+}
+
+export function persistExportSettings(settings: ExportSettings) {
+  writeStorage(EXPORT_STORAGE_KEY, JSON.stringify({ v: 1, ...settings }));
 }

@@ -1,8 +1,11 @@
 type MermaidTheme = 'default' | 'neutral' | 'dark' | 'forest' | 'base';
+/** FC4.1: art-direction themes, rendered with Mermaid's `base` theme (config/chart-themes.ts). */
+export type ArtTheme = 'editorial' | 'blueprint' | 'botanical' | 'midnight';
+export type ChartTheme = MermaidTheme | ArtTheme;
 type MermaidSecurityLevel = 'strict' | 'loose' | 'antiscript' | 'sandbox';
 
 export interface MermaidRenderConfig {
-  theme: MermaidTheme;
+  theme: ChartTheme;
   securityLevel: MermaidSecurityLevel;
   fontFamily: string;
   htmlLabels: boolean;
@@ -25,7 +28,26 @@ export const THEME_OPTIONS: Array<{
   { value: 'dark', label: 'Dark', description: 'High-contrast dark diagram palette.' },
   { value: 'forest', label: 'Forest', description: 'Green-forward styling for natural hierarchy.' },
   { value: 'base', label: 'Base', description: 'Minimal baseline theme for custom styling.' },
+  { value: 'editorial', label: 'Editorial · 编辑排版', description: 'Serif type, ink lines and blue decisions on white.' },
+  { value: 'blueprint', label: 'Blueprint · 蓝图', description: 'Monospace labels and stepped lines on blueprint blue.' },
+  { value: 'botanical', label: 'Botanical · 植物', description: 'Rounded leaf greens and petal accents on a pale ground.' },
+  { value: 'midnight', label: 'Midnight · 午夜', description: 'Quiet slate nodes with cyan notes on near-black.' },
 ];
+
+// FC4.1: the color each theme is designed on. The preview and exports are
+// painted on it (exports unless the transparent option is on).
+const GROUNDS: Record<ChartTheme, string> = {
+  default: '#ffffff', neutral: '#ffffff', forest: '#ffffff', base: '#ffffff', dark: '#333333',
+  editorial: '#ffffff', blueprint: '#0b3d91', botanical: '#f4f7f1', midnight: '#0e1116',
+};
+
+export function chartGround(theme: ChartTheme): string {
+  return GROUNDS[theme] ?? GROUNDS.default;
+}
+
+export function isArtTheme(theme: ChartTheme): theme is ArtTheme {
+  return theme === 'editorial' || theme === 'blueprint' || theme === 'botanical' || theme === 'midnight';
+}
 
 export const SECURITY_LEVEL_OPTIONS: Array<{
   value: MermaidRenderConfig['securityLevel'];

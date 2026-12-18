@@ -1,4 +1,5 @@
-import { normalizeRenderConfig } from '../config/mermaid-config';
+import { isArtTheme, normalizeRenderConfig } from '../config/mermaid-config';
+import type { ChartThemeStyle } from '../config/chart-themes';
 
 import { DiagramSecurityError, MAX_DIAGRAM_TEXT_SIZE } from './mermaid-source';
 export { DiagramSecurityError, MAX_DIAGRAM_TEXT_SIZE, prepareMermaidSource } from './mermaid-source';
@@ -6,12 +7,16 @@ export { DiagramSecurityError, MAX_DIAGRAM_TEXT_SIZE, prepareMermaidSource } fro
 // The editor, not a document, owns Mermaid configuration. The secure keys
 // extend Mermaid's defaults; the source gate rejects configuration directives
 // before Mermaid parses them. Never pass unvalidated configuration through.
-export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png') {
+export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png', art?: ChartThemeStyle) {
   const config = normalizeRenderConfig(input);
   const htmlLabels = kind === 'svg' && config.htmlLabels;
+  // FC4.1: an art theme is Mermaid's `base` theme with its own variables,
+  // CSS, curve and font. Its style is loaded on demand by the renderer.
+  const style = isArtTheme(config.theme) ? art : undefined;
   // An SVG image does not inherit the app's CSS font family. Make the
   // default portable instead of falling back to the SVG viewer's serif font.
-  const fontFamily = config.fontFamily === 'inherit' ? 'system-ui, sans-serif' : config.fontFamily;
+  const fontFamily = config.fontFamily !== 'inherit' ? config.fontFamily
+    : style ? style.fontFamily : 'system-ui, sans-serif';
   return {
     startOnLoad: false,
     suppressErrorRendering: true,
@@ -23,13 +28,36 @@ export function createSecureMermaidConfig(input: unknown, kind: 'svg' | 'png') {
       'themeVariables', 'fontFamily', 'htmlLabels', 'flowchart',
       'arrowMarkerAbsolute',
     ],
-    theme: config.theme,
+    theme: isArtTheme(config.theme) ? 'base' as const : config.theme,
     fontFamily,
-    themeVariables: { fontFamily },
+    themeVariables: style ? { ...style.themeVariables, fontFamily } : { fontFamily },
+    ...(style ? { themeCSS: style.themeCSS } : {}),
     htmlLabels,
-    flowchart: { htmlLabels },
+    flowchart: style ? { htmlLabels, curve: style.curve } : { htmlLabels },
     arrowMarkerAbsolute: false,
   };
+}
+
+const GROUND_COLOR = /^#[0-9a-f]{6}$/i;
+
+// FC4.1: paint an export on its theme's ground. Input and output are both
+// validated static SVG: the ground is one <rect> with an inline fill, and the
+// result is re-validated, so the FC1.3 boundary is unchanged.
+export function withSvgGround(svg: ValidatedSvg, color: string): ValidatedSvg {
+  if (!GROUND_COLOR.test(color)) throw new DiagramSecurityError('Invalid ground color.');
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  const root = doc.documentElement;
+  if (root.namespaceURI !== SVG_NS || root.localName !== 'svg') throw new DiagramSecurityError('Expected an SVG diagram.');
+  const box = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+  const rect = doc.createElementNS(SVG_NS, 'rect');
+  const [x, y, width, height] = box.length === 4 && box.every(Number.isFinite) && box[2] > 0 && box[3] > 0
+    ? box.map(String) : ['0', '0', '100%', '100%'];
+  for (const [name, value] of Object.entries({ x, y, width, height })) rect.setAttribute(name, value);
+  rect.setAttribute('data-flowcanvas-ground', '');
+  // Inline style beats Mermaid's stylesheet rules for rect elements.
+  rect.setAttribute('style', `fill:${color};stroke:none`);
+  root.insertBefore(rect, root.firstChild);
+  return validateStaticSvg(new XMLSerializer().serializeToString(root));
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
