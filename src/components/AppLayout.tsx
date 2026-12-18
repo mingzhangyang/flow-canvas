@@ -2,9 +2,11 @@ import type { DiagramDocument } from '../domain/document';
 import { useMermaidRender } from '../hooks/useMermaidRender';
 import type { EditorSync } from '../hooks/workspace';
 import { holdWhileEditing } from '../utils/preview';
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { ViewStore } from '../hooks/useViewState';
+import { SPLIT_MAX, SPLIT_MIN } from '../domain/view-state';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
-import { MermaidViewer } from '../MermaidViewer';
+import { MermaidViewer, type PreviewControls } from '../MermaidViewer';
 import { MobileTopBar, type MobileView } from './MobileTopBar';
 
 const DESKTOP_QUERY = '(min-width: 48rem)';
@@ -18,6 +20,29 @@ function subscribeDesktop(onChange: () => void) {
 function isDesktopViewport() {
   return window.matchMedia(DESKTOP_QUERY).matches;
 }
+
+export function useIsDesktop() {
+  return useSyncExternalStore(subscribeDesktop, isDesktopViewport, () => true);
+}
+
+// FC3.3 shortcuts. Ctrl/Cmd with +, - and 0 stay with the browser's page zoom.
+// Alt (Option) keys are matched by physical key, so Option's character layer
+// on macOS does not matter. Alt with Ctrl or Meta (AltGr) is not ours.
+type ViewShortcut = 'zoom-in' | 'zoom-out' | 'fit' | 'switch-view' | 'fullscreen';
+const SHORTCUT_CODES: Record<string, ViewShortcut> = {
+  Equal: 'zoom-in', NumpadAdd: 'zoom-in',
+  Minus: 'zoom-out', NumpadSubtract: 'zoom-out',
+  Digit0: 'fit', Numpad0: 'fit',
+  KeyP: 'switch-view',
+  Enter: 'fullscreen', NumpadEnter: 'fullscreen',
+};
+
+export function viewShortcut(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'code'>) {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  return SHORTCUT_CODES[event.code] ?? null;
+}
+
+const clampSplit = (value: number) => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, value));
 
 // Whether the editor holds unsynced text. Ordinary state, not
 // useSyncExternalStore: the editor clears the flag in the same task that
@@ -43,6 +68,10 @@ interface AppLayoutProps {
   editorSync: EditorSync;
   onCopyShareLink: () => void;
   shareStatus: string;
+  /** FC3.3: split width and preview zoom are restored from here. */
+  viewStore: ViewStore;
+  /** FC3.3: show the code and focus the editor (Alt+P on desktop). */
+  onFocusCode: () => void;
 }
 
 export function AppLayout({
@@ -55,13 +84,109 @@ export function AppLayout({
   editorSync,
   onCopyShareLink,
   shareStatus,
+  viewStore,
+  onFocusCode,
 }: AppLayoutProps) {
-  const isDesktop = useSyncExternalStore(subscribeDesktop, isDesktopViewport, () => true);
+  const isDesktop = useIsDesktop();
   // Changes on the first keystroke of a burst and at sync, not on every key.
   // editorPanel is a stable element here, so the editor does not re-render.
   const editing = useEditing(editorSync);
   const render = useMermaidRender(draft, editorSync);
   const preview = holdWhileEditing(render.preview, editing);
+  const [fullscreen, setFullscreen] = useState(false);
+  const controlsRef = useRef<PreviewControls | null>(null);
+  // Whether this page asked the browser for full screen, so leaving the
+  // browser's full screen (its own Escape) also leaves the app's.
+  const browserFullscreenRef = useRef(false);
+
+  const fullscreenRef = useRef(false);
+  const showFullscreen = useCallback((next: boolean) => {
+    fullscreenRef.current = next;
+    setFullscreen(next);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    const next = !fullscreenRef.current;
+    if (next) {
+      // Best effort: the app fills the window either way.
+      if (document.fullscreenEnabled && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen()
+          .then(() => {
+            // Left again before the browser answered.
+            if (fullscreenRef.current) browserFullscreenRef.current = true;
+            else document.exitFullscreen().catch(() => {});
+          }, () => {});
+      }
+    } else {
+      browserFullscreenRef.current = false;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+    showFullscreen(next);
+  }, [showFullscreen]);
+
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement && browserFullscreenRef.current) {
+        browserFullscreenRef.current = false;
+        showFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      if (browserFullscreenRef.current && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+  }, [showFullscreen]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (fullscreen && event.key === 'Escape') {
+        event.preventDefault();
+        toggleFullscreen();
+        return;
+      }
+      const shortcut = viewShortcut(event);
+      if (!shortcut) return;
+      event.preventDefault();
+      const controls = controlsRef.current;
+      if (shortcut === 'zoom-in') controls?.zoomIn();
+      else if (shortcut === 'zoom-out') controls?.zoomOut();
+      else if (shortcut === 'fit') controls?.fit();
+      else if (shortcut === 'fullscreen') toggleFullscreen();
+      else if (fullscreen) toggleFullscreen();
+      else if (!isDesktop) onMobileViewChange(mobileView === 'editor' ? 'preview' : 'editor');
+      else if (controls?.contains(document.activeElement)) onFocusCode();
+      else controls?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen, isDesktop, mobileView, onMobileViewChange, onFocusCode, toggleFullscreen]);
+
+  const viewer = (
+    <MermaidViewer
+      draft={draft}
+      preview={preview}
+      timing={render.timing}
+      onRenderNow={render.renderNow}
+      onCopyShareLink={onCopyShareLink}
+      shareStatus={shareStatus}
+      viewStore={viewStore}
+      controlsRef={controlsRef}
+      fullscreen={fullscreen}
+      onToggleFullscreen={toggleFullscreen}
+    />
+  );
+
+  if (fullscreen) {
+    return (
+      <div className="fixed inset-0 z-50 flex bg-background" data-testid="fullscreen-preview">
+        <div className="relative h-full w-full min-h-0 overflow-hidden">{viewer}</div>
+      </div>
+    );
+  }
+
+  const split = viewStore.current().split;
 
   return (
     <div className="fc-app-glow relative flex h-[100dvh] flex-col overflow-hidden bg-background">
@@ -70,26 +195,27 @@ export function AppLayout({
         mobileView={mobileView}
         onMobileViewChange={onMobileViewChange}
         onOpenMenu={onOpenMobileMenu}
+        previewFailed={preview.phase === 'failed'}
       />
 
       {draftNotice}
       <div className="relative z-10 flex min-h-0 flex-grow overflow-hidden p-2 md:p-3">
         {isDesktop ? (
           <div className="flex w-full h-full">
-            <ResizablePanelGroup direction="horizontal">
-              <ResizablePanel defaultSize={35} minSize={20} className="fc-surface flex flex-col z-10 overflow-hidden">
+            {/* Sizes as strings are percentages; numbers would be pixels. */}
+            <ResizablePanelGroup
+              orientation="horizontal"
+              defaultLayout={{ editor: split, preview: 100 - split }}
+              onLayoutChanged={(layout) => {
+                if (Number.isFinite(layout.editor)) viewStore.save({ split: clampSplit(layout.editor) });
+              }}
+            >
+              <ResizablePanel id="editor" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} className="fc-surface flex flex-col z-10 overflow-hidden">
                 {editorPanel}
               </ResizablePanel>
               <ResizableHandle className="mx-2 rounded-full bg-transparent transition-colors hover:bg-primary/15" withHandle />
-              <ResizablePanel defaultSize={65} className="fc-surface relative min-h-0 overflow-hidden">
-                <MermaidViewer
-                  draft={draft}
-                  preview={preview}
-                  timing={render.timing}
-                  onRenderNow={render.renderNow}
-                  onCopyShareLink={onCopyShareLink}
-                  shareStatus={shareStatus}
-                />
+              <ResizablePanel id="preview" minSize={`${100 - SPLIT_MAX}%`} className="fc-surface relative min-h-0 overflow-hidden">
+                {viewer}
               </ResizablePanel>
             </ResizablePanelGroup>
           </div>
@@ -101,14 +227,7 @@ export function AppLayout({
               </div>
             ) : (
               <div className="fc-surface w-full h-full relative min-h-0 overflow-hidden">
-                <MermaidViewer
-                  draft={draft}
-                  preview={preview}
-                  timing={render.timing}
-                  onRenderNow={render.renderNow}
-                  onCopyShareLink={onCopyShareLink}
-                  shareStatus={shareStatus}
-                />
+                {viewer}
               </div>
             )}
           </div>

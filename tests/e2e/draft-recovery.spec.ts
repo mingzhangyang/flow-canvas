@@ -177,6 +177,9 @@ test('a recovered local library identity and timestamp survive reload', async ({
   expect(before.lastSavedAt).toBeGreaterThan(0);
   expect(before.isDirty).toBe(false);
   await page.reload();
+  // FC3.3: the Local tab is restored; the code is one tab away.
+  await expect(page.getByRole('tab', { name: 'Local' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Editor' }).click();
   await expect(editor(page)).toHaveEditorText(localCode);
   await expect(page.getByText(/research-library\.mmd - Saved/)).toBeVisible();
   await expect.poll(() => localRaw(page)).toBe(JSON.stringify(before));

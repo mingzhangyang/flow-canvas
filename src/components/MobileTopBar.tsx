@@ -7,9 +7,14 @@ interface MobileTopBarProps {
   mobileView: MobileView;
   onMobileViewChange: (view: MobileView) => void;
   onOpenMenu: () => void;
+  /** FC3.3: marks the Preview button while the Code view hides an error. */
+  previewFailed: boolean;
 }
 
-export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu }: MobileTopBarProps) {
+const segmentClass = 'relative min-h-9 rounded-full px-4 text-xs font-semibold transition-all';
+
+export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu, previewFailed }: MobileTopBarProps) {
+  const showError = previewFailed && mobileView === 'editor';
   return (
     <div className="relative z-20 md:hidden flex items-center justify-between gap-2 border-b border-border/60 bg-background/68 px-4 py-2 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
       <div className="flex items-center gap-2">
@@ -22,7 +27,8 @@ export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu }: Mob
             type="button"
             onClick={() => onMobileViewChange('editor')}
             aria-pressed={mobileView === 'editor'}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${mobileView === 'editor' ? 'bg-background/90 shadow-sm text-foreground' : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'}`}
+            aria-keyshortcuts="Alt+P"
+            className={`${segmentClass} ${mobileView === 'editor' ? 'bg-background/90 shadow-sm text-foreground' : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'}`}
           >
             Code
           </button>
@@ -30,12 +36,21 @@ export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu }: Mob
             type="button"
             onClick={() => onMobileViewChange('preview')}
             aria-pressed={mobileView === 'preview'}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${mobileView === 'preview' ? 'bg-background/90 shadow-sm text-foreground' : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'}`}
+            aria-keyshortcuts="Alt+P"
+            aria-label={showError ? 'Preview, has an error' : undefined}
+            className={`${segmentClass} ${mobileView === 'preview' ? 'bg-background/90 shadow-sm text-foreground' : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'}`}
           >
             Preview
+            {showError ? (
+              <span
+                data-testid="preview-error-marker"
+                aria-hidden="true"
+                className="absolute top-1 right-1.5 h-2 w-2 rounded-full bg-destructive"
+              />
+            ) : null}
           </button>
         </div>
-        <Button variant="outline" size="icon-sm" aria-label="Open menu" title="Menu" onClick={onOpenMenu}>
+        <Button variant="outline" size="icon-lg" aria-label="Open menu" title="Menu" onClick={onOpenMenu}>
           <Menu className="h-4 w-4" />
         </Button>
       </div>

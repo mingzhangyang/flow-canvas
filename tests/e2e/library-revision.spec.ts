@@ -8,6 +8,11 @@ const config = { theme: 'default', securityLevel: 'strict', fontFamily: 'inherit
 
 const editor = (page: Page) => page.getByRole('textbox', { name: 'Mermaid code editor' });
 const localTab = (page: Page) => page.getByRole('tab', { name: 'Local' });
+// FC3.3 restores the side tab on the next visit; these tests leave from Local.
+async function showEditor(page: Page) {
+  await expect(localTab(page)).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Editor' }).click();
+}
 const item = (page: Page) => page.locator('article').filter({ has: page.getByRole('heading', { name: 'Revision test', exact: true }) });
 const draft = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), KEY);
 
@@ -33,6 +38,7 @@ async function createLocal(page: Page, customSettings = false) {
 async function openShared(page: Page) {
   const state = Buffer.from(JSON.stringify({ v: 2, code: 'graph TD\nS --> T', config })).toString('base64url');
   await page.goto('/?state=' + state);
+  await showEditor(page);
   await expect(editor(page)).toHaveEditorText('graph TD\nS --> T');
   await localTab(page).click();
   await expect(item(page)).toBeVisible();
@@ -135,6 +141,7 @@ test('a recovered snapshot without a library revision fails closed', async ({ pa
     localStorage.setItem(key, JSON.stringify(value));
   }, KEY);
   await page.reload();
+  await showEditor(page);
   await expect(editor(page)).toHaveEditorText(original);
   await fillEditor(editor(page), newer);
   await localTab(page).click();
@@ -255,6 +262,7 @@ test('a stale local list cannot delete a newer revision from another tab', async
   await createLocal(page);
   const other = await context.newPage();
   await other.goto('/');
+  await showEditor(other);
   await fillEditor(editor(other), newer);
   await localTab(other).click();
   await other.getByRole('button', { name: 'Update Local' }).click();

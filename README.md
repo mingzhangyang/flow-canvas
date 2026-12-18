@@ -6,7 +6,7 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 
 - Live Mermaid syntax editing in a CodeMirror 6 editor (highlighting, undo history, search, line numbers), loaded on demand
 - Instant rendered preview with syntax error feedback
-- Zoom, pan, and reset controls
+- Zoom, pan, fit and full-screen preview. A zoom you choose is kept while you edit; **Fit** returns to automatic fitting
 - SVG and PNG export
 - New/Open/Save/Save As Mermaid text files (`.mmd`, `.mermaid`, `.txt`)
 - Autosave and restore from local storage
@@ -16,9 +16,12 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Dedicated `/gallery` page to browse, search, load into editor, and copy permanent `/d/:id` links
 - Static `/about`, `/privacy`, and `/terms` pages for product and policy information
 - Responsive editor/preview layout for desktop and mobile
-- Built-in example diagrams
+- Built-in example diagrams, and **Insert** in the menu: start a diagram of a chosen type, or add common syntax for the current one at the cursor (one undo step)
+- The split width, side tab, preview zoom and mobile Code/Preview view are restored on the next visit
 - Keyboard shortcuts (`Cmd/Ctrl+S`, `Cmd/Ctrl+Shift+S`, `Cmd/Ctrl+O`, `Cmd/Ctrl+N`, `Cmd/Ctrl+Shift+C`)
 - Editor shortcuts: `Cmd/Ctrl+Z` undo, `Cmd/Ctrl+Shift+Z` or `Ctrl+Y` redo, `Cmd/Ctrl+/` toggle `%%` comment, `Tab`/`Shift+Tab` indent, `Cmd/Ctrl+F` search, `Cmd/Ctrl+Enter` render the preview now (it replaces CodeMirror's insert-blank-line on that key; `Enter` still inserts a line). Press `Esc` then `Tab` to move focus out of the editor. On macOS, use `Cmd` for app shortcuts while typing: inside the editor `Ctrl+N`, `Ctrl+O`, `Ctrl+F` and similar keys keep their native macOS text meaning (next line, split line, next character).
+- View shortcuts: `Alt+=` / `Alt+-` zoom the preview in and out, `Alt+0` fits it, `Alt+P` switches between code and preview (on desktop it moves focus), `Alt+Enter` toggles full-screen preview and `Esc` leaves it. On macOS use `Option`. The keys are matched by position, so `Option+=` and `Option+-` no longer type `≠` and `–` in the editor. `Cmd/Ctrl` with `+`, `-` and `0` stay with the browser's page zoom.
+- On phones, long lines wrap, the menu has **Undo** and **Redo**, and the Preview button is marked when the diagram has an error.
 - Large diagrams: the preview waits for a pause about as long as the diagram takes to render (up to 1.5 s), so rendering does not interrupt typing. Diagrams that take 2 s or more to render pause live preview; press **Render now** or `Cmd/Ctrl+Enter` to update it.
 
 ## Prerequisites

@@ -55,7 +55,7 @@ This document converts the review findings into an executable plan and tracks wh
 
 - [x] FC3.1 — [Replace the textarea with CodeMirror 6 and stop re-rendering the app on every keystroke](fc3.1-codemirror-editor.md). The plan below is kept as written; results and differences are in the linked document.
 - [x] FC3.2 — [Keep typing responsive while large diagrams render](fc3.2-large-diagrams.md): adaptive render delay, start gate, paused preview for very slow diagrams, large-render hint. The [plan](#fc32-plan--keep-typing-responsive-while-large-diagrams-render) is kept as written; results and differences are in the linked document.
-- [ ] FC3.3 — Editing workflow and mobile: saved split width, mobile editing, quick insert, view shortcuts, full-screen preview and restored view. See the [plan](#fc33-plan--editing-workflow-and-mobile).
+- [x] FC3.3 — [Editing workflow and mobile](fc3.3-editing-workflow.md): saved split width, mobile editing, quick insert, view shortcuts, full-screen preview and restored view. The [plan](#fc33-plan--editing-workflow-and-mobile) is kept as written; results and differences are in the linked document. Real-device and screen-reader testing remain open.
 
 ### FC3.1 plan — CodeMirror 6 editor
 
