@@ -41,6 +41,12 @@ interface MermaidViewerProps {
 const RENDER_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+Enter' : 'Control+Enter';
 
 const RESIZE_FIT_DEBOUNCE_MS = 120;
+// TEMP debug (FC3.3 review, WebKit zoom): removed before merge.
+const dbg = (label: string, extra = '') => {
+  const g = window as typeof window & { __zoomLog?: string[] };
+  (g.__zoomLog ??= []).push(`${performance.now().toFixed(0)} ${label} ${extra}`);
+};
+const dbgStack = () => (new Error().stack || '').split('\n').slice(4, 12).map((l) => l.replace(/https?:\/\/[^/]+/g, '').trim()).join(' < ');
 const roundScale = (scale: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(scale * 1000) / 1000));
 const controlClass = 'rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm pointer-coarse:size-10';
 
@@ -96,6 +102,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   }, [setTransform, centerView, zoomIn, zoomOut]);
 
   const fitToView = useCallback(() => {
+    dbg('fitToView', dbgStack());
     const { setTransform, centerView } = fitControlsRef.current;
     const diagram = diagramRef.current;
     const viewport = viewportRef.current;
@@ -128,6 +135,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
     zoomMode.current = 'manual';
     zoom.restore.current = null;
     const { zoomIn, zoomOut } = fitControlsRef.current;
+    dbg('zoomBy ' + direction);
     if (direction === 'in') zoomIn();
     else zoomOut();
   }, [zoomMode, zoom.restore]);
@@ -169,6 +177,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
     // chose a zoom. A restored scale is applied to the first image.
     if (currentImage) {
       const timer = setTimeout(() => {
+        dbg('image effect', `mode=${zoomMode.current} restore=${zoom.restore.current}`);
         if (zoomMode.current === 'fit') fitToView();
         else if (zoom.restore.current !== null) {
           fitControlsRef.current.centerView(zoom.restore.current, 0);
@@ -407,6 +416,7 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
   const zoom = useZoomMode(viewStore);
   const zoomMode = zoom.mode;
   const markManual = useCallback(() => {
+    dbg('markManual', dbgStack());
     zoomMode.current = 'manual';
     zoom.restore.current = null;
   }, [zoomMode, zoom.restore]);
@@ -439,6 +449,11 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
         onPanning={markManual}
         onZoomStart={markManual}
         onTransform={(_, state) => {
+          const g = window as typeof window & { __lastScale?: number };
+          if (Math.abs((g.__lastScale ?? 0) - state.scale) > 0.05 || state.scale >= 9.99) {
+            dbg('onTransform', `scale=${state.scale.toFixed(3)} mode=${zoomMode.current} ${dbgStack()}`);
+          }
+          g.__lastScale = state.scale;
           if (zoomMode.current === 'manual') viewStore.saveZoom(roundScale(state.scale));
         }}
       >

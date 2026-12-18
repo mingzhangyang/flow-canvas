@@ -301,6 +301,9 @@ test.describe('desktop', () => {
 
     // An open menu blocks them: Alt+Enter must not act behind it.
     await openMenu(page);
+    // Firefox activates a focused button on Alt+Enter, which would close the
+    // menu through its own toggle; send the key to the page instead.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('Alt+Enter');
     await page.waitForTimeout(200);
     await expect(page.getByTestId('fullscreen-preview')).toHaveCount(0);
