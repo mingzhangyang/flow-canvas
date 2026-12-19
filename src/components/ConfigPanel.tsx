@@ -25,10 +25,10 @@ const headingClass = 'flex items-center gap-1.5 text-xs font-semibold text-foreg
 const hintClass = 'text-xs leading-relaxed text-muted-foreground';
 
 /** A miniature chart in the theme's colors: two nodes, an edge and a decision. */
-function ThemeSwatch({ theme, large = false }: { theme: ChartTheme; large?: boolean }) {
+function ThemeSwatch({ theme, large = false, className }: { theme: ChartTheme; large?: boolean; className?: string }) {
   const c = THEME_SWATCHES[theme];
   return (
-    <svg viewBox="0 0 64 36" aria-hidden="true" className={cn('block w-full rounded-fc-sm ring-1 ring-foreground/10', large ? 'h-12' : 'h-9')}>
+    <svg viewBox="0 0 64 36" aria-hidden="true" style={{ backgroundColor: c.ground }} className={cn('block w-full rounded-fc-sm ring-1 ring-foreground/10', large ? 'h-12' : 'h-9', className)}>
       <rect width="64" height="36" fill={c.ground} />
       <path d="M21 18H31M43 18H47" stroke={c.line} strokeWidth="1.2" />
       <rect x="6" y="11" width="15" height="14" rx="2.5" fill={c.fill} stroke={c.border} strokeWidth="1.2" />
@@ -140,7 +140,7 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
                   <span className="mt-0.5 block break-words text-[11px] font-normal text-muted-foreground">{preset.description}</span>
                 </span>
                 <span className="mt-auto flex w-full items-center gap-1.5">
-                  <span className="w-10 shrink-0"><ThemeSwatch theme={preset.config.theme} /></span>
+                  <span className="h-6 w-10 shrink-0"><ThemeSwatch theme={preset.config.theme} className="size-full" /></span>
                   <span className="truncate text-[10px] font-medium text-muted-foreground">{themeLabel(preset.config.theme)}</span>
                 </span>
               </Button>
