@@ -33,7 +33,7 @@ Two more problems came out while fixing it:
 
 ### Reduced motion
 
-`hooks/useReducedMotion.ts` reads `(prefers-reduced-motion: reduce)` (the only module allowed to; architecture test). With it on, button, wheel and Fit steps jump to the same end scales without frames in between, the library's double-click, alignment and velocity animations are 0 ms or off, and the CSS rule is now `transition-duration: 0s; transition-delay: 0s`. The render host (the hidden element Mermaid measures in) never transitions or animates, whatever the setting.
+`hooks/useReducedMotion.ts` reads `(prefers-reduced-motion: reduce)` (the only module allowed to; architecture test). With it on, button, wheel and Fit steps jump to the same end scales without frames in between, the library's double-click, alignment and velocity animations are 0 ms or off, and the CSS rule is now `transition-duration: 0s; transition-delay: 0s`. (An extra rule that switched off transitions on everything inside Mermaid's hidden render host was tried and removed: WebKit checks such a rule against every element on every style recalculation, and the `0s` fix alone is enough, as the end-to-end test shows.)
 
 ## 2. Interface polish
 
@@ -115,7 +115,7 @@ One host (4 vCPUs, headless Chromium 158 through a local Playwright config, as i
 | `preview-zoom.spec.ts` under load | 88/88 (`--repeat-each 8 --workers 4`). On the baseline code 10 of its 11 tests fail; the touch-pinch test passes on both and stays as a guard. |
 | End-to-end, PWA, production preview | 5 pass (the fifth: Reload updates only its own window) (`FLOW_CANVAS_E2E_PREVIEW=1`): manifest, icons, iOS tags and CSP; offline open with a lazy diagram type and `/about`; gallery API responses not cached; update prompt and reload to the new worker. Added to CI. |
 | Firefox and WebKit | Not run locally (only Chromium installed); CI runs its usual subset. |
-| WebKit speed (CI) | The first version put a 32 px blurred shadow under the preview image. The image sits in the zoomed layer, and WebKit paints that blur on the CPU at the zoomed size, so the CI WebKit suite took 1.73× as long as on `main` (Firefox 1.13×) and the longest test hit its 60 s limit. The shadow is now a blur-free hairline. This also matters on iPhones, which run WebKit. |
+| WebKit speed (CI) | The first version put a 32 px blurred shadow under the preview image. The image sits in the zoomed layer, and WebKit paints that blur on the CPU at the zoomed size, so the CI WebKit suite took 1.73× as long as on `main` (Firefox 1.13×) and the longest test hit its 60 s limit. The shadow is now a blur-free hairline, which alone did not bring the time back (1.6×), so the render-host rule above was removed too. Runner speed varies a lot: two WebKit jobs on `main` took 10.8 and 16.1 minutes, and this test already took 55.9 s on `main` once, close to its 60 s limit. |
 | `bench:typing` | Not run; the typing path is unchanged apart from the error-line field, which only acts on a render result. |
 
 ## What changes for existing users

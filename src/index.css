@@ -365,16 +365,6 @@
   .code-editor .cm-editor { font-size: 16px; }
 }
 
-/* FC4.4: Mermaid measures its drawing (getBBox) right after setting each
-   node's transform. A running CSS transition on those transforms (FC4.1's
-   reduced-motion rule used to start one) makes it measure the old positions
-   and produce a huge viewBox: a small diagram in a large empty image, in the
-   preview and in exports. The render host never animates. */
-[data-flowcanvas-render-host],
-[data-flowcanvas-render-host] * {
-  transition: none !important;
-  animation: none !important;
-}
 
 /* FC4.1: honor the system's reduced-motion setting for app animations and
    transitions. The JavaScript-driven preview zoom follows the same setting
