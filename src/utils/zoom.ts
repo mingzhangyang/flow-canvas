@@ -53,9 +53,24 @@ export function wheelPixels({ deltaY, deltaMode }: WheelInput): number {
   return deltaMode === 1 ? deltaY * LINE_PX : deltaMode === 2 ? deltaY * PAGE_PX : deltaY;
 }
 
+/**
+ * Below this many pixels, a ctrl + wheel event in pixel mode is a trackpad
+ * pinch (Chrome, Edge and Firefox send pinches that way, a few px per event).
+ * A mouse-wheel notch with Ctrl held is 100 px, or lines or pages.
+ */
+export const PINCH_MAX_PX = 50;
+
+/**
+ * A trackpad pinch, as opposed to a wheel notch with Ctrl held (PR #20 review:
+ * those were taken as pinches, so each notch doubled the scale at once).
+ */
+export function isPinch(input: WheelInput): boolean {
+  return !!input.ctrlKey && input.deltaMode === 0 && Math.abs(input.deltaY) < PINCH_MAX_PX;
+}
+
 /** The factor one wheel event multiplies the scale by (> 1 zooms in). */
 export function wheelZoomFactor(input: WheelInput): number {
-  const rate = input.ctrlKey ? PINCH_ZOOM_RATE : WHEEL_ZOOM_RATE;
+  const rate = isPinch(input) ? PINCH_ZOOM_RATE : WHEEL_ZOOM_RATE;
   const factor = Math.exp(-wheelPixels(input) * rate);
   return Math.min(MAX_EVENT_FACTOR, Math.max(1 / MAX_EVENT_FACTOR, factor));
 }

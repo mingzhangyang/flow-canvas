@@ -149,4 +149,46 @@ test.describe('updates', () => {
       await writeFile(swPath, original);
     }
   });
+
+  // PR #20 review: windows on the same route share one draft key, so the
+  // update must never reload a window the user did not choose Reload in.
+  test('Reload updates only its own window; other windows keep their page and offer to reload', async ({ page, context }) => {
+    await controlled(page);
+    const other = await context.newPage();
+    await other.goto('/');
+    await expect(image(other)).toBeVisible();
+    await expect.poll(() => other.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    // Survives only if this window is not reloaded.
+    await other.evaluate(() => { (window as typeof window & { __sameDocument?: boolean }).__sameDocument = true; });
+
+    const swPath = path.resolve('dist/sw.js');
+    const original = await readFile(swPath, 'utf8');
+    await writeFile(swPath, `${original}\n// next deployment ${Date.now()}\n`);
+    try {
+      await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.update());
+      await expect(page.getByTestId('update-prompt')).toBeVisible({ timeout: 20_000 });
+      await expect(other.getByTestId('update-prompt')).toBeVisible({ timeout: 20_000 });
+
+      const reloaded = page.waitForEvent('load');
+      await page.getByTestId('update-prompt').getByRole('button', { name: 'Reload' }).click();
+      await reloaded;
+      await expect(image(page)).toBeVisible();
+      await expect(page.getByTestId('update-prompt')).toHaveCount(0);
+
+      // The other window was taken over by the new version but not reloaded.
+      const otherPrompt = other.getByTestId('update-prompt');
+      await expect(otherPrompt).toContainText('FlowCanvas was updated in another window.', { timeout: 20_000 });
+      await other.waitForTimeout(1000);
+      expect(await other.evaluate(() => (window as typeof window & { __sameDocument?: boolean }).__sameDocument)).toBe(true);
+      // Its Reload now just reloads.
+      const otherReloaded = other.waitForEvent('load');
+      await otherPrompt.getByRole('button', { name: 'Reload' }).click();
+      await otherReloaded;
+      await expect(image(other)).toBeVisible();
+      await expect(other.getByTestId('update-prompt')).toHaveCount(0);
+    } finally {
+      await writeFile(swPath, original);
+      await other.close();
+    }
+  });
 });

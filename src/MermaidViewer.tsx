@@ -14,7 +14,7 @@ import { ExportMenu } from './components/ExportMenu';
 import { useReducedMotion } from './hooks/useReducedMotion';
 import { errorLineOf } from './editor/error-line';
 import {
-  ZOOM_MOTION, clampScale, stepScale, tweenView, wheelZoomFactor, zoomAroundPoint, zoomDuration,
+  ZOOM_MOTION, clampScale, isPinch, stepScale, tweenView, wheelZoomFactor, zoomAroundPoint, zoomDuration,
   type ViewTransform,
 } from './utils/zoom';
 
@@ -217,14 +217,15 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
       if (gesture) return;
       const point = wrapperPoint(event.clientX, event.clientY);
       if (!point) return;
-      const base = event.ctrlKey ? { ...transform.state } : baseView();
+      const pinch = isPinch(event);
+      const base = pinch ? { ...transform.state } : baseView();
       const scale = clampScale(base.scale * wheelZoomFactor(event));
       zoomMode.current = 'manual';
       zoom.restore.current = null;
       if (scale === base.scale) return;
-      // A pinch already moves continuously with the fingers; wheel notches
-      // are animated so each one eases into place.
-      const ms = event.ctrlKey ? 0 : zoomDuration(ZOOM_MOTION.wheel, reducedMotionRef.current);
+      // A pinch already moves continuously with the fingers; wheel notches,
+      // with or without Ctrl, are animated so each one eases into place.
+      const ms = pinch ? 0 : zoomDuration(ZOOM_MOTION.wheel, reducedMotionRef.current);
       zoomTo(zoomAroundPoint(base, scale, point), ms);
     };
     const onTouch = (event: TouchEvent) => { touching = event.touches.length > 0; };

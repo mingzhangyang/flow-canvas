@@ -21,7 +21,8 @@ Two more problems came out while fixing it:
 |---|---|---|
 | Zoom in / out buttons, Alt+= / Alt+- | ×1.65 per press (library default `e^0.5`, 300 ms); quick presses could be lost | ×**1.25** per press around the center, 200 ms ease-out |
 | Mouse wheel | ±1.5 per notch (linear) | ×`e^(−0.002 × px)` around the pointer: ≈ ×1.22 per 100 px notch, 120 ms ease-out. Line and page delta modes are converted to pixels (33 px, 800 px). |
-| Trackpad pinch (Chrome, Firefox, Edge: ctrl + wheel) | Same linear formula | ×`e^(−0.01 × px)`, applied at once, so it follows the fingers |
+| Trackpad pinch (Chrome, Firefox, Edge: ctrl + wheel under 50 px, pixel mode) | Same linear formula | ×`e^(−0.01 × px)`, applied at once, so it follows the fingers |
+| Mouse wheel with Ctrl held (100 px, or lines/pages) | Same linear formula | Same as a plain notch: ≈ ×1.22, animated (fixed after the PR #20 review; it was taken as a pinch and doubled per notch) |
 | Trackpad pinch (Safari: gesture events) | Not handled (page zoomed or nothing) | Scales with `event.scale` around the pointer |
 | Touch pinch | Library | Library (it already scales in proportion to the fingers); unchanged |
 
@@ -72,8 +73,19 @@ Motion: `--fc-motion-fast` 120 ms (hover, press), `--fc-motion-base` 200 ms (men
 - **What is cached.** Precache only: the built HTML, JS (entry and every lazy chunk, including Mermaid's diagram types), CSS, fonts and icons — 75 files, 4.2 MiB. The service worker has **no runtime caching**: its only route is the navigation fallback to `/index.html`, which excludes `/api/*` and any path with a file extension. API and gallery responses always go to the network, so the worker cannot serve stale or another user's data. `scripts/check-pwa.mjs` (part of `build:check`) fails the build if a second route, an `/api` entry or an unconditional `skipWaiting` appears.
 - **Offline.** After the first visit the app opens offline, renders diagrams (including lazy diagram types) and opens `/about` and other app routes. Gallery and publish need the network as before and show their existing errors.
 - **Registration.** Production only, after `load`, through a lazy chunk (`pwa/register.ts`, the only module that may register; architecture test), so the entry does not carry Workbox.
-- **Updates.** `registerType: 'prompt'`. A new version installs in the background and waits; a toast says "A new version is ready. Your draft is kept." with **Reload** and **Later**. Reload activates it and reloads (the draft is in `localStorage`, so nothing is lost). The app checks for an update every hour and when the tab becomes visible (at most every 5 minutes, only when online). Old caches are removed on activation. Later keeps the current version until the next visit after all tabs close.
+- **Updates.** `registerType: 'prompt'`. A new version installs in the background and waits; a toast says "A new version is ready. Your draft is kept." with **Reload** and **Later**. Reload activates it and reloads (the draft is in `localStorage`, so nothing is lost). The app checks for an update every hour and when the tab becomes visible (at most every 5 minutes, only when online). Old caches are removed on activation. Later keeps the current version until the next visit after all tabs close. Only the window where Reload was chosen reloads; see the review fixes below for other windows and for a draft that could not be backed up.
 - **CSP and export safety unchanged.** The CSP plugin and policy are untouched; there is no inline script (the check verifies both). Export still only uses re-validated SVG (FC1.3).
+
+## PR #20 review fixes
+
+Review `6421374542`.
+
+- **P2: Reload updated every window.** Without an `onNeedReload` handler, vite-plugin-pwa reloads every window the new version takes control of. Windows on the same route share one draft key (`flowcanvas.draft.v2` for `/`), so a second window with different unsaved text could lose it to the last write. Now only the window where Reload was chosen reloads (`pwa/update-store.ts` remembers the choice). Other windows keep running the version they loaded and show "FlowCanvas was updated in another window." with Reload and Later; their Reload just reloads (the new worker is already active), and their own draft is flushed before it, as on any reload. A production end-to-end test opens two windows, chooses Reload in one, and checks that the other is the same document and offers to reload; it fails without the fix.
+- **P3: Ctrl + mouse wheel doubled per notch.** Ctrl + wheel counts as a trackpad pinch only in pixel mode under 50 px per event (`isPinch` in `utils/zoom.ts`); a notch with Ctrl held (100 px, or lines or pages) zooms and animates like a plain notch. Unit and end-to-end tests.
+- **P3: "Your draft is kept" was not always true.** When autosave fails (`workspace.volatile`), the prompt says "This browser couldn't back up your draft: save a file before reloading." and the button reads **Reload anyway**. Choosing it is the user's confirmation, so the lost-draft "leave site?" question no longer interrupts that reload (before, cancelling it left the page on the old version under the new worker). End-to-end test on the dev server.
+- **P3: The prompt covered the Export button on phones.** On narrow screens the prompt is left-aligned and stops 5.5rem short of the right edge, clear of the vertical controls. End-to-end test that the two boxes do not overlap.
+- **P3: Swatch colors were a hand-copied list.** `config/theme-swatches.ts` takes each ground from `chartGround`, and `tests/unit/theme-swatches.test.ts` checks every other color against `config/chart-themes.ts` (art themes) and Mermaid's computed theme variables (Mermaid's themes). The test found two copies that had already drifted: Forest's edges are black in Mermaid, not green, and Base's border and edges are `#eeddbb` and `#0b0b0b`. Those swatches are fixed. The colors are not imported at runtime because `chart-themes.ts` is a lazy chunk.
+- **Recorded, not changed.** Old and new versions run side by side after a deploy (a user who chooses Later, or an installed app left open, keeps calling `/api` from the old version for days), so **the Worker API must stay backward compatible**, or the client must send a version the Worker can refuse with a clear message. The first-visit download (about 4.2 MiB, about 1.4 MiB over the wire by the review's estimate, also for someone who opens one share link) is the price of opening offline; precaching only the entry and common diagram types is a possible later change. Left as they are, per the owner: the radius tiers, and the vertical icon-only controls, the Export menu opening left, and Share….
 
 ## Bundle
 
@@ -85,7 +97,8 @@ Entry chunk, gzip, measured by `scripts/check-bundle-budget.mjs`:
 | + zoom | 183.13 KiB |
 | + PWA (update toast, registration hook) | 184.19 KiB |
 | + interface polish (Base UI Select removed) | 148.51 KiB |
-| Final (with the zoom tween) | **148.77 KiB** of 220 KiB |
+| With the zoom tween | 148.77 KiB |
+| Final (vertical controls, Share…, review fixes) | **149.35 KiB** of 220 KiB |
 
 Workbox runs in a 2 KiB lazy chunk and in `sw.js`, not in the entry.
 
@@ -96,11 +109,11 @@ One host (4 vCPUs, headless Chromium 158 through a local Playwright config, as i
 | Check | Result |
 |---|---|
 | `npm run lint` | Pass. |
-| `npm run test:unit` | 177 pass: new `zoom.test.ts` (9), `pwa-config.test.ts` (5), `error-line.test.ts` (2), and architecture rules for registration and the reduced-motion query. |
-| `npm run build:check` | Pass: entry 148.77 KiB; PWA check passed (75 precached files, 3 icons). |
-| End-to-end, Chromium, dev server | 146 pass, 4 skipped (the PWA tests, which need a production build). New: `preview-zoom.spec.ts` (11), `ui-polish.spec.ts` (5). |
+| `npm run test:unit` | 183 pass: new `zoom.test.ts` (10), `pwa-config.test.ts` (5), `error-line.test.ts` (2), `web-share.test.ts` (2), `theme-swatches.test.ts` (3), and architecture rules for registration and the reduced-motion query. |
+| `npm run build:check` | Pass: entry 149.35 KiB after the review fixes (148.77 before them); PWA check passed (75 precached files, 3 icons). |
+| End-to-end, Chromium, dev server | 149 pass, 5 skipped (the PWA tests, which need a production build). New: `preview-zoom.spec.ts` (12), `ui-polish.spec.ts` (6). |
 | `preview-zoom.spec.ts` under load | 88/88 (`--repeat-each 8 --workers 4`). On the baseline code 10 of its 11 tests fail; the touch-pinch test passes on both and stays as a guard. |
-| End-to-end, PWA, production preview | 4 pass (`FLOW_CANVAS_E2E_PREVIEW=1`): manifest, icons, iOS tags and CSP; offline open with a lazy diagram type and `/about`; gallery API responses not cached; update prompt and reload to the new worker. Added to CI. |
+| End-to-end, PWA, production preview | 5 pass (the fifth: Reload updates only its own window) (`FLOW_CANVAS_E2E_PREVIEW=1`): manifest, icons, iOS tags and CSP; offline open with a lazy diagram type and `/about`; gallery API responses not cached; update prompt and reload to the new worker. Added to CI. |
 | Firefox and WebKit | Not run locally (only Chromium installed); CI runs its usual subset. |
 | WebKit speed (CI) | The first version put a 32 px blurred shadow under the preview image. The image sits in the zoomed layer, and WebKit paints that blur on the CPU at the zoomed size, so the CI WebKit suite took 1.73× as long as on `main` (Firefox 1.13×) and the longest test hit its 60 s limit. The shadow is now a blur-free hairline. This also matters on iPhones, which run WebKit. |
 | `bench:typing` | Not run; the typing path is unchanged apart from the error-line field, which only acts on a render result. |

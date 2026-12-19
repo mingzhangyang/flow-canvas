@@ -7,8 +7,9 @@ import { pwaStatus } from '../pwa/update-store';
 // reload, so typing is never interrupted) and, once, when the app can open
 // offline. Rendered on every route.
 export function UpdatePrompt() {
-  const { needRefresh, offlineReady } = useSyncExternalStore(pwaStatus.subscribe, pwaStatus.get, pwaStatus.get);
-  const [dismissed, setDismissed] = useState(false);
+  const { needRefresh, updatedElsewhere, offlineReady, draftAtRisk } = useSyncExternalStore(pwaStatus.subscribe, pwaStatus.get, pwaStatus.get);
+  // Later hides the prompt until something new happens (an update elsewhere).
+  const [dismissed, setDismissed] = useState<'ready' | 'elsewhere' | null>(null);
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
@@ -17,11 +18,15 @@ export function UpdatePrompt() {
     return () => clearTimeout(timer);
   }, [offlineReady]);
 
-  const showUpdate = needRefresh && !dismissed;
+  const kind = updatedElsewhere ? 'elsewhere' : needRefresh ? 'ready' : null;
+  const showUpdate = kind !== null && dismissed !== kind;
   if (!showUpdate && !offlineReady) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] flex justify-center sm:inset-x-auto sm:left-5 sm:bottom-5 sm:justify-start">
+    // On phones the preview's controls are a column in the bottom-right
+    // corner; the prompt keeps clear of it (5.5rem: the pane's inset, the
+    // touch-sized column and a gap).
+    <div className="pointer-events-none fixed left-[max(0.75rem,env(safe-area-inset-left))] right-[calc(env(safe-area-inset-right)+5.5rem)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] flex justify-start sm:right-auto sm:left-5 sm:bottom-5">
       {showUpdate ? (
         <section
           data-testid="update-prompt"
@@ -30,8 +35,14 @@ export function UpdatePrompt() {
         >
           <RefreshCw aria-hidden="true" className="size-4 shrink-0 text-primary" />
           <p role="status" className="min-w-0 flex-1 text-xs leading-snug">
-            <span className="font-semibold">A new version is ready.</span>{' '}
-            <span className="text-muted-foreground">Your draft is kept.</span>
+            <span className="font-semibold">
+              {kind === 'elsewhere' ? 'FlowCanvas was updated in another window.' : 'A new version is ready.'}
+            </span>{' '}
+            <span className="text-muted-foreground">
+              {draftAtRisk
+                ? 'This browser couldn’t back up your draft: save a file before reloading.'
+                : 'Your draft is kept.'}
+            </span>
           </p>
           <Button
             size="sm"
@@ -42,9 +53,9 @@ export function UpdatePrompt() {
               void pwaStatus.update();
             }}
           >
-            {updating ? 'Reloading…' : 'Reload'}
+            {updating ? 'Reloading…' : draftAtRisk ? 'Reload anyway' : 'Reload'}
           </Button>
-          <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label="Later" title="Later" onClick={() => setDismissed(true)}>
+          <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label="Later" title="Later" onClick={() => setDismissed(kind)}>
             <X className="size-4" />
           </Button>
         </section>

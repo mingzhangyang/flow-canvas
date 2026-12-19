@@ -110,6 +110,21 @@ test.describe('preview zoom', () => {
     expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
   });
 
+  test('a wheel notch with Ctrl held is the same small, animated step as without', async ({ page }) => {
+    const start = await ready(page);
+    await startFrames(page);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+    const end = await settledScale(page);
+    const frames = await stopFrames(page);
+    // PR #20 review: it used to double at once, without frames in between.
+    expect(end / start).toBeGreaterThan(1.1);
+    expect(end / start).toBeLessThan(1.35);
+    expect(frames.filter((value) => value > start + 0.001 && value < end - 0.001).length).toBeGreaterThanOrEqual(1);
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+  });
+
   test('Zoom in and Zoom out step by ×1.25 and animate', async ({ page }) => {
     const start = await ready(page);
     await startFrames(page);

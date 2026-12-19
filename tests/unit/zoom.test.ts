@@ -52,6 +52,18 @@ test('trackpad pinch (ctrl + wheel) follows small deltas proportionally', () => 
   assert.ok(Math.abs(wheelZoomFactor(notch(5, 0, true)) * factor - 1) < 1e-9);
 });
 
+test('a mouse-wheel notch with Ctrl held steps like a plain notch, not like a pinch', async () => {
+  const { isPinch } = await import('../../src/utils/zoom');
+  assert.equal(isPinch(notch(-5, 0, true)), true);
+  assert.equal(isPinch(notch(-5, 0, false)), false);
+  for (const ctrlNotch of [notch(-100, 0, true), notch(-3, 1, true), notch(-1, 2, true)]) {
+    assert.equal(isPinch(ctrlNotch), false);
+  }
+  assert.equal(wheelZoomFactor(notch(-100, 0, true)), wheelZoomFactor(notch(-100)));
+  assert.equal(wheelZoomFactor(notch(-3, 1, true)), wheelZoomFactor(notch(-3, 1)));
+  assert.ok(wheelZoomFactor(notch(-100, 0, true)) < 1.3);
+});
+
 test('button steps are ×1.25 and stop at the limits', () => {
   assert.equal(stepScale(1, 1), BUTTON_ZOOM_FACTOR);
   assert.equal(stepScale(1, -1), 1 / BUTTON_ZOOM_FACTOR);

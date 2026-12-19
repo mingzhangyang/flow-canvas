@@ -86,4 +86,52 @@ test.describe('phone', () => {
     const radius = await sheet.evaluate((node) => getComputedStyle(node).borderTopLeftRadius);
     expect(radius).toBe('24px');
   });
+
+  // PR #20 review. The service worker exists only in production builds, so
+  // these set the prompt's store directly (Vite serves the app's own module).
+  test('the update prompt keeps clear of the preview controls and is honest about the draft', async ({ page }) => {
+    const setStatus = (patch: Record<string, boolean>) => page.evaluate(async (value) => {
+      const url = '/src/pwa/update-store.ts';
+      const store = await import(/* @vite-ignore */ url);
+      store.pwaStatus.set(value);
+    }, patch);
+    await page.goto('/');
+    await page.getByRole('group', { name: 'Mobile view selector' }).getByRole('button', { name: 'Preview' }).click();
+    await expect(page.getByTestId('diagram-image')).toBeVisible();
+    await setStatus({ needRefresh: true });
+    const prompt = page.getByTestId('update-prompt');
+    await expect(prompt).toContainText('A new version is ready. Your draft is kept.');
+    const box = (await prompt.boundingBox())!;
+    const controls = (await page.getByLabel('Viewer controls').boundingBox())!;
+    const overlaps = box.x < controls.x + controls.width && controls.x < box.x + box.width
+      && box.y < controls.y + controls.height && controls.y < box.y + box.height;
+    expect(overlaps).toBe(false);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+
+    // Autosave fails: the draft is not kept, and the prompt says so.
+    await page.getByRole('group', { name: 'Mobile view selector' }).getByRole('button', { name: 'Code' }).click();
+    await page.evaluate((key) => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        return original.call(this, name, value);
+      };
+    }, DRAFT_KEY);
+    await fillEditor(editor(page), 'flowchart TD\n  Not --> Kept');
+    await expect(page.getByRole('alert').filter({ hasText: 'Autosave failed' })).toBeVisible();
+    await expect(prompt).toContainText('couldn’t back up your draft: save a file before reloading');
+    await expect(prompt).not.toContainText('Your draft is kept');
+    await expect(prompt.getByRole('button', { name: 'Reload anyway' })).toBeVisible();
+
+    // Updated in another window: Reload anyway reloads this window without a
+    // second "leave site?" question, because the user just answered it.
+    await setStatus({ updatedElsewhere: true });
+    await expect(prompt).toContainText('FlowCanvas was updated in another window.');
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => { dialogs.push(dialog.type()); void dialog.dismiss(); });
+    const reloaded = page.waitForEvent('load');
+    await prompt.getByRole('button', { name: 'Reload anyway' }).click();
+    await reloaded;
+    expect(dialogs).toEqual([]);
+  });
 });

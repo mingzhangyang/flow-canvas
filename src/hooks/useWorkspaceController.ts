@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { pwaStatus } from '../pwa/update-store';
 import { getGalleryDiagram, type GalleryDiagramDetail } from '../api/gallery';
 import { openDocument, type DiagramDocument } from '../domain/document';
 import { copyFileName, titleToFileName } from '../utils/file-name';
@@ -87,8 +88,12 @@ export function useWorkspaceController({
   };
 
   useEffect(() => {
+    // FC4.4: the update prompt words its Reload button by this.
+    pwaStatus.set({ draftAtRisk: workspace.volatile });
     if (!workspace.volatile) return;
     const warn = (event: BeforeUnloadEvent) => {
+      // The user chose "Reload anyway" in the update prompt.
+      if (pwaStatus.reloadingForUpdate()) return;
       event.preventDefault();
       event.returnValue = '';
     };

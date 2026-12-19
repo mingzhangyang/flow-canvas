@@ -11,6 +11,11 @@ const MIN_CHECK_GAP_MS = 5 * 60 * 1000;
 export function registerServiceWorker() {
   const update = registerSW({
     onNeedRefresh: () => pwaStatus.set({ needRefresh: true }),
+    // Without this the plugin reloads every window the new version takes
+    // over, including ones with a different unsaved draft for the same route
+    // (one storage key per route). Only the window where Reload was chosen
+    // reloads; the others offer it (PR #20 review).
+    onNeedReload: () => pwaStatus.onNewVersionActive(),
     onOfflineReady: () => pwaStatus.set({ offlineReady: true }),
     onRegisteredSW(_url, registration) {
       if (!registration) return;
