@@ -75,6 +75,9 @@ const owned: Array<[string, RegExp, string[]]> = [
   // FC3.1: CodeMirror is loaded at runtime by one module; the tokenizer uses types only.
   ['CodeMirror runtime import', /^\s*import\s+(?!type\b)[^'"]*?from\s+['"]@(?:codemirror|lezer)\//m, ['editor/codemirror.ts']],
   ['CodeMirror type import', /^\s*import\s+type\b[^'"]*?from\s+['"]@(?:codemirror|lezer)\//m, ['editor/mermaid-tokens.ts']],
+  // FC4.4: one module registers the service worker; one reads reduced motion.
+  ['service worker registration', /virtual:pwa-register|serviceWorker\.register\(/, ['pwa/register.ts']],
+  ['reduced-motion media query', /prefers-reduced-motion/, ['hooks/useReducedMotion.ts']],
 ];
 
 test('the scanners recognize every import form and JSX download links', () => {
@@ -259,4 +262,17 @@ test('template data, gallery view helpers and the thumbnail service stay free of
   // Thumbnails reach Mermaid only through the shared renderer and its queue.
   assert.ok(graph.get('utils/thumbnails.ts')!.includes('utils/mermaid-render.ts'));
   assert.deepEqual(graph.get('templates/library.ts'), ['editor/snippets.ts']);
+});
+
+test('the service worker registration is a lazy chunk, loaded only from main.tsx', () => {
+  const [staticImport, sideEffect, dynamicImport] = IMPORT_FORMS;
+  const target = /(?:^|\/)pwa\/register$|^\.\/register$/;
+  for (const [file, text] of files) {
+    const source = code(text);
+    const find = (form: RegExp) => [...source.matchAll(form)]
+      .filter((m) => !/^\s*import\s+type\b/.test(m[0])).map((m) => m[1]).filter((s) => target.test(s));
+    assert.deepEqual([...find(staticImport), ...find(sideEffect)], [], `${file} imports the registration statically`);
+    if (find(dynamicImport).length) assert.equal(file, 'main.tsx', `${file} loads the registration`);
+  }
+  assert.match(code(files.get('main.tsx')!), /import\(\s*['"]\.\/pwa\/register['"]\s*\)/);
 });

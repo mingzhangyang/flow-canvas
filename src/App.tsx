@@ -62,6 +62,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     persistDarkMode(isDark);
+    // FC4.4: the browser and installed-app title bar follow the app's own
+    // theme, which can differ from the system's (index.html's media queries).
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
+      meta.content = isDark ? '#000c16' : '#fdfaed';
+    });
   }, [isDark]);
 
   useEffect(() => {
