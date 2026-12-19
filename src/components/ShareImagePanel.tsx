@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, Download, ImageIcon, Share, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { DiagramDocument } from '../domain/document';
 import { currentResult, type PreviewState, type VerifiedPreview } from '../utils/preview';
 import { getExportSettings } from '../hooks/useExportSettings';
-import { PngSizeError, rasterizeSvg, renderExportSvg, type ExportSvg } from '../utils/diagram-export';
+import { PngSizeError, rasterizeSvg, renderExportSvg, type ExportSvg, type RasterText } from '../utils/diagram-export';
 import { downloadBlob } from '../utils/download';
 import {
   DEFAULT_SHARE_LAYOUT, SHARE_LAYOUTS, computeShareFrame, createLruCache, diagramTitle, effectiveTransparent, inkFor,
-  normalizeCaption, shareFileName, shareImageKey, type ShareFrame, type ShareLayoutId,
+  normalizeCaption, shareFileName, shareImageKey, smallTextAdvice, type ShareFrame, type ShareLayoutId,
 } from '../utils/share-layout';
 import { canCopyImage, canShareFiles, copyImage, probeFiles, shareFiles } from '../utils/share-image';
 
@@ -24,7 +24,8 @@ interface ShareImage {
   url: string;
   width: number;
   height: number;
-  tooSmall: boolean;
+  /** What to say about small text, or null. */
+  advice: string | null;
 }
 
 // Kept for the page's lifetime, so reopening the panel is instant. Three
@@ -40,32 +41,16 @@ let sources: {
 // The layout is remembered while the page is open (not stored).
 let lastLayout: ShareLayoutId = DEFAULT_SHARE_LAYOUT;
 
-const FONT = '"Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const MARK_TEXT = 'Made with FlowCanvas';
 const CAPTION_DELAY = 300;
 
-function fitText(context: CanvasRenderingContext2D, text: string, maxWidth: number) {
-  if (context.measureText(text).width <= maxWidth) return text;
-  let end = text.length;
-  while (end > 1 && context.measureText(`${text.slice(0, end)}…`).width > maxWidth) end -= 1;
-  return `${text.slice(0, end).trimEnd()}…`;
-}
-
-// Text is drawn on the canvas after the validated SVG, never added to it.
-function drawText(context: CanvasRenderingContext2D, frame: ShareFrame, caption: string | null, ink: string) {
-  context.textAlign = 'center';
-  context.textBaseline = 'alphabetic';
-  context.fillStyle = ink;
-  if (caption && frame.caption) {
-    context.font = `600 ${frame.caption.fontSize}px ${FONT}`;
-    context.fillText(fitText(context, caption, frame.caption.maxWidth), frame.caption.x, frame.caption.y);
-  }
-  if (frame.mark) {
-    context.globalAlpha = 0.62;
-    context.font = `500 ${frame.mark.fontSize}px ${FONT}`;
-    context.fillText(MARK_TEXT, frame.mark.x, frame.mark.y);
-    context.globalAlpha = 1;
-  }
+// The caption and mark as plain text lines; the export service draws them on
+// the canvas after the validated SVG. They never go into the SVG.
+function textLines(frame: ShareFrame, caption: string | null, color: string): RasterText[] {
+  const lines: RasterText[] = [];
+  if (caption && frame.caption) lines.push({ text: caption, ...frame.caption, fontWeight: 600, color, opacity: 1 });
+  if (frame.mark) lines.push({ text: MARK_TEXT, ...frame.mark, fontWeight: 500, color, opacity: 0.62 });
+  return lines;
 }
 
 function exportSource(doc: DiagramDocument, preview: PreviewState, result: VerifiedPreview, transparent: boolean, signal: AbortSignal) {
@@ -102,6 +87,7 @@ export default function ShareImagePanel({ doc, preview, paused, onClose }: Share
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<Element | null>(null);
+  const composing = useRef(false);
   const result = currentResult(preview, doc);
   const [layout, setLayout] = useState<ShareLayoutId>(lastLayout);
   const [transparentPreference] = useState(() => getExportSettings().transparent);
@@ -121,8 +107,13 @@ export default function ShareImagePanel({ doc, preview, paused, onClose }: Share
   const [canCopy] = useState(canCopyImage);
 
   const transparent = effectiveTransparent(layout, transparentPreference);
-  const caption = captionOn ? normalizeCaption(captionText) || null : null;
-  const key = result ? shareImageKey({ contentVersion: result.contentVersion, theme: result.theme, transparent, layout, caption, mark }) : null;
+  // Everything that decides the picture, for a given caption text.
+  const partsFor = (text: string) => {
+    const caption = captionOn ? normalizeCaption(text) || null : null;
+    const key = result ? shareImageKey({ contentVersion: result.contentVersion, theme: result.theme, transparent, layout, caption, mark }) : null;
+    return { caption, key };
+  };
+  const { caption, key } = partsFor(captionText);
   if (result && imagesFor !== result.lineage) {
     images.clear();
     imagesFor = result.lineage;
@@ -141,27 +132,32 @@ export default function ShareImagePanel({ doc, preview, paused, onClose }: Share
     return () => controller.abort();
   }, [result]);
 
-  const make = useCallback((signal: AbortSignal): Promise<ShareImage | null> | null => {
-    if (!result || !key) return null;
+  const make = (signal: AbortSignal, parts: { caption: string | null; key: string | null } = { caption, key }): Promise<ShareImage | null> | null => {
+    const imageKey = parts.key;
+    if (!result || !imageKey) return null;
     const run = async () => {
       const source = await exportSource(doc, preview, result, transparent, lifetime.current.signal);
       if (!source || signal.aborted) return null;
-      const frame = computeShareFrame({ width: source.width, height: source.height, layout, caption: caption !== null, mark });
-      const ink = inkFor(source.ground);
+      const size = { width: source.width, height: source.height };
+      const frame = computeShareFrame({ ...size, layout, caption: parts.caption !== null, mark });
       const blob = await rasterizeSvg(source.svg, signal, source.ground, {
         ...frame,
-        decorate: (context) => drawText(context, frame, caption, ink),
+        text: textLines(frame, parts.caption, inkFor(source.ground)),
       });
       if (signal.aborted) return null;
       const file = new File([blob], shareFileName(doc.currentFileName, layout), { type: 'image/png' });
-      const image: ShareImage = { key, blob, file, url: URL.createObjectURL(blob), width: frame.width, height: frame.height, tooSmall: frame.tooSmall };
-      images.set(key, image);
+      const originalTooSmall = computeShareFrame({ ...size, layout: 'original' }).tooSmall;
+      const image: ShareImage = {
+        key: imageKey, blob, file, url: URL.createObjectURL(blob), width: frame.width, height: frame.height,
+        advice: smallTextAdvice(frame, layout, originalTooSmall),
+      };
+      images.set(imageKey, image);
       return image;
     };
     const promise = run();
-    pending.current = { key, promise, signal };
+    pending.current = { key: imageKey, promise, signal };
     return promise;
-  }, [result, key, doc, preview, transparent, layout, caption, mark]);
+  };
 
   useEffect(() => {
     if (!result || !key) return setStatus({ kind: 'waiting' });
@@ -208,14 +204,21 @@ export default function ShareImagePanel({ doc, preview, paused, onClose }: Share
   const settling = captionOn && captionDraft !== captionText;
   const ready = settling ? null
     : cached ?? (status.kind === 'ready' && status.image.key === key ? status.image : null);
-  const title = caption ?? (diagramTitle(doc.code, doc.currentFileName) || 'FlowCanvas diagram');
 
-  /** The image now, or the one being made (started if needed). */
+  /**
+   * The image for what the panel shows now, or the one being made (started
+   * if needed). Copy and Download use it, so while the caption waits for
+   * typing to pause they apply the typed text at once instead of the old one.
+   */
   const whenReady = (): Promise<ShareImage | null> => {
     if (ready) return Promise.resolve(ready);
-    if (pending.current?.key === key && !pending.current.signal.aborted) return pending.current.promise;
+    const parts = settling ? partsFor(captionDraft) : { caption, key };
+    if (settling) setCaptionText(captionDraft);
+    const cachedNow = parts.key ? images.get(parts.key) : undefined;
+    if (cachedNow) return Promise.resolve(cachedNow);
+    if (pending.current?.key === parts.key && !pending.current.signal.aborted) return pending.current.promise;
     setRequested(true);
-    return make(new AbortController().signal) ?? Promise.resolve(null);
+    return make(new AbortController().signal, parts) ?? Promise.resolve(null);
   };
 
   const onShare = () => {
@@ -225,7 +228,8 @@ export default function ShareImagePanel({ doc, preview, paused, onClose }: Share
       return;
     }
     // Synchronous in the click: nothing async may come before navigator.share.
-    void shareFiles([ready.file], title).then((outcome) => {
+    // Only the file: some iOS targets treat extra text differently (FC4.5 review).
+    void shareFiles([ready.file]).then((outcome) => {
       if (outcome === 'shared') setNotice('Image shared.');
       else if (outcome === 'unavailable') setNotice('The share sheet didn\'t open. Copy or download the image instead.');
       // 'cancelled': the user closed the sheet; nothing to say.
@@ -273,10 +277,14 @@ export default function ShareImagePanel({ doc, preview, paused, onClose }: Share
       onClose={() => { if (!dialogRef.current?.open) onClose(); }}
       onCancel={(event) => {
         event.preventDefault();
-        dialogRef.current?.close();
+        // Escape while an input method composes (pinyin, kana) only cancels
+        // the candidates; it must not close the panel and lose the caption.
+        if (!composing.current) dialogRef.current?.close();
       }}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || composing.current) return;
         // Handled here, so Escape doesn't also leave the full-screen preview.
         event.preventDefault();
         event.stopPropagation();
@@ -374,10 +382,10 @@ export default function ShareImagePanel({ doc, preview, paused, onClose }: Share
           <figcaption role="status" className="min-h-4 text-center text-xs text-muted-foreground">{statusText}</figcaption>
         </figure>
 
-        {ready?.tooSmall ? (
+        {ready?.advice ? (
           <p className="flex items-start gap-2 rounded-fc-md bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-            <span>This diagram is large for this layout, so its text will be small. Original keeps it readable.</span>
+            <span>{ready.advice}</span>
           </p>
         ) : null}
 

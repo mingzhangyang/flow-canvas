@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { test, type Page } from '@playwright/test';
+import { test, type Page, type Route } from '@playwright/test';
 import {
   chooseExport, editor, expect, expectExportReady, exportItem, exportTrigger, fillEditor, openExportMenu, setRenderSlowdown, slowRendering,
   takeProbe, waitForPreview,
@@ -30,6 +31,8 @@ interface Shared {
   height: number;
   /** Alpha of the top-left pixel: 0 for a transparent PNG. */
   cornerAlpha: number;
+  /** SHA-256 of the PNG bytes, to tell images apart. */
+  hash: string;
 }
 
 type Probe = typeof window & {
@@ -53,7 +56,9 @@ async function stubPlatform(page: Page, { files }: { files: boolean }) {
       canvas.width = canvas.height = 1;
       const context = canvas.getContext('2d')!;
       context.drawImage(bitmap, 0, 0);
-      return { type: blob.type, size: blob.size, width: bitmap.width, height: bitmap.height, cornerAlpha: context.getImageData(0, 0, 1, 1).data[3] };
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+      const hash = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      return { type: blob.type, size: blob.size, width: bitmap.width, height: bitmap.height, cornerAlpha: context.getImageData(0, 0, 1, 1).data[3], hash };
     };
     if (canShareFiles) {
       Object.defineProperty(navigator, 'canShare', { configurable: true, value: (data?: ShareData) => Boolean(data?.files?.length || data?.url) });
@@ -64,7 +69,7 @@ async function stubPlatform(page: Page, { files }: { files: boolean }) {
           const active = navigator.userActivation ? navigator.userActivation.isActive : 'n/a';
           const during = (window as { event?: Event }).event?.type ?? '';
           const file = data.files?.[0];
-          const record: Shared = { title: data.title, count: data.files?.length ?? 0, name: file?.name, active, during, width: 0, height: 0, cornerAlpha: -1 };
+          const record: Shared = { title: data.title, count: data.files?.length ?? 0, name: file?.name, active, during, width: 0, height: 0, cornerAlpha: -1, hash: '' };
           if (file) Object.assign(record, await measure(file));
           g.__shares.push(record);
           if (active === false) throw new DOMException('no gesture', 'NotAllowedError');
@@ -170,8 +175,8 @@ test('Share passes one PNG File of the layout size to the share sheet, inside th
     await expect.poll(async () => (await shares(page)).length).toBe(before + 1);
     const shared = (await shares(page)).at(-1)!;
     expect(shared).toMatchObject({ count: 1, type: 'image/png', width, height, name: `flowcanvas-diagram-${suffix}.png`, during: 'click' });
-    // The caption is off, so the title comes from the front matter.
-    expect(shared.title).toBe('Release plan');
+    // Only the file: no title or text (iOS targets differ in how they treat it).
+    expect(shared.title).toBeUndefined();
     expect(shared.cornerAlpha).toBe(255);
     if (shared.active !== 'n/a') expect(shared.active).toBe(true);
     await expect(notice(page)).toHaveText('Image shared.');
@@ -188,18 +193,95 @@ test('Share passes one PNG File of the layout size to the share sheet, inside th
   await expect.poll(async () => (await shares(page)).at(-1)?.name).toBe('flowcanvas-diagram-original.png');
   expect((await shares(page)).at(-1)).toMatchObject({ width, height });
 
-  // A caption adds a line and becomes the share title.
+  // A caption adds a line above the diagram.
   await panel(page).getByText('Caption', { exact: true }).click();
   await expect(panel(page).getByRole('textbox', { name: 'Caption text' })).toHaveValue('Release plan');
-  await panel(page).getByRole('textbox', { name: 'Caption text' }).fill('Q3 release');
-  await expect(status(page)).toHaveText(/^\d+ × \d+ PNG$/);
   await expect.poll(async () => Number(/× (\d+)/.exec((await status(page).textContent()) ?? '')?.[1])).toBeGreaterThan(height);
-  // The image follows typing after a short pause; until then Share offers
-  // the previous caption's image or none.
-  await expect.poll(async () => {
-    await shareButton(page).click({ force: true });
-    return (await shares(page)).at(-1)?.title;
-  }).toBe('Q3 release');
+  const count = (await shares(page)).length;
+  await shareButton(page).click();
+  await expect.poll(async () => (await shares(page)).length).toBe(count + 1);
+  expect((await shares(page)).at(-1)!.height).toBeGreaterThan(height);
+  expect((await shares(page)).at(-1)!.title).toBeUndefined();
+});
+
+test('Copy image and Download right after typing a caption use the typed text @share @download', async ({ page }) => {
+  await stubPlatform(page, { files: false });
+  await page.goto('/');
+  await fillEditor(editor(page), '---\ntitle: Release plan\n---\nflowchart LR\nPlan --> Ship');
+  await waitForPreview(page);
+  await openPanel(page);
+  await panel(page).getByText('Caption', { exact: true }).click();
+  const field = panel(page).getByRole('textbox', { name: 'Caption text' });
+  const copy = panel(page).getByRole('button', { name: 'Copy image' });
+  await expect(status(page)).toHaveText(/^\d+ × \d+ PNG$/);
+  await copy.click();
+  await expect.poll(async () => (await clipboard(page)).length).toBe(1);
+
+  // Within the 300 ms pause after typing: the typed caption is applied at once.
+  await field.fill('Q3 release');
+  await copy.click();
+  await expect.poll(async () => (await clipboard(page)).length).toBe(2);
+  // After the pause, the settled image is the same picture.
+  await page.waitForTimeout(500);
+  await expect(status(page)).toHaveText(/^\d+ × \d+ PNG$/);
+  await copy.click();
+  await expect.poll(async () => (await clipboard(page)).length).toBe(3);
+  const [old, typed, settled] = (await clipboard(page)).map((image) => image.hash);
+  expect(typed).not.toBe(old);
+  expect(typed).toBe(settled);
+
+  await field.fill('Q4 release');
+  const [download] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: 'Download PNG' }).click()]);
+  const bytes = await readFile((await download.path())!);
+  await page.waitForTimeout(500);
+  await copy.click();
+  await expect.poll(async () => (await clipboard(page)).length).toBe(4);
+  expect(createHash('sha256').update(bytes).digest('hex')).toBe((await clipboard(page))[3].hash);
+  expect((await clipboard(page))[3].hash).not.toBe(settled);
+});
+
+test('Escape while an input method composes keeps the panel and the caption @share', async ({ page }) => {
+  await stubPlatform(page, { files: true });
+  await page.goto('/');
+  await expectExportReady(page);
+  await openPanel(page);
+  await panel(page).getByText('Caption', { exact: true }).click();
+  const field = panel(page).getByRole('textbox', { name: 'Caption text' });
+  await field.fill('流程');
+  // Pinyin candidates are open: Escape cancels them, not the panel.
+  await field.dispatchEvent('compositionstart', { data: '' });
+  await page.keyboard.press('Escape');
+  await field.evaluate((input) => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })));
+  await expect(panel(page)).toBeVisible();
+  await expect(field).toHaveValue('流程');
+  await field.dispatchEvent('compositionend', { data: '' });
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test('if the panel cannot load, the app stays usable and Try again opens it @share', async ({ page }) => {
+  await stubPlatform(page, { files: true });
+  await page.goto('/');
+  await fillEditor(editor(page), 'flowchart TD\nKeep --> Draft');
+  await waitForPreview(page);
+  // The panel's chunk can't be fetched (offline, or an old tab after a deploy).
+  const block = (route: Route) => route.abort('internetdisconnected');
+  await page.route(/ShareImagePanel/, block);
+  await chooseExport(page, 'Share image…');
+  const failed = page.getByTestId('share-image-failed');
+  await expect(failed.getByRole('alert')).toHaveText(/Share image couldn't open\. Check your connection and try again\. Your diagram is safe\./);
+  await expect(panel(page)).toHaveCount(0);
+  // Not a blank page: the editor, preview and menu still work, and the draft is intact.
+  await expect(editor(page)).toHaveEditorText('flowchart TD\nKeep --> Draft');
+  await expect(page.getByTestId('diagram-image')).toBeVisible();
+  await openExportMenu(page);
+  await page.keyboard.press('Escape');
+
+  // A failed load is not remembered: Try again fetches it once it can.
+  await page.unroute(/ShareImagePanel/, block);
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(failed).toHaveCount(0);
 });
 
 test('a dismissed sheet does nothing; a refused one says so @share', async ({ page }) => {

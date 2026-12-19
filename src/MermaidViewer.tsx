@@ -1,6 +1,6 @@
-import { type FC, type MutableRefObject, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, type FC, type MutableRefObject, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls, useTransformContext } from 'react-zoom-pan-pinch';
-import { ZoomIn, ZoomOut, Maximize, Expand, Shrink, Workflow } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, Expand, Shrink, Workflow, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DiagramDocument } from './domain/document';
 import { HINT_AT, type PreviewState, type PreviewTiming } from './utils/preview';
@@ -19,10 +19,41 @@ import {
 } from './utils/zoom';
 
 // FC4.5: the Share image panel (layouts, compositing, share sheet) is a lazy
-// chunk. Fetched when the Export menu opens, so it is usually there by the click.
-const loadShareImagePanel = () => import('./components/ShareImagePanel');
-const ShareImagePanel = lazy(loadShareImagePanel);
+// chunk, fetched when the Export menu opens so it is usually there by the
+// click. Not React.lazy: a chunk that fails to load (offline before the
+// service worker is installed, or an old tab after a deploy) would throw to
+// the root and blank the app, and lazy remembers the failure. Like the other
+// loaders, a failure is forgotten so the next attempt fetches again.
+type ShareImagePanelModule = typeof import('./components/ShareImagePanel');
+let shareImagePanel: ShareImagePanelModule | null = null;
+let shareImageLoading: Promise<ShareImagePanelModule> | null = null;
+function loadShareImagePanel() {
+  shareImageLoading ??= import('./components/ShareImagePanel').then((module) => {
+    shareImagePanel = module;
+    return module;
+  }, (error: unknown) => {
+    shareImageLoading = null;
+    throw error;
+  });
+  return shareImageLoading;
+}
 const prefetchShareImagePanel = () => { void loadShareImagePanel().catch(() => {}); };
+
+/** FC4.5: an error inside the panel closes it with a message, not a blank app. */
+interface BoundaryProps { onError: () => void; children: ReactNode }
+class ShareImageBoundary extends Component<BoundaryProps, { failed: boolean }> {
+  declare props: Readonly<BoundaryProps>;
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 /** FC3.3: what the app's shortcuts can do with the mounted preview. */
 export interface PreviewControls {
@@ -102,7 +133,16 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   const viewportRef = useRef<HTMLDivElement>(null);
   const resizeTimerRef = useRef<number | null>(null);
   const { canExport, isExportingPng, download } = useDiagramExport(draft, preview, setActionStatus);
-  const [shareImageOpen, setShareImageOpen] = useState(false);
+  const [shareImage, setShareImage] = useState<'closed' | 'loading' | 'open' | 'failed'>('closed');
+  const openShareImage = useCallback(() => {
+    if (shareImagePanel) return setShareImage('open');
+    setShareImage('loading');
+    loadShareImagePanel().then(
+      () => setShareImage((state) => (state === 'loading' ? 'open' : state)),
+      () => setShareImage('failed'),
+    );
+  }, []);
+  const SharePanel = shareImage === 'open' ? shareImagePanel?.default : undefined;
 
   const errorLine = errorLineOf(error);
   const isSecurityError = error.startsWith('Security policy:');
@@ -373,6 +413,26 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
             </details>
           </section>
         ) : null}
+        {shareImage === 'loading' ? (
+          <div role="status" className="fc-pill pointer-events-auto text-xs text-muted-foreground shadow-lg shadow-foreground/8">
+            Opening Share image…
+          </div>
+        ) : null}
+        {shareImage === 'failed' ? (
+          <section
+            data-testid="share-image-failed"
+            aria-label="Share image"
+            className="pointer-events-auto flex w-full max-w-md items-center gap-2 self-end rounded-fc-lg border border-border/70 bg-background/95 py-2 pr-2 pl-3 text-xs shadow-lg"
+          >
+            <p role="alert" className="min-w-0 flex-1 text-foreground">
+              Share image couldn't open. Check your connection and try again. Your diagram is safe.
+            </p>
+            <Button size="sm" variant="outline" className="rounded-full" onClick={openShareImage}>Try again</Button>
+            <Button size="icon-xs" variant="ghost" aria-label="Dismiss" className="rounded-fc-full" onClick={() => setShareImage('closed')}>
+              <X />
+            </Button>
+          </section>
+        ) : null}
         {actionStatus ? (
           <div
             role="status"
@@ -476,15 +536,15 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
             onDownload={download}
             onCopyShareLink={onCopyShareLink}
             onShareLink={onShareLink}
-            onShareImage={() => setShareImageOpen(true)}
+            onShareImage={openShareImage}
             onOpen={prefetchShareImagePanel}
           />
         </div>
       </div>
-      {shareImageOpen ? (
-        <Suspense fallback={null}>
-          <ShareImagePanel doc={draft} preview={preview} paused={timing.paused} onClose={() => setShareImageOpen(false)} />
-        </Suspense>
+      {SharePanel ? (
+        <ShareImageBoundary onError={() => setShareImage('failed')}>
+          <SharePanel doc={draft} preview={preview} paused={timing.paused} onClose={() => setShareImage('closed')} />
+        </ShareImageBoundary>
       ) : null}
 
       <div

@@ -2,7 +2,7 @@ import type { ValidatedSvg } from '../../src/utils/mermaid-security';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { editCode, editConfig, fileDownloaded, openDocument } from '../../src/domain/document';
-import { checkPngSize, exportDiagram, PngSizeError, svgBlob } from '../../src/utils/diagram-export';
+import { checkPngSize, checkRasterText, exportDiagram, PngSizeError, svgBlob, type RasterText } from '../../src/utils/diagram-export';
 import { currentResult, type PreviewState } from '../../src/utils/preview';
 
 const doc = openDocument('graph TD\nA --> B');
@@ -52,3 +52,15 @@ test('SVG download and preview preserve UTF-8 bytes and MIME type', async () => 
   assert.equal(blob.type, 'image/svg+xml;charset=utf-8');
   assert.equal(await blob.text(), svg);
 });
+
+// FC4.5: callers pass text lines as data, never a canvas context; anything
+// that is not plain text with finite numbers and a #rrggbb color is refused.
+test('raster text lines are checked before anything is drawn', () => {
+  const line: RasterText = { text: 'Plan', x: 540, y: 104, maxWidth: 952, fontSize: 40, fontWeight: 600, color: '#1f2328', opacity: 1 };
+  checkRasterText(line);
+  for (const bad of [
+    { color: 'url(#x)' }, { color: 'red' }, { color: '#fff' }, { opacity: 2 }, { opacity: -0.1 }, { x: Number.NaN },
+    { fontSize: 0 }, { fontSize: 10_000 }, { maxWidth: 0 }, { text: 'x'.repeat(201) }, { fontWeight: 900 },
+  ]) assert.throws(() => checkRasterText({ ...line, ...bad } as RasterText), RangeError, JSON.stringify(bad));
+});
+

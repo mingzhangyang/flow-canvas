@@ -138,11 +138,23 @@ export function computeShareFrame({ width, height, layout, caption = false, mark
     // Baselines sit low in their bands, so the caption reads with the diagram.
     caption: caption ? { x: W / 2, y: padding + CAPTION_FONT * unit, maxWidth: textWidth, fontSize: CAPTION_FONT * unit } : null,
     mark: mark ? { x: W / 2, y: H - padding, maxWidth: textWidth, fontSize: MARK_FONT * unit } : null,
-    // Fixed layouts only: they are seen at their size in a feed. Original
-    // keeps the diagram's own size (at least), and people zoom into it.
-    tooSmall: option.size !== null && scale < READABLE_SCALE,
+    // Judged on pixels actually drawn: a fixed layout that shrinks the
+    // diagram, or an Original the pixel cap shrank (very wide diagrams).
+    tooSmall: s < READABLE_SCALE,
     capped: unit < 1,
   };
+}
+
+/**
+ * What the panel says when the text would be small, or null. Original is
+ * recommended only when it would actually be readable.
+ */
+export function smallTextAdvice(frame: Pick<ShareFrame, 'tooSmall'>, layout: ShareLayoutId, originalTooSmall: boolean): string | null {
+  if (!frame.tooSmall) return null;
+  if (layout !== 'original' && !originalTooSmall) {
+    return 'This diagram is large for this layout, so its text will be small. Original keeps it readable.';
+  }
+  return 'This diagram is very large, so its text will be small in any image. Download the SVG for a sharp copy you can zoom into.';
 }
 
 export interface ShareImageKeyParts {

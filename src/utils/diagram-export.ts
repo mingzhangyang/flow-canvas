@@ -25,9 +25,27 @@ export function checkPngSize(width: number, height: number) {
 const exportFileName = (format: ExportFormat) => `flowchart-${Date.now()}.${format}`;
 
 /**
+ * FC4.5: one line of text drawn on the canvas after the diagram (the Share
+ * image caption and mark). Plain data, not a callback: callers never get the
+ * 2D context, so nothing but validated SVG and these lines reaches a canvas.
+ */
+export interface RasterText {
+  text: string;
+  /** Center x and baseline y, canvas pixels. */
+  x: number;
+  y: number;
+  maxWidth: number;
+  fontSize: number;
+  fontWeight: 500 | 600;
+  /** #rrggbb */
+  color: string;
+  /** 0–1 */
+  opacity: number;
+}
+
+/**
  * FC4.5: where the diagram goes on a larger canvas (a social layout). The
- * canvas is still created and filled here, the only module that may; the
- * caller only computes the frame and draws its own text on top.
+ * canvas is still created and filled here, the only module that may.
  */
 export interface RasterFrame {
   width: number;
@@ -36,8 +54,40 @@ export interface RasterFrame {
   y: number;
   drawWidth: number;
   drawHeight: number;
-  /** Runs after the diagram is drawn, e.g. a caption with fillText. */
-  decorate?: (context: CanvasRenderingContext2D) => void;
+  text?: readonly RasterText[];
+}
+
+const TEXT_FONT = '"Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const TEXT_COLOR = /^#[0-9a-f]{6}$/i;
+const MAX_TEXT = 200;
+
+/** Rejects anything but finite numbers, a #rrggbb color and short text. */
+export function checkRasterText(line: RasterText) {
+  const numbers = [line.x, line.y, line.maxWidth, line.fontSize, line.opacity];
+  if (typeof line.text !== 'string' || line.text.length > MAX_TEXT || !numbers.every(Number.isFinite)
+    || line.maxWidth <= 0 || line.fontSize <= 0 || line.fontSize > 512 || line.opacity < 0 || line.opacity > 1
+    || (line.fontWeight !== 500 && line.fontWeight !== 600) || !TEXT_COLOR.test(line.color)) {
+    throw new RangeError('Invalid text line.');
+  }
+}
+
+function drawLines(context: CanvasRenderingContext2D, lines: readonly RasterText[]) {
+  context.textAlign = 'center';
+  context.textBaseline = 'alphabetic';
+  for (const line of lines) {
+    context.font = `${line.fontWeight} ${line.fontSize}px ${TEXT_FONT}`;
+    context.fillStyle = line.color;
+    context.globalAlpha = line.opacity;
+    // Too wide: cut with an ellipsis.
+    let text = line.text;
+    if (context.measureText(text).width > line.maxWidth) {
+      let end = text.length;
+      while (end > 1 && context.measureText(`${text.slice(0, end)}…`).width > line.maxWidth) end -= 1;
+      text = `${text.slice(0, end).trimEnd()}…`;
+    }
+    context.fillText(text, line.x, line.y);
+  }
+  context.globalAlpha = 1;
 }
 
 /**
@@ -47,6 +97,7 @@ export interface RasterFrame {
 export async function rasterizeSvg(svg: ValidatedSvg, signal: AbortSignal, ground: string | null, frame?: RasterFrame) {
   const { width, height } = frame ?? getSvgDimensions(svg);
   checkPngSize(width, height);
+  frame?.text?.forEach(checkRasterText);
   const image = new Image();
   const canvas = document.createElement('canvas');
   const url = URL.createObjectURL(svgBlob(svg));
@@ -71,7 +122,7 @@ export async function rasterizeSvg(svg: ValidatedSvg, signal: AbortSignal, groun
     if (frame) {
       context.imageSmoothingQuality = 'high';
       context.drawImage(image, frame.x, frame.y, frame.drawWidth, frame.drawHeight);
-      frame.decorate?.(context);
+      if (frame.text?.length) drawLines(context, frame.text);
     } else {
       context.drawImage(image, 0, 0, width, height);
     }

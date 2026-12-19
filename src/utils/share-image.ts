@@ -25,17 +25,19 @@ const outcomeOf = (error: unknown): ShareOutcome =>
   error instanceof DOMException && error.name === 'AbortError' ? 'cancelled' : 'unavailable';
 
 /**
- * Opens the share sheet with files. Deliberately not async: navigator.share
+ * Opens the share sheet with files only. No title or text: iOS targets differ
+ * in how they treat text next to a file (some save or post only the text),
+ * and that was not tried on devices (FC4.5 review). Deliberately not async: navigator.share
  * runs before anything else, inside the click that asked for it, because
  * Safari opens the sheet only with that user activation. A dismissed sheet
  * is 'cancelled'; a refusal (no activation, files the platform rejects) is
  * 'unavailable'.
  */
-export function shareFiles(files: File[], title: string): Promise<ShareOutcome> {
+export function shareFiles(files: File[]): Promise<ShareOutcome> {
   if (!canShareFiles(files)) return Promise.resolve('unavailable');
   let sharing: Promise<void>;
   try {
-    sharing = navigator.share({ files, title });
+    sharing = navigator.share({ files });
   } catch (error) {
     return Promise.resolve(outcomeOf(error));
   }

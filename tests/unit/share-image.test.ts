@@ -33,29 +33,30 @@ test('file sharing needs both share and canShare, and canShare must accept the f
   restore();
 });
 
-test('shareFiles calls navigator.share synchronously and reports the outcome', async () => {
+test('shareFiles calls navigator.share synchronously with only the files and reports the outcome', async () => {
   const calls: unknown[] = [];
   let synchronous = false;
   let restore = withNavigator({ canShare: () => true, share: (data: unknown) => { calls.push(data); return Promise.resolve(); } });
   const files = png();
-  const result = shareFiles(files, 'Plan');
+  const result = shareFiles(files);
   synchronous = calls.length === 1; // before any await
   assert.equal(await result, 'shared');
   assert.ok(synchronous, 'share ran inside the call, not after a microtask');
-  assert.deepEqual(calls, [{ files, title: 'Plan' }]);
+  // Only the files: no title or text (iOS targets differ in how they treat it).
+  assert.deepEqual(calls, [{ files }]);
   restore();
 
   restore = withNavigator({ canShare: () => true, share: () => Promise.reject(new DOMException('closed', 'AbortError')) });
-  assert.equal(await shareFiles(png(), 't'), 'cancelled');
+  assert.equal(await shareFiles(png()), 'cancelled');
   restore();
   restore = withNavigator({ canShare: () => true, share: () => Promise.reject(new DOMException('no gesture', 'NotAllowedError')) });
-  assert.equal(await shareFiles(png(), 't'), 'unavailable');
+  assert.equal(await shareFiles(png()), 'unavailable');
   restore();
   restore = withNavigator({ canShare: () => true, share: () => { throw new TypeError('sync failure'); } });
-  assert.equal(await shareFiles(png(), 't'), 'unavailable');
+  assert.equal(await shareFiles(png()), 'unavailable');
   restore();
   restore = withNavigator({ canShare: () => false, share: () => { throw new Error('must not be called'); } });
-  assert.equal(await shareFiles(png(), 't'), 'unavailable');
+  assert.equal(await shareFiles(png()), 'unavailable');
   restore();
 });
 

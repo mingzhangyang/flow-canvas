@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MAX_PIXELS, MAX_SIDE, MAX_UPSCALE, PADDING, SHARE_LAYOUTS, computeShareFrame, createLruCache, diagramTitle,
-  effectiveTransparent, inkFor, normalizeCaption, shareFileName, shareImageKey, type ShareLayoutId,
+  effectiveTransparent, inkFor, normalizeCaption, shareFileName, shareImageKey, smallTextAdvice, type ShareLayoutId,
 } from '../../src/utils/share-layout';
 
 const close = (actual: number, expected: number, message?: string) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message ?? ''} ${actual} ≠ ${expected}`);
@@ -87,12 +87,27 @@ test('the pixel cap keeps every image under 4096 px a side and 12 MP, scaling ev
   assert.equal(computeShareFrame({ width: 20000, height: 20000, layout: 'story' }).capped, false);
 });
 
-test('fixed layouts warn when the text would be drawn below half size; Original does not', () => {
+test('small text is judged on drawn pixels: fixed layouts that shrink, and an Original the cap shrank', () => {
   assert.equal(computeShareFrame({ width: 952, height: 400, layout: 'square' }).tooSmall, false);
   assert.equal(computeShareFrame({ width: 1904, height: 400, layout: 'square' }).tooSmall, false); // exactly ×0.5
   assert.equal(computeShareFrame({ width: 2400, height: 400, layout: 'square' }).tooSmall, true);
   assert.equal(computeShareFrame({ width: 600, height: 4000, layout: 'portrait-3-4' }).tooSmall, true);
-  assert.equal(computeShareFrame({ width: 9000, height: 600, layout: 'original' }).tooSmall, false);
+  // Original is at least full size, until the pixel cap halves a very wide diagram.
+  assert.equal(computeShareFrame({ width: 3000, height: 600, layout: 'original' }).tooSmall, false);
+  const wide = computeShareFrame({ width: 9000, height: 600, layout: 'original' });
+  assert.ok(wide.capped && wide.scale < 0.5);
+  assert.equal(wide.tooSmall, true);
+});
+
+test('the advice recommends Original only when Original would be readable', () => {
+  const ok = { tooSmall: false };
+  const small = { tooSmall: true };
+  assert.equal(smallTextAdvice(ok, 'square', true), null);
+  assert.match(smallTextAdvice(small, 'square', false)!, /Original keeps it readable/);
+  for (const advice of [smallTextAdvice(small, 'square', true), smallTextAdvice(small, 'original', true)]) {
+    assert.doesNotMatch(advice!, /Original/);
+    assert.match(advice!, /Download the SVG/);
+  }
 });
 
 test('bad sizes and unknown layouts are refused', () => {

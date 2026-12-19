@@ -64,6 +64,8 @@ const owned: Array<[string, RegExp, string[]]> = [
   // DOM-created anchors, download assignments and JSX `<a download>`.
   ['download anchor', /createElement\(\s*['"]a['"]\s*\)|\.download\s*=|<a\b[^>]*\sdownload\b/, ['utils/download.ts']],
   ['export canvas', /createElement\(\s*['"]canvas['"]\s*\)/, ['utils/diagram-export.ts']],
+  // FC4.5 review: no caller gets a 2D context, so nothing else can be drawn.
+  ['2D canvas context', /\bCanvasRenderingContext2D\b|\.getContext\(/, ['utils/diagram-export.ts']],
   ['Web Storage', /\b(?:localStorage|sessionStorage)\b/, ['utils/persistence.ts']],
   ['IndexedDB', /\bindexedDB\b/, ['utils/local-gallery.ts']],
   ['history writes', /history\.(?:pushState|replaceState)/, ['hooks/useWorkspaceController.ts']],
@@ -319,5 +321,16 @@ test('Share image is loaded only dynamically, by the viewer, and keeps its helpe
 test('the share layout maths stay free of React, DOM and I/O', () => {
   assert.deepEqual(graph.get('utils/share-layout.ts'), []);
   assert.doesNotMatch(code(files.get('utils/share-layout.ts')!), /from\s+['"]react|\bwindow\.|\bdocument\.|\bnavigator\b|\bfetch\(|localStorage/);
+});
+
+// FC4.5 review: the share panel hands the rasterizer plain data (a frame and
+// text lines), never a callback that could draw something else.
+test('the rasterizer frame and text lines are data only', () => {
+  const source = code(files.get('utils/diagram-export.ts')!);
+  for (const name of ['RasterFrame', 'RasterText']) {
+    const body = new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`).exec(source)?.[1];
+    assert.ok(body, name);
+    assert.doesNotMatch(body, /=>|\bFunction\b|\(\s*[\w]+\s*:/, `${name} has a function member`);
+  }
 });
 
