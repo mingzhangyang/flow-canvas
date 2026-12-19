@@ -6,6 +6,8 @@ Baseline `d7b4374` (FC4.2, PR #18).
 
 The viewer's bottom-right controls had two groups: four zoom icons, and three text buttons (Share, SVG, PNG). On phones the row wrapped to two lines. The text buttons are now one **Export** menu button (`src/components/ExportMenu.tsx`):
 
+> **Changed in [FC4.4](fc4.4-polish-zoom-pwa.md#2-interface-polish) (confirmed by the owner in the PR #20 review).** The controls are now one vertical pill in the corner; Export is an icon-only button (named and titled "Export") whose menu opens to the left of the pill, bottom-aligned; and a **Share…** item for the system share sheet appears above Copy link where the browser has one. The menu's items, keyboard behavior and export safety below are otherwise unchanged; the layout section describes the FC4.3 row.
+
 | Item | Role | Notes |
 |---|---|---|
 | Download SVG | `menuitem` | Disabled without a verified result for the current text. |
