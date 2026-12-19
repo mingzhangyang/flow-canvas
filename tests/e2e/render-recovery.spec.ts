@@ -93,6 +93,14 @@ test('saving an unchanged diagram preserves preview zoom, pan and export readine
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 45, y + 35, { steps: 5 });
+  // Hold still before releasing. react-zoom-pan-pinch measures velocity from
+  // the last mouse moves; releasing mid-motion starts an inertia animation
+  // driven by requestAnimationFrame. Under parallel load, headless WebKit can
+  // hold that frame back until the save repaints the page, so the view moved
+  // a few pixels after the "before" snapshot. A final move to the same point
+  // sets the velocity to zero, so no inertia runs.
+  await page.waitForTimeout(100);
+  await page.mouse.move(x + 45, y + 35);
   await page.mouse.up();
   await expect.poll(transform).not.toBe(zoomed);
   await page.waitForTimeout(400);
