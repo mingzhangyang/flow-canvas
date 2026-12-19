@@ -258,6 +258,14 @@ test('templates and the gallery page are imported only dynamically, each by one 
   }
 });
 
+// The shared lazy-chunk loader is plain promise logic; the React parts live in
+// components/ChunkRecovery.tsx. Owners pass their own import() thunk.
+test('the retryable chunk loader stays free of React, DOM and dynamic imports', () => {
+  const source = code(files.get('utils/retryable-import.ts')!);
+  assert.doesNotMatch(source, /from\s+['"]react|\bwindow\.|\bdocument\.|\bfetch\(|localStorage|\bimport\(/);
+  assert.deepEqual(graph.get('utils/retryable-import.ts'), []);
+});
+
 test('template data, gallery view helpers and the thumbnail service stay free of React and DOM globals', () => {
   for (const file of ['templates/library.ts', 'templates/loader.ts', 'domain/gallery-view.ts', 'utils/thumbnails.ts']) {
     assert.doesNotMatch(code(files.get(file)!), /from\s+['"]react|\bwindow\.|\bdocument\.|\bfetch\(|localStorage|indexedDB/, file);
