@@ -43,6 +43,7 @@ export default function App() {
     handleSaveFile,
     handleSaveAsFile,
     handleCopyShareLink,
+    handleShareLink,
     handleOpenTemplate, handleReuseDiagram, handleCodeChange, handleMermaidConfigChange, handleLoadFromLocalLibrary,
     handleSaveToLocalLibrary, handleLocalDiagramDeleted, handlePublishToGallery, isPublishingToGallery,
   } = useDocumentController(documentActions, feedback);
@@ -227,6 +228,7 @@ export default function App() {
         draft={draft}
         editorSync={editorSync}
         onCopyShareLink={handleCopyShareLink}
+        onShareLink={handleShareLink}
         shareStatus={shareStatus}
         viewStore={viewStore}
         onFocusCode={focusCode}

@@ -65,6 +65,8 @@ interface AppLayoutProps {
   draft: DiagramDocument;
   editorSync: EditorSync;
   onCopyShareLink: () => void;
+  /** FC4.4: the system share sheet with the share link. */
+  onShareLink: () => void;
   shareStatus: string;
   /** FC3.3: split width and preview zoom are restored from here. */
   viewStore: ViewStore;
@@ -81,6 +83,7 @@ export function AppLayout({
   draft,
   editorSync,
   onCopyShareLink,
+  onShareLink,
   shareStatus,
   viewStore,
   onFocusCode,
@@ -183,6 +186,7 @@ export function AppLayout({
       timing={render.timing}
       onRenderNow={render.renderNow}
       onCopyShareLink={onCopyShareLink}
+      onShareLink={onShareLink}
       shareStatus={shareStatus}
       viewStore={viewStore}
       controlsRef={controlsRef}

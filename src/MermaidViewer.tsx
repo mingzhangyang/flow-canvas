@@ -37,6 +37,7 @@ interface MermaidViewerProps {
   timing: PreviewTiming;
   onRenderNow: () => void;
   onCopyShareLink: () => void;
+  onShareLink: () => void;
   shareStatus: string;
   /** FC3.3: the zoom mode is read from and saved to the view state. */
   viewStore: ViewStore;
@@ -75,7 +76,7 @@ export function useZoomMode(viewStore: ViewStore) {
 type GestureLike = Event & { scale: number; clientX: number; clientY: number };
 
 const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode> }> = ({
-  draft, preview, timing, onRenderNow, onCopyShareLink, shareStatus, viewStore, controlsRef, fullscreen, onToggleFullscreen, zoom,
+  draft, preview, timing, onRenderNow, onCopyShareLink, onShareLink, shareStatus, viewStore, controlsRef, fullscreen, onToggleFullscreen, zoom,
 }) => {
   const renderRequested = timing.requested;
   const displayed = preview.phase === 'ready' ? preview.result
@@ -466,6 +467,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
             isExportingPng={isExportingPng}
             onDownload={download}
             onCopyShareLink={onCopyShareLink}
+            onShareLink={onShareLink}
           />
         </div>
       </div>

@@ -21,6 +21,9 @@ test.beforeEach(async ({ page }) => {
       value: { writeText: async (text: string) => { g.__copiedText = text; } },
       configurable: true,
     });
+    // FC4.4: no system share sheet unless a test adds one, so the item list
+    // is the same in every engine (WebKit and Windows Chrome have one).
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
   });
 });
 
@@ -128,6 +131,56 @@ test('choosing a download closes the menu, returns focus and downloads @download
   const [png] = await Promise.all([page.waitForEvent('download'), chooseExport(page, 'Download PNG')]);
   expect(png.suggestedFilename()).toMatch(/\.png$/);
   await expect(page.getByText('PNG export started', { exact: true })).toBeVisible();
+});
+
+// FC4.4: Share… opens the system share sheet where there is one.
+test('Share… hands the share link to the system share sheet, and copies it if the sheet is refused', async ({ page }) => {
+  await page.addInitScript(() => {
+    const g = window as typeof window & { __shared?: ShareData[]; __shareError?: string };
+    g.__shared = [];
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        if (!navigator.userActivation?.isActive) throw new DOMException('no gesture', 'NotAllowedError');
+        g.__shared!.push(data);
+        if (g.__shareError) throw new DOMException('refused', g.__shareError);
+      },
+    });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+  });
+  const shared = () => page.evaluate(() => (window as typeof window & { __shared?: ShareData[] }).__shared ?? []);
+  const copied = () => page.evaluate(() => (window as typeof window & { __copiedText?: string }).__copiedText);
+  const setError = (name: string) => page.evaluate((value) => {
+    (window as typeof window & { __shareError?: string }).__shareError = value;
+  }, name);
+
+  await page.goto('/');
+  await fillEditor(editor(page), 'graph TD\nShare --> Sheet');
+  await openExportMenu(page);
+  await expect(items(page)).toHaveText([/^Download SVG/, /^Download PNG/, /^Transparent background/, /^Share…/, /^Copy link/]);
+  await exportItem(page, 'Share…').click();
+  await expect(exportMenu(page)).toHaveCount(0);
+  await expect(exportTrigger(page)).toBeFocused();
+  await expect.poll(async () => (await shared()).length).toBe(1);
+  const [data] = await shared();
+  expect(data.title).toBe('untitled.mmd');
+  const state = new URL(data.url!).searchParams.get('state')!;
+  expect(JSON.parse(Buffer.from(state, 'base64url').toString('utf8')).code).toBe('graph TD\nShare --> Sheet');
+  expect(await copied()).toBe('');
+
+  // Dismissing the sheet does nothing else.
+  await setError('AbortError');
+  await chooseExport(page, 'Share…');
+  await expect.poll(async () => (await shared()).length).toBe(2);
+  await page.waitForTimeout(200);
+  expect(await copied()).toBe('');
+  await expect(page.getByText('Share link copied')).toHaveCount(0);
+
+  // A refused sheet falls back to copying the same link.
+  await setError('NotAllowedError');
+  await chooseExport(page, 'Share…');
+  await expect(page.getByText('Share link copied').first()).toBeVisible();
+  expect(await copied()).toBe(data.url);
 });
 
 test('Copy link from the menu and from its shortcut', async ({ page }) => {

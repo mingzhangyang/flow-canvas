@@ -1,4 +1,5 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
+import { shareLink } from '../utils/web-share';
 import { buildShareUrl } from '../utils/persistence';
 import { DEFAULT_DIAGRAM_FILE_NAME, type DiagramDocument } from '../domain/document';
 import { downloadBlob } from '../utils/download';
@@ -114,10 +115,10 @@ export function useEditorFileActions({
     return requestedName === null ? false : saveSnapshot(requestedName);
   };
 
-  const handleCopyShareLink = async () => {
+  const handleCopyShareLink = async (prebuilt?: string) => {
     const guard = captureEditor();
     const { code, mermaidConfig } = readDraft();
-    const url = buildShareUrl(code, mermaidConfig);
+    const url = prebuilt ?? buildShareUrl(code, mermaidConfig);
 
     try {
       if (navigator.clipboard?.writeText) {
@@ -134,6 +135,18 @@ export function useEditorFileActions({
     }
   };
 
+  // FC4.4: Share… opens the system share sheet with the same link Copy link
+  // copies. The link is built synchronously so the sheet opens inside the
+  // click. If the platform refuses, the link is copied instead.
+  const handleShareLink = async () => {
+    const guard = captureEditor();
+    const { code, mermaidConfig, currentFileName } = readDraft();
+    const url = buildShareUrl(code, mermaidConfig);
+    const outcome = await shareLink({ title: currentFileName || 'FlowCanvas diagram', url });
+    if (!guard.isCurrentNavigation() || !guard.isCurrentDocument()) return;
+    if (outcome === 'unavailable') await handleCopyShareLink(url);
+  };
+
   return {
     fileInputRef,
     shareStatus,
@@ -143,5 +156,6 @@ export function useEditorFileActions({
     handleSaveFile,
     handleSaveAsFile,
     handleCopyShareLink,
+    handleShareLink,
   };
 }

@@ -160,7 +160,10 @@ test('the viewer displays and delegates export without rendering or downloading 
 // result, validation, download) stays in useDiagramExport and the services it calls.
 test('the Export menu delegates export and is the one control for its preference', () => {
   const menu = 'components/ExportMenu.tsx';
-  assert.deepEqual(graph.get(menu), ['utils/diagram-export.ts', 'hooks/useExportSettings.ts']);
+  // FC4.4: web-share only answers whether to show Share…; sharing itself is
+  // the file actions' job, like Copy link.
+  assert.deepEqual(graph.get(menu), ['utils/web-share.ts', 'utils/diagram-export.ts', 'hooks/useExportSettings.ts']);
+  assert.deepEqual(code(files.get(menu)!).match(/^.*['"]\.\.\/utils\/web-share['"].*$/gm), ["import { canShareLink } from '../utils/web-share';"]);
   // The export service is imported for its type alone, which the bundle drops.
   const service = code(files.get(menu)!).match(/^.*['"]\.\.\/utils\/diagram-export['"].*$/gm);
   assert.deepEqual(service, ["import type { ExportFormat } from '../utils/diagram-export';"]);
