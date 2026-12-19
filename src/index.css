@@ -81,10 +81,12 @@
   }
 
   /* FC4.4: the chart's ground reads as a sheet on the canvas. */
+  /* A hairline, not a blurred shadow: the image sits in the zoomed layer,
+     and WebKit (Safari, and the CI engine) paints a blur on the CPU at the
+     zoomed size on every render. A 32 px blur here made the WebKit suite
+     run about 1.7× slower. */
   .fc-sheet-shadow {
-    box-shadow:
-      0 1px 2px color-mix(in oklch, var(--foreground) 8%, transparent),
-      0 12px 32px -12px color-mix(in oklch, var(--foreground) 22%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 10%, transparent);
   }
 
   /* FC4.4: phones in landscape and installed apps (viewport-fit=cover). */

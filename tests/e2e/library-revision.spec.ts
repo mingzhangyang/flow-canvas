@@ -65,22 +65,6 @@ async function openShared(page: Page) {
 // A source-only download must not discharge the settings when the full backing
 // revision was deleted or is no longer known to match this working copy.
 async function verifyLostSettingsStayDirty(page: Page) {
-  // TEMPORARY (FC4.4 CI diagnosis): what moves between frames in WebKit.
-  console.log('DIAG', JSON.stringify(await page.evaluate(async () => {
-    const all = [...document.querySelectorAll('body *')];
-    const rect = (e: Element) => { const r = e.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`; };
-    const name = (e: Element) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${String(e.getAttribute('class') ?? '').slice(0, 50)}[${(e.textContent ?? '').trim().slice(0, 30)}]`;
-    const moved = new Map<string, Set<string>>();
-    let before = all.map(rect);
-    for (let i = 0; i < 12; i++) {
-      await new Promise(requestAnimationFrame);
-      const now = all.map(rect);
-      now.forEach((r, j) => { if (r !== before[j]) { const k = name(all[j]); if (!moved.has(k)) moved.set(k, new Set([before[j]])); moved.get(k)!.add(r); } });
-      before = now;
-    }
-    const scrollers = all.filter((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => `${name(e)} ${e.scrollHeight}/${e.clientHeight}`);
-    return { moved: [...moved].slice(0, 15).map(([k, v]) => [k, [...v].slice(0, 4)]), scrollers, doc: [document.documentElement.scrollWidth, document.documentElement.clientWidth, document.documentElement.scrollHeight, document.documentElement.clientHeight] };
-  })));
   await page.getByRole('tab', { name: 'Editor' }).click();
   for (const shortcut of ['ControlOrMeta+KeyS', 'ControlOrMeta+Shift+KeyS']) {
     await Promise.all([page.waitForEvent('download'), page.keyboard.press(shortcut)]);
