@@ -465,12 +465,14 @@ export function EditorPanel({
 
       <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as EditorTab)} className="flex-grow flex flex-col min-h-0">
         <div className="relative z-10 flex items-center justify-between border-b border-border/60 bg-background/42 px-4 py-2 backdrop-blur-xl">
-          <TabsList className="h-9 gap-1 rounded-full border border-border/70 bg-muted/40 p-1 shadow-inner">
+          <TabsList className="h-9 shrink-0 gap-1 rounded-full border border-border/70 bg-muted/40 p-1 shadow-inner">
             <TabsTrigger value="code" className="h-7 rounded-full px-3 font-semibold data-active:bg-background/85 data-active:shadow-sm">Editor</TabsTrigger>
             <TabsTrigger value="config" className="h-7 rounded-full px-3 font-semibold text-muted-foreground data-active:bg-background/85 data-active:text-foreground data-active:shadow-sm">Config</TabsTrigger>
             <TabsTrigger value="local" className="h-7 rounded-full px-3 font-semibold text-muted-foreground data-active:bg-background/85 data-active:text-foreground data-active:shadow-sm">Local</TabsTrigger>
           </TabsList>
-          {galleryStatus ? <p className="text-[11px] text-muted-foreground">{galleryStatus}</p> : null}
+          {/* One line, so a long status cannot grow the tab bar and move the
+              tabs under the pointer; the full text stays in the tooltip. */}
+          {galleryStatus ? <p className="ml-3 min-w-0 truncate text-[11px] text-muted-foreground" title={galleryStatus}>{galleryStatus}</p> : null}
         </div>
 
         <TabsContent value="code" className="flex-grow m-0 p-0 h-full min-h-0">

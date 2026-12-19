@@ -7,10 +7,14 @@ const newer = 'flowchart TD\nA[Newer] --> C';
 const config = { theme: 'default', securityLevel: 'strict', fontFamily: 'inherit', htmlLabels: true };
 
 const editor = (page: Page) => page.getByRole('textbox', { name: 'Mermaid code editor' });
+// The editor (CodeMirror) is loaded lazily. After a navigation or reload in
+// WebKit under the dev server and parallel load, it can take longer than the
+// default 10 s expect timeout to appear.
+const LOAD_TIMEOUT = 30_000;
 const localTab = (page: Page) => page.getByRole('tab', { name: 'Local' });
 // FC3.3 restores the side tab on the next visit; these tests leave from Local.
 async function showEditor(page: Page) {
-  await expect(localTab(page)).toHaveAttribute('aria-selected', 'true');
+  await expect(localTab(page)).toHaveAttribute('aria-selected', 'true', { timeout: LOAD_TIMEOUT });
   await page.getByRole('tab', { name: 'Editor' }).click();
 }
 const item = (page: Page) => page.locator('article').filter({ has: page.getByRole('heading', { name: 'Revision test', exact: true }) });
@@ -36,6 +40,7 @@ const draft = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.get
 
 async function createLocal(page: Page, customSettings = false) {
   await page.goto('/');
+  await expect(editor(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
   await fillEditor(editor(page), original);
   if (customSettings) {
     await page.getByRole('tab', { name: 'Config' }).click();
@@ -57,7 +62,7 @@ async function openShared(page: Page) {
   const state = Buffer.from(JSON.stringify({ v: 2, code: 'graph TD\nS --> T', config })).toString('base64url');
   await page.goto('/?state=' + state);
   await showEditor(page);
-  await expect(editor(page)).toHaveEditorText('graph TD\nS --> T');
+  await expect(editor(page)).toHaveEditorText('graph TD\nS --> T', { timeout: LOAD_TIMEOUT });
   await localTab(page).click();
   await expect(item(page)).toBeVisible();
 }
@@ -70,7 +75,7 @@ async function verifyLostSettingsStayDirty(page: Page) {
     await Promise.all([page.waitForEvent('download'), page.keyboard.press(shortcut)]);
     await expect(page.getByText(/File contains code only/)).toBeVisible();
     await page.reload();
-    await expect(editor(page)).toHaveEditorText(original);
+    await expect(editor(page)).toHaveEditorText(original, { timeout: LOAD_TIMEOUT });
     await expect(page.getByText(/Unsaved changes/)).toBeVisible();
     expect(await draft(page)).toMatchObject({
       currentLocalDiagramId: null, localDiagramRevision: null,
@@ -85,6 +90,8 @@ async function verifyLostSettingsStayDirty(page: Page) {
 }
 
 test('deleting the current full library copy preserves settings dirtiness after downloads', { tag: '@download' }, async ({ page }) => {
+  // Two downloads and two reloads; in WebKit on CI this takes most of 60 s.
+  test.slow();
   await createLocal(page, true);
   expect(await draft(page)).toMatchObject({ isDirty: false, configDirty: false, mermaidConfig: { fontFamily: 'Georgia, serif' } });
   await item(page).getByRole('button', { name: 'Delete' }).click();
@@ -100,6 +107,9 @@ test('deleting the current full library copy preserves settings dirtiness after 
 
 for (const change of ['updated', 'deleted'] as const) {
   test('a returned local draft cannot overwrite a ' + change + ' library record', { tag: '@download' }, async ({ page }) => {
+    // Three navigations, two downloads and two reloads; in WebKit on CI a
+    // passing run takes 38-57 s, close to the 60 s limit.
+    test.slow();
     await createLocal(page, true);
     const before = await draft(page);
     expect(before).toMatchObject({ isDirty: false, configDirty: false, mermaidConfig: { fontFamily: 'Georgia, serif' } });
@@ -119,8 +129,12 @@ for (const change of ['updated', 'deleted'] as const) {
     await expect(editor(page)).toHaveEditorText(original);
     expect(await draft(page)).toEqual(before);
     await localTab(page).click();
+    const tabsBefore = await localTab(page).boundingBox();
     await page.getByRole('button', { name: 'Update Local', exact: true }).click();
     await expect(page.getByText(/Local diagram changed, was deleted, or has an unknown revision/)).toBeVisible();
+    // The long status stays on one line, so the tabs do not move under the
+    // pointer while it shows (they used to drop 9 px for 3.5 s).
+    expect((await localTab(page).boundingBox())?.y).toBe(tabsBefore?.y);
     await expect.poll(async () => (await draft(page)).currentLocalDiagramId).toBeNull();
     expect(await draft(page)).toMatchObject({ code: original, localDiagramRevision: null, isDirty: true, configDirty: true });
     await verifyLostSettingsStayDirty(page);
