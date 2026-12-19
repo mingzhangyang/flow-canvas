@@ -145,7 +145,7 @@ export default function ShareImagePanel({ doc, preview, paused, onClose }: Share
         text: textLines(frame, parts.caption, inkFor(source.ground)),
       });
       if (signal.aborted) return null;
-      const file = new File([blob], shareFileName(doc.currentFileName, layout), { type: 'image/png' });
+      const file = new File([blob], shareFileName(doc.currentFileName, layout, parts.caption !== null), { type: 'image/png' });
       const originalTooSmall = computeShareFrame({ ...size, layout: 'original' }).tooSmall;
       const image: ShareImage = {
         key: imageKey, blob, file, url: URL.createObjectURL(blob), width: frame.width, height: frame.height,

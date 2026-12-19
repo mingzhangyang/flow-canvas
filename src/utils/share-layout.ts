@@ -241,9 +241,12 @@ export function normalizeCaption(text: string) {
   return text.replace(/\s+/g, ' ').trim().slice(0, MAX_CAPTION);
 }
 
-/** e.g. "release-plan-3x4.png"; "flowcanvas-diagram-original.png" when untitled. */
-export function shareFileName(fileName: string, layout: ShareLayoutId) {
-  const base = fileName.replace(/\.(?:mmd|mermaid|txt)$/i, '')
+/** e.g. "release-plan-3x4.png" with a caption; "flowcanvas-diagram-3x4.png" without one or when untitled. */
+export function shareFileName(fileName: string, layout: ShareLayoutId, withName: boolean) {
+  // Owner decision (PR #22): the document's name goes into the file only
+  // when the caption puts a title on the image. Otherwise a generic name, so
+  // a private file name (a client, a code name) doesn't leave with the image.
+  const base = !withName ? '' : fileName.replace(/\.(?:mmd|mermaid|txt)$/i, '')
     .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   const suffix = { original: 'original', 'portrait-3-4': '3x4', 'portrait-4-5': '4x5', square: '1x1', story: '9x16' }[layout];
   return `${!base || base === 'untitled' ? 'flowcanvas-diagram' : base}-${suffix}.png`;

@@ -341,6 +341,34 @@ test('Share waits for the image: before it is ready it says so and calls nothing
   await expect.poll(async () => (await shares(page)).length).toBe(1);
 });
 
+test('the file carries the document name only when the caption is on @share @download', async ({ page }) => {
+  await stubPlatform(page, { files: true });
+  await page.goto('/');
+  await expectExportReady(page);
+  await page.locator('input[type=file]').setInputFiles({ name: 'client-roadmap.mmd', mimeType: 'text/plain', buffer: Buffer.from('flowchart LR\nPlan --> Ship') });
+  await expect(page.getByText(/client-roadmap\.mmd/).first()).toBeVisible();
+  await waitForPreview(page);
+  await openPanel(page);
+  await panel(page).getByRole('radio', { name: /^3:4,/ }).check();
+  await expect(status(page)).toHaveText('1080 × 1440 PNG');
+
+  // Caption off: a generic name, so a private file name doesn't travel with the image.
+  await shareButton(page).click();
+  await expect.poll(async () => (await shares(page)).at(-1)?.name).toBe('flowcanvas-diagram-3x4.png');
+  const [generic] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: 'Download PNG' }).click()]);
+  expect(generic.suggestedFilename()).toBe('flowcanvas-diagram-3x4.png');
+
+  // Caption on: the title is on the image anyway, so the name may follow it.
+  await panel(page).getByText('Caption', { exact: true }).click();
+  await expect(panel(page).getByRole('textbox', { name: 'Caption text' })).toHaveValue('Client roadmap');
+  await expect.poll(async () => {
+    await shareButton(page).click({ force: true });
+    return (await shares(page)).at(-1)?.name;
+  }).toBe('client-roadmap-3x4.png');
+  const [named] = await Promise.all([page.waitForEvent('download'), panel(page).getByRole('button', { name: 'Download PNG' }).click()]);
+  expect(named.suggestedFilename()).toBe('client-roadmap-3x4.png');
+});
+
 test('without file sharing: no Share button; Copy image and Download PNG work @share @download', async ({ page }) => {
   await stubPlatform(page, { files: false });
   await page.goto('/');

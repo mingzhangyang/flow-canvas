@@ -161,11 +161,15 @@ test('caption text: front-matter title, else the file name, else nothing', () =>
 });
 
 test('file names carry the layout and stay safe', () => {
-  assert.equal(shareFileName('release-plan.mmd', 'portrait-3-4'), 'release-plan-3x4.png');
-  assert.equal(shareFileName('untitled.mmd', 'original'), 'flowcanvas-diagram-original.png');
-  assert.equal(shareFileName('My Plan (final).mermaid', 'story'), 'my-plan-final-9x16.png');
-  assert.equal(shareFileName('../../etc/passwd', 'square'), 'etc-passwd-1x1.png');
-  assert.equal(shareFileName('流程图.mmd', 'portrait-4-5'), '流程图-4x5.png');
+  // With the caption on, the document's name is used.
+  assert.equal(shareFileName('release-plan.mmd', 'portrait-3-4', true), 'release-plan-3x4.png');
+  assert.equal(shareFileName('untitled.mmd', 'original', true), 'flowcanvas-diagram-original.png');
+  assert.equal(shareFileName('My Plan (final).mermaid', 'story', true), 'my-plan-final-9x16.png');
+  assert.equal(shareFileName('../../etc/passwd', 'square', true), 'etc-passwd-1x1.png');
+  assert.equal(shareFileName('流程图.mmd', 'portrait-4-5', true), '流程图-4x5.png');
+  // With it off, a generic name that keeps the layout.
+  assert.equal(shareFileName('client-roadmap.mmd', 'portrait-3-4', false), 'flowcanvas-diagram-3x4.png');
+  assert.equal(shareFileName('流程图.mmd', 'story', false), 'flowcanvas-diagram-9x16.png');
 });
 
 test('caption ink contrasts with the ground', () => {
