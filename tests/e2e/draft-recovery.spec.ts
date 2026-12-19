@@ -154,7 +154,7 @@ test('recovers filename, code, config, dirty status and intentionally empty new 
   expect(JSON.parse(before!).isDirty).toBe(true);
   await page.reload();
   await expect(editor(page)).toHaveEditorText(editedCode);
-  await expect(page.getByText('research.mmd - Unsaved changes')).toBeVisible();
+  await expect(page.getByText('research.mmd · Unsaved changes')).toBeVisible();
   await page.getByRole('tab', { name: 'Config' }).click();
   await expect(page.locator('#font-family')).toHaveValue('Georgia, serif');
   await page.getByRole('tab', { name: 'Editor' }).click();
@@ -181,7 +181,7 @@ test('a recovered local library identity and timestamp survive reload', async ({
   await expect(page.getByRole('tab', { name: 'Local' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Editor' }).click();
   await expect(editor(page)).toHaveEditorText(localCode);
-  await expect(page.getByText(/research-library\.mmd - Saved/)).toBeVisible();
+  await expect(page.getByText(/research-library\.mmd · Saved/)).toBeVisible();
   await expect.poll(() => localRaw(page)).toBe(JSON.stringify(before));
 });
 

@@ -71,7 +71,7 @@ test('after one visit the app opens and renders offline, including lazy diagram 
 test('API and gallery responses are never cached or served by the service worker', async ({ page, context }) => {
   await controlled(page);
   let apiHits = 0;
-  await page.route('**/api/gallery**', async (route) => {
+  await page.route('**/api/gallery?*', async (route) => {
     apiHits += 1;
     const item = {
       id: 'live-1', title: `Live ${apiHits}`, description: '', tags: [], previewCode: 'flowchart TD',
@@ -97,7 +97,7 @@ test('API and gallery responses are never cached or served by the service worker
 
   // Offline, the gallery page opens but its data request fails instead of
   // showing an old list.
-  await page.unroute('**/api/gallery**');
+  await page.unroute('**/api/gallery?*');
   await goOffline(context);
   try {
     const failed = page.waitForEvent('requestfailed', (request) => request.url().includes('/api/gallery'));

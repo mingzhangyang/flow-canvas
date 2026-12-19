@@ -19,7 +19,7 @@ interface ExportMenuProps {
 }
 
 const itemClass = [
-  'group/item flex w-full select-none items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm outline-none transition-colors',
+  'group/item flex w-full select-none items-center gap-3 rounded-fc-md px-3 py-2 text-left text-sm outline-none transition-colors',
   'min-h-10 pointer-coarse:min-h-12',
   'hover:bg-primary/8 focus-visible:bg-primary/10 focus:bg-primary/10',
   'aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent',
@@ -165,7 +165,7 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
         title="Export"
         onClick={() => (open ? close(false) : show('first'))}
         onKeyDown={onTriggerKeyDown}
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-2xl px-3 max-[22.5rem]:px-2.5 text-sm font-medium whitespace-nowrap text-primary outline-none transition-colors select-none hover:bg-primary/14 focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-primary/14 pointer-coarse:h-10 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-fc-full px-3 max-[22.5rem]:px-2.5 text-sm font-medium whitespace-nowrap text-primary outline-none transition-colors select-none hover:bg-primary/14 focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-primary/14 pointer-coarse:h-10 [&_svg]:pointer-events-none [&_svg]:shrink-0"
       >
         {isExportingPng ? (
           <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -187,7 +187,7 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
           data-menu-open=""
           onKeyDown={onMenuKeyDown}
           style={{ maxHeight: room?.height ?? MENU_MAX, maxWidth: room?.width }}
-          className="absolute animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none right-0 bottom-full z-30 mb-3 w-[min(17.5rem,calc(100vw-1.5rem))] origin-bottom-right overflow-y-auto overscroll-contain rounded-3xl border border-border/70 bg-background bg-[linear-gradient(var(--popover),var(--popover))] p-1.5 text-popover-foreground shadow-2xl shadow-foreground/18 ring-1 ring-foreground/8"
+          className="absolute animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none right-0 bottom-full z-30 mb-3 w-[min(17.5rem,calc(100vw-1.5rem))] origin-bottom-right overflow-y-auto overscroll-contain rounded-fc-lg border border-border/70 bg-background bg-[linear-gradient(var(--popover),var(--popover))] p-1.5 text-popover-foreground shadow-2xl shadow-foreground/18 ring-1 ring-foreground/8"
         >
           <button
             type="button"

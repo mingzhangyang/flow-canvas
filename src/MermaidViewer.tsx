@@ -1,6 +1,6 @@
 import { type FC, type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls, useTransformContext } from 'react-zoom-pan-pinch';
-import { ZoomIn, ZoomOut, Maximize, Expand, Shrink } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, Expand, Shrink, Workflow } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DiagramDocument } from './domain/document';
 import { HINT_AT, type PreviewState, type PreviewTiming } from './utils/preview';
@@ -12,6 +12,7 @@ import { ZOOM_MAX, ZOOM_MIN } from './domain/view-state';
 import { chartGround } from './config/mermaid-config';
 import { ExportMenu } from './components/ExportMenu';
 import { useReducedMotion } from './hooks/useReducedMotion';
+import { errorLineOf } from './editor/error-line';
 import {
   ZOOM_MOTION, clampScale, stepScale, wheelZoomFactor, zoomAroundPoint, zoomDuration, type ViewTransform,
 } from './utils/zoom';
@@ -48,7 +49,7 @@ const RENDER_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta+Enter' : '
 
 const RESIZE_FIT_DEBOUNCE_MS = 120;
 const roundScale = (scale: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(scale * 1000) / 1000));
-const controlClass = 'rounded-2xl text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm pointer-coarse:size-10 max-[22.5rem]:pointer-coarse:size-9';
+const controlClass = 'rounded-fc-full text-muted-foreground hover:bg-background/88 hover:text-foreground hover:shadow-sm pointer-coarse:size-10 max-[22.5rem]:pointer-coarse:size-9';
 
 /** FC3.3: user gestures that make the zoom manual. */
 export function useZoomMode(viewStore: ViewStore) {
@@ -89,7 +90,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   const resizeTimerRef = useRef<number | null>(null);
   const { canExport, isExportingPng, download } = useDiagramExport(draft, preview, setActionStatus);
 
-  const errorLine = error.match(/\bline\s+(\d+)\b/i)?.[1];
+  const errorLine = errorLineOf(error);
   const isSecurityError = error.startsWith('Security policy:');
   const [image, setImage] = useState<{ source: string; url: string; width: number; height: number } | null>(null);
 
@@ -312,12 +313,12 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
 
   return (
     <>
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-end gap-2 sm:inset-x-5 sm:bottom-5">
+      <div className="pointer-events-none absolute inset-x-[max(0.75rem,var(--fc-safe-x,0px))] bottom-[max(0.75rem,var(--fc-safe-bottom,0px))] z-20 flex flex-col items-end gap-2 sm:inset-x-[max(1.25rem,var(--fc-safe-x,0px))] sm:bottom-[max(1.25rem,var(--fc-safe-bottom,0px))]">
         {error ? (
           <section
             data-testid="preview-error"
             aria-label="Diagram error"
-            className="pointer-events-auto max-h-[min(34dvh,12rem)] w-full max-w-xl self-center overflow-y-auto overscroll-contain rounded-xl border border-destructive/35 bg-background/95 p-3 text-xs text-destructive shadow-lg"
+            className="pointer-events-auto max-h-[min(34dvh,12rem)] w-full max-w-xl self-center overflow-y-auto overscroll-contain rounded-fc-lg border border-destructive/35 bg-background/95 p-3 text-xs text-destructive shadow-lg"
           >
             <div role="alert">
               <p className="font-semibold">{isSecurityError ? 'Rendering blocked for safety' : 'Syntax error'}{errorLine ? ` · Line ${errorLine}` : ''}</p>
@@ -351,7 +352,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
           <section
             data-testid="preview-paused"
             aria-label="Live preview paused"
-            className="pointer-events-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 self-center rounded-xl border border-border/70 bg-background/95 px-3 py-2 text-xs shadow-lg"
+            className="pointer-events-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 self-center rounded-fc-lg border border-border/70 bg-background/95 px-3 py-2 text-xs shadow-lg"
           >
             <p role="status" className="min-w-0 flex-1 text-muted-foreground">
               <span className="font-semibold text-foreground">Live preview paused.</span>{' '}
@@ -371,10 +372,10 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
         ) : null}
 
         <div
-          className="pointer-events-auto flex max-w-full flex-nowrap justify-end items-center gap-1.5 sm:gap-2 rounded-[1.75rem] border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
+          className="pointer-events-auto flex max-w-full flex-nowrap justify-end items-center gap-1.5 sm:gap-2 rounded-fc-full border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
           aria-label="Viewer controls"
         >
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 rounded-[1.35rem] bg-muted/42 p-1 shadow-inner">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 rounded-fc-full bg-muted/42 p-1 shadow-inner">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -422,7 +423,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
             </Button>
           </div>
 
-          <div className="flex shrink-0 items-center rounded-[1.35rem] bg-primary/8 p-1 shadow-inner">
+          <div className="flex shrink-0 items-center rounded-fc-full bg-primary/8 p-1 shadow-inner">
             <ExportMenu
               canExport={canExport}
               isExportingPng={isExportingPng}
@@ -458,20 +459,30 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
                   height={currentImage.height}
                   alt="Mermaid diagram preview"
                   draggable={false}
-                  className="block max-w-none"
+                  className="fc-sheet-shadow block max-w-none"
                   style={{ backgroundColor: ground }}
                   data-ground={ground}
                   onError={() => setActionStatus('Preview image failed to load')}
                 />
               </div>
-            ) : svgCode || error ? null : (
-              <div className="fc-surface-soft fc-brand-wash m-auto flex w-full max-w-md flex-col items-center justify-center gap-1.5 border-dashed p-6 text-center text-muted-foreground">
-                  <p className="text-sm font-semibold text-foreground">Ready to render</p>
-                  <p className="text-xs">Type your Mermaid syntax to generate a diagram.</p>
-              </div>
-            )}
+            ) : null}
         </TransformComponent>
       </div>
+      {/* FC4.4: the empty state sits outside the zoomable layer, centered in
+          the pane, so zoom and pan never move or scale it. */}
+      {!currentImage && !svgCode && !error ? (
+        <div data-testid="preview-empty" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
+          <div className="flex max-w-xs flex-col items-center gap-2 text-center">
+            <span aria-hidden="true" className="mb-1 flex size-11 items-center justify-center rounded-fc-lg border border-border/70 bg-background/80 text-primary shadow-sm">
+              <Workflow className="size-5" />
+            </span>
+            <p className="text-sm font-semibold text-foreground">Ready to render</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Write Mermaid in the editor, or open a template from the menu. The preview updates as you type.
+            </p>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 };
@@ -499,7 +510,7 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
 
   return (
     <div data-export-menu-bounds="" className="relative flex h-full w-full flex-col overflow-hidden bg-dot-pattern">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_28%_18%,color-mix(in_oklch,var(--primary)_16%,transparent),transparent_26rem),radial-gradient(circle_at_82%_72%,color-mix(in_oklch,var(--accent)_18%,transparent),transparent_24rem)] opacity-80" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_28%_18%,color-mix(in_oklch,var(--primary)_16%,transparent),transparent_26rem),radial-gradient(circle_at_82%_72%,color-mix(in_oklch,var(--accent)_18%,transparent),transparent_24rem)] opacity-50" />
       <div 
          data-testid="preview-progress"
          className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center text-muted-foreground ${isLarge ? '' : 'transition-opacity duration-300'} ${isGenerating ? 'opacity-100' : 'opacity-0'}`}

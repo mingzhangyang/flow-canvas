@@ -82,7 +82,7 @@ export function DiagramThumbnail({ source }: { source: ThumbnailSource | null })
     <div
       ref={frameRef}
       data-thumbnail={state}
-      className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border/60"
+      className="relative aspect-[16/10] w-full overflow-hidden rounded-fc-sm border border-border/60"
       style={{ backgroundColor: state === 'ready' || state === 'pending' ? chartGround(theme) : undefined }}
     >
       {state === 'ready' ? (

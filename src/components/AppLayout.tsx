@@ -9,6 +9,7 @@ import { viewShortcut, type ShortcutTarget } from '../utils/view-shortcuts';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { MermaidViewer, type PreviewControls } from '../MermaidViewer';
 import { MobileTopBar, type MobileView } from './MobileTopBar';
+import { errorLine, errorLineOf } from '../editor/error-line';
 
 const DESKTOP_QUERY = '(min-width: 48rem)';
 
@@ -91,6 +92,10 @@ export function AppLayout({
   const render = useMermaidRender(draft, editorSync);
   const preview = holdWhileEditing(render.preview, editing);
   const [fullscreen, setFullscreen] = useState(false);
+  // FC4.4: the editor marks the line a syntax error names.
+  const failedAt = preview.phase === 'failed' ? errorLineOf(preview.error) : null;
+  useEffect(() => { errorLine.set(failedAt); }, [failedAt]);
+  useEffect(() => () => errorLine.set(null), []);
   const controlsRef = useRef<PreviewControls | null>(null);
   // Whether this page asked the browser for full screen, so leaving the
   // browser's full screen (its own Escape) also leaves the app's.
@@ -188,7 +193,9 @@ export function AppLayout({
 
   if (fullscreen) {
     return (
-      <div className="fixed inset-0 z-50 flex bg-background" data-testid="fullscreen-preview">
+      // FC4.4: full screen runs edge to edge; the controls keep clear of the
+      // home indicator and rounded corners through these variables.
+      <div className="fixed inset-0 z-50 flex bg-background [--fc-safe-bottom:env(safe-area-inset-bottom)] [--fc-safe-x:max(env(safe-area-inset-left),env(safe-area-inset-right))]" data-testid="fullscreen-preview">
         <div className="relative h-full w-full min-h-0 overflow-hidden">{viewer}</div>
       </div>
     );
@@ -207,7 +214,7 @@ export function AppLayout({
       />
 
       {draftNotice}
-      <div className="relative z-10 flex min-h-0 flex-grow overflow-hidden p-2 md:p-3">
+      <div className="relative z-10 flex min-h-0 flex-grow overflow-hidden p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] md:p-3">
         {isDesktop ? (
           <div className="flex w-full h-full">
             {/* Sizes as strings are percentages; numbers would be pixels. */}
@@ -221,7 +228,7 @@ export function AppLayout({
               <ResizablePanel id="editor" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} className="fc-surface flex flex-col z-10 overflow-hidden">
                 {editorPanel}
               </ResizablePanel>
-              <ResizableHandle className="mx-2 rounded-full bg-transparent transition-colors hover:bg-primary/15" withHandle />
+              <ResizableHandle className="mx-2 rounded-fc-full bg-transparent transition-colors duration-[var(--fc-motion-fast)] hover:bg-primary/15" withHandle />
               <ResizablePanel id="preview" minSize={`${100 - SPLIT_MAX}%`} className="fc-surface relative min-h-0 overflow-hidden">
                 {viewer}
               </ResizablePanel>

@@ -1,8 +1,9 @@
 // The only module that loads CodeMirror at runtime. components/CodeEditor.tsx
 // reaches it through a dynamic import so the editor stays out of the entry chunk.
-import { Annotation, EditorSelection, EditorState, type Extension, type StateEffect } from '@codemirror/state';
+import { Annotation, EditorSelection, EditorState, RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
 import {
-  EditorView, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, placeholder,
+  Decoration, EditorView, GutterMarker, gutterLineClass, highlightActiveLineGutter, highlightSpecialChars, keymap,
+  lineNumbers, placeholder, type DecorationSet,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, undo } from '@codemirror/commands';
 import { bracketMatching, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
@@ -47,11 +48,41 @@ export interface MermaidEditor {
   undo(): void;
   redo(): void;
   focus(): void;
+  /** FC4.4: marks the line a preview error names (1-based), or clears it. */
+  markErrorLine(line: number | null): void;
   snapshot(): EditorSnapshot;
   destroy(): void;
 }
 
 const mermaid = StreamLanguage.define(mermaidStreamParser);
+
+// FC4.4: the error line. A line decoration and a gutter class, both mapped
+// through edits until the next render replaces or clears them.
+const setErrorLine = StateEffect.define<number | null>();
+const errorLineDecoration = Decoration.line({ class: 'cm-fc-error-line' });
+const errorGutter = new class extends GutterMarker { elementClass = 'cm-fc-error-gutter'; }();
+const errorLineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, tr) {
+    let next = value.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (!effect.is(setErrorLine)) continue;
+      const line = effect.value;
+      next = line !== null && line <= tr.state.doc.lines
+        ? Decoration.set([errorLineDecoration.range(tr.state.doc.line(line).from)])
+        : Decoration.none;
+    }
+    return next;
+  },
+  provide: (field) => [
+    EditorView.decorations.from(field),
+    gutterLineClass.from(field, (set) => {
+      const markers: ReturnType<GutterMarker['range']>[] = [];
+      set.between(0, Number.MAX_SAFE_INTEGER, (from) => { markers.push(errorGutter.range(from)); });
+      return RangeSet.of(markers);
+    }),
+  ],
+});
 // Marks text the app pushed in, which must not echo back as an edit.
 const external = Annotation.define<boolean>();
 
@@ -127,6 +158,7 @@ function extensions(options: MermaidEditorOptions): Extension[] {
       }
     }),
     EditorView.domEventHandlers({ blur: () => { options.onBlur(); } }),
+    errorLineField,
     theme,
   ];
 }
@@ -164,6 +196,7 @@ export function createMermaidEditor(options: MermaidEditorOptions): MermaidEdito
     undo: () => { undo(view); },
     redo: () => { redo(view); },
     focus: () => view.focus(),
+    markErrorLine: (line) => { view.dispatch({ effects: setErrorLine.of(line) }); },
     snapshot: () => ({ state: view.state.toJSON({ history: historyField }), scroll: view.scrollSnapshot() }),
     destroy: () => view.destroy(),
   };

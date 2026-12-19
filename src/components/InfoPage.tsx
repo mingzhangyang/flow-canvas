@@ -235,7 +235,7 @@ export function InfoPage({ kind, isDark, onToggleTheme, onNavigate }: InfoPagePr
       <header className="sticky top-0 z-20 border-b border-border/60 bg-background/72 backdrop-blur-xl supports-[backdrop-filter]:bg-background/58">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => onNavigate('/')}>
-            <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-xl border border-primary/25 object-cover shadow-md shadow-primary/15" />
+            <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-fc-md border border-primary/25 object-cover shadow-md shadow-primary/15" />
             <div className="min-w-0">
               <p className="bg-gradient-to-r from-foreground to-primary bg-clip-text text-sm font-semibold tracking-tight text-transparent">FlowCanvas</p>
               <p className="truncate text-xs text-muted-foreground">{page.eyebrow}</p>
@@ -264,10 +264,10 @@ export function InfoPage({ kind, isDark, onToggleTheme, onNavigate }: InfoPagePr
 
         <div className="grid gap-4 lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start">
           <nav className="fc-surface-soft sticky top-24 hidden p-3 text-sm lg:block" aria-label="Information pages">
-            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-primary/8" onClick={() => onNavigate('/about')}>About</button>
-            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-primary/8" onClick={() => onNavigate('/privacy')}>Privacy</button>
-            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-primary/8" onClick={() => onNavigate('/terms')}>Terms</button>
-            <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-primary/8" onClick={() => onNavigate('/gallery')}>Gallery</button>
+            <button type="button" className="block w-full rounded-fc-md px-3 py-2 text-left hover:bg-primary/8" onClick={() => onNavigate('/about')}>About</button>
+            <button type="button" className="block w-full rounded-fc-md px-3 py-2 text-left hover:bg-primary/8" onClick={() => onNavigate('/privacy')}>Privacy</button>
+            <button type="button" className="block w-full rounded-fc-md px-3 py-2 text-left hover:bg-primary/8" onClick={() => onNavigate('/terms')}>Terms</button>
+            <button type="button" className="block w-full rounded-fc-md px-3 py-2 text-left hover:bg-primary/8" onClick={() => onNavigate('/gallery')}>Gallery</button>
           </nav>
 
           <div className="space-y-4">
@@ -287,7 +287,7 @@ export function InfoPage({ kind, isDark, onToggleTheme, onNavigate }: InfoPagePr
         <div className="mx-auto grid max-w-5xl gap-5 px-4 py-6 sm:px-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
           <div>
             <div className="flex items-center gap-3">
-              <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 rounded-md border border-primary/20 object-cover" />
+              <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 rounded-fc-sm border border-primary/20 object-cover" />
               <div>
                 <p className="text-sm font-semibold tracking-tight">FlowCanvas</p>
                 <p className="text-xs text-muted-foreground">Mermaid editing, local diagrams, and public sharing.</p>

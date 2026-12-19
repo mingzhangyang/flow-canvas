@@ -1,5 +1,22 @@
 @import "tailwindcss";
 
+/* FC4.4: interface tokens (proposed in FC4.1, settled here; see
+   docs/fc4.4-polish-zoom-pwa.md). Radius utilities: rounded-fc-sm … rounded-fc-full. */
+@theme {
+  --radius-fc-sm: 6px;   /* chips' small cousins: kbd, swatches, badges, inner frames */
+  --radius-fc-md: 10px;  /* buttons, inputs, selects, menu items, list rows */
+  --radius-fc-lg: 16px;  /* cards, panels, popovers, toasts */
+  --radius-fc-xl: 24px;  /* sheets and dialogs */
+  --radius-fc-full: 9999px; /* pills, tags, round icon buttons, floating toolbars */
+}
+
+:root {
+  --fc-motion-fast: 120ms; /* hover, press, small state changes */
+  --fc-motion-base: 200ms; /* menus, popovers, tabs, zoom steps */
+  --fc-motion-slow: 320ms; /* sheets, panels, full-screen changes */
+  --fc-ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* ease-out */
+}
+
 @layer utilities {
   .bg-dot-pattern {
     background-image: radial-gradient(circle at 1px 1px, color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 0);
@@ -7,7 +24,7 @@
   }
 
   .fc-surface {
-    @apply rounded-2xl border bg-card/82 shadow-lg backdrop-blur-xl;
+    @apply rounded-fc-lg border bg-card/82 shadow-lg backdrop-blur-xl;
     border-color: color-mix(in oklch, var(--border) 72%, transparent);
     box-shadow:
       0 18px 55px color-mix(in oklch, var(--foreground) 10%, transparent),
@@ -15,7 +32,7 @@
   }
 
   .fc-surface-soft {
-    @apply rounded-2xl border bg-muted/45 shadow-md backdrop-blur-xl;
+    @apply rounded-fc-lg border bg-muted/45 shadow-md backdrop-blur-xl;
     border-color: color-mix(in oklch, var(--border) 68%, transparent);
   }
 
@@ -29,7 +46,7 @@
   }
 
   .fc-control-block {
-    @apply rounded-xl border p-3;
+    @apply rounded-fc-md border p-3;
     background-image: linear-gradient(
       90deg,
       color-mix(in oklch, var(--primary) 14%, transparent),
@@ -55,12 +72,25 @@
   }
 
   .fc-reveal {
-    animation: fc-reveal 420ms cubic-bezier(.2,.8,.2,1) both;
+    animation: fc-reveal var(--fc-motion-slow) var(--fc-ease) both;
   }
 
   /* FC4.2: a thumbnail fades in when its render arrives. */
   .fc-thumb-in {
-    animation: fc-thumb-in 240ms ease-out both;
+    animation: fc-thumb-in var(--fc-motion-base) ease-out both;
+  }
+
+  /* FC4.4: the chart's ground reads as a sheet on the canvas. */
+  .fc-sheet-shadow {
+    box-shadow:
+      0 1px 2px color-mix(in oklch, var(--foreground) 8%, transparent),
+      0 12px 32px -12px color-mix(in oklch, var(--foreground) 22%, transparent);
+  }
+
+  /* FC4.4: phones in landscape and installed apps (viewport-fit=cover). */
+  .fc-safe-x {
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: max(0.5rem, env(safe-area-inset-right));
   }
 }
 
@@ -301,7 +331,18 @@
    classHighlighter; colors follow the theme variables, so `.dark` restyles the
    editor without reconfiguring it. Checked for >= 4.5:1 on the editor surface. */
 .code-editor .cm-editor.cm-focused {
-  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ring) 55%, transparent);
+  /* FC4.4: a hairline instead of a 2 px frame; the caret and the active
+     line number show where typing goes. */
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ring) 45%, transparent);
+}
+/* FC4.4: the line a syntax error names. */
+.code-editor .cm-fc-error-line {
+  background-color: color-mix(in oklch, var(--destructive) 9%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in oklch, var(--destructive) 70%, transparent);
+}
+.code-editor .cm-gutterElement.cm-fc-error-gutter {
+  color: var(--destructive);
+  font-weight: 700;
 }
 .code-editor .tok-keyword { color: oklch(0.45 0.13 200); font-weight: 600; }
 .code-editor .tok-atom { color: oklch(0.48 0.15 300); font-weight: 600; }

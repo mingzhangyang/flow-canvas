@@ -11,14 +11,14 @@ interface MobileTopBarProps {
   previewFailed: boolean;
 }
 
-const segmentClass = 'relative min-h-9 rounded-full px-4 text-xs font-semibold transition-all';
+const segmentClass = 'relative min-h-9 rounded-fc-full px-4 text-xs font-semibold transition-colors duration-[var(--fc-motion-fast)]';
 
 export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu, previewFailed }: MobileTopBarProps) {
   const showError = previewFailed && mobileView === 'editor';
   return (
-    <div className="relative z-20 md:hidden flex items-center justify-between gap-2 border-b border-border/60 bg-background/68 px-4 py-2 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
+    <div className="relative z-20 md:hidden flex items-center justify-between gap-2 border-b border-border/60 bg-background/68 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
       <div className="flex items-center gap-2">
-        <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 rounded-xl border border-primary/25 object-cover shadow-md shadow-primary/15" />
+        <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 rounded-fc-md border border-primary/25 object-cover shadow-md shadow-primary/15" />
         <h1 className="bg-gradient-to-r from-foreground to-primary bg-clip-text font-semibold text-base tracking-tight text-transparent">FlowCanvas</h1>
       </div>
       <div className="flex items-center gap-2">
@@ -50,7 +50,7 @@ export function MobileTopBar({ mobileView, onMobileViewChange, onOpenMenu, previ
             ) : null}
           </button>
         </div>
-        <Button variant="outline" size="icon-lg" aria-label="Open menu" title="Menu" onClick={onOpenMenu}>
+        <Button variant="outline" size="icon-lg" className="rounded-fc-full" aria-label="Open menu" title="Menu" onClick={onOpenMenu}>
           <Menu className="h-4 w-4" />
         </Button>
       </div>

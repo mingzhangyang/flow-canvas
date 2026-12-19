@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useLatestRequest } from '../hooks/useLatestRequest';
-import { CopyPlus, FileCode2, FolderOpen, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
+import { CopyPlus, FileCode2, FolderOpen, HardDrive, RefreshCw, Save, Search, SearchX, Trash2 } from 'lucide-react';
+import { EmptyState } from './EmptyState';
 import { Button } from '@/components/ui/button';
 import { GalleryCard, GalleryFilters } from './GalleryCard';
 import { thumbnailSource } from '../utils/thumbnails';
@@ -46,9 +47,7 @@ export function LocalGalleryPanel({
     [currentLocalDiagramId, items],
   );
 
-  const emptyMessage = submittedQuery.current || tag
-    ? 'No local diagrams match your search.'
-    : 'Local library is empty. Save the current diagram to keep a private browser copy.';
+  const filtered = !!(submittedQuery.current || tag);
 
   const loadList = async (search = submittedQuery.current) => {
     submittedQuery.current = search;
@@ -193,7 +192,7 @@ export function LocalGalleryPanel({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search local diagrams"
-              className="h-9 w-full rounded-lg border border-input bg-background pl-8 pr-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="h-9 w-full rounded-fc-md border border-input bg-background pl-8 pr-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
           </div>
           <Button type="submit" size="sm" variant="outline" className="border-primary/30 bg-primary/5 hover:bg-primary/10">
@@ -211,7 +210,7 @@ export function LocalGalleryPanel({
       ) : null}
 
       {isLoading ? (
-        <section className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">Loading local library...</section>
+        <section role="status" className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">Loading local library…</section>
       ) : hasItems ? (
         <section aria-label="Local diagrams" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visibleItems.map((item) => {
@@ -247,10 +246,31 @@ export function LocalGalleryPanel({
             );
           })}
         </section>
+      ) : filtered ? (
+        <EmptyState
+          icon={SearchX}
+          title="No local diagrams match your search."
+          action={(
+            <Button size="sm" variant="outline" onClick={() => { setQuery(''); setTag(''); void loadList(''); }}>
+              Clear search and filters
+            </Button>
+          )}
+        >
+          Try other words, or another tag.
+        </EmptyState>
       ) : (
-        <section className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">
-          {emptyMessage}
-        </section>
+        <EmptyState
+          icon={HardDrive}
+          title="Local library is empty."
+          action={(
+            <Button size="sm" onClick={() => void handleSaveCurrent()} disabled={isSaving}>
+              <Save className="h-3.5 w-3.5" />
+              Save current diagram
+            </Button>
+          )}
+        >
+          Save the current diagram to keep a private copy in this browser. Nothing is uploaded unless you publish.
+        </EmptyState>
       )}
     </div>
   );

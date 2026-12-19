@@ -26,7 +26,7 @@ export function UpdatePrompt() {
         <section
           data-testid="update-prompt"
           aria-label="Update available"
-          className="fc-reveal pointer-events-auto flex max-w-sm items-center gap-3 rounded-[var(--fc-radius-lg)] border border-border/70 bg-popover/95 py-2 pl-3.5 pr-2 text-popover-foreground shadow-xl shadow-foreground/10 backdrop-blur-xl"
+          className="fc-reveal pointer-events-auto flex max-w-sm items-center gap-3 rounded-fc-lg border border-border/70 bg-popover/95 py-2 pl-3.5 pr-2 text-popover-foreground shadow-xl shadow-foreground/10 backdrop-blur-xl"
         >
           <RefreshCw aria-hidden="true" className="size-4 shrink-0 text-primary" />
           <p role="status" className="min-w-0 flex-1 text-xs leading-snug">
