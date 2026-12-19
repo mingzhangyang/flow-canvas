@@ -56,15 +56,18 @@ export interface MermaidEditor {
 
 const mermaid = StreamLanguage.define(mermaidStreamParser);
 
-// FC4.4: the error line. A line decoration and a gutter class, both mapped
-// through edits until the next render replaces or clears them.
+// FC4.4: the error line. A line decoration and a gutter class for the line the
+// last render's error names. Any edit clears it (the number belongs to the
+// rendered text), and the next failed render marks it again. Mapping it through
+// edits instead broke typing in Firefox: replacing the whole text right after
+// an error was marked left the editor empty in CI.
 const setErrorLine = StateEffect.define<number | null>();
 const errorLineDecoration = Decoration.line({ class: 'cm-fc-error-line' });
 const errorGutter = new class extends GutterMarker { elementClass = 'cm-fc-error-gutter'; }();
 const errorLineField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(value, tr) {
-    let next = value.map(tr.changes);
+    let next = tr.docChanged ? Decoration.none : value;
     for (const effect of tr.effects) {
       if (!effect.is(setErrorLine)) continue;
       const line = effect.value;
@@ -196,7 +199,14 @@ export function createMermaidEditor(options: MermaidEditorOptions): MermaidEdito
     undo: () => { undo(view); },
     redo: () => { redo(view); },
     focus: () => view.focus(),
-    markErrorLine: (line) => { view.dispatch({ effects: setErrorLine.of(line) }); },
+    markErrorLine: (line) => {
+      // Only dispatch a real change, so clearing an already clear marker (as
+      // every edit does) never adds a transaction while input is handled.
+      const current = view.state.field(errorLineField);
+      const marked = current.size ? view.state.doc.lineAt(current.iter().from).number : null;
+      if (marked === (line !== null && line <= view.state.doc.lines ? line : null)) return;
+      view.dispatch({ effects: setErrorLine.of(line) });
+    },
     snapshot: () => ({ state: view.state.toJSON({ history: historyField }), scroll: view.scrollSnapshot() }),
     destroy: () => view.destroy(),
   };

@@ -344,7 +344,9 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
 
   return (
     <>
-      <div className="pointer-events-none absolute inset-x-[max(0.75rem,var(--fc-safe-x,0px))] bottom-[max(0.75rem,var(--fc-safe-bottom,0px))] z-20 flex flex-col items-end gap-2 sm:inset-x-[max(1.25rem,var(--fc-safe-x,0px))] sm:bottom-[max(1.25rem,var(--fc-safe-bottom,0px))]">
+      {/* FC4.4: messages sit along the bottom, clear of the vertical toolbar
+          on the right (--fc-toolbar-room: its width plus a gap). */}
+      <div className="pointer-events-none absolute left-[max(0.75rem,var(--fc-safe-x,0px))] right-[calc(max(0.75rem,var(--fc-safe-x,0px))+var(--fc-toolbar-room))] bottom-[max(0.75rem,var(--fc-safe-bottom,0px))] z-20 flex flex-col items-end gap-2 [--fc-toolbar-room:3.75rem] pointer-coarse:[--fc-toolbar-room:4.5rem] sm:left-[max(1.25rem,var(--fc-safe-x,0px))] sm:right-[calc(max(1.25rem,var(--fc-safe-x,0px))+var(--fc-toolbar-room))] sm:bottom-[max(1.25rem,var(--fc-safe-bottom,0px))]">
         {error ? (
           <section
             data-testid="preview-error"
@@ -401,67 +403,70 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
             </Button>
           </section>
         ) : null}
+      </div>
 
-        <div
-          className="pointer-events-auto flex max-w-full flex-nowrap justify-end items-center gap-1.5 sm:gap-2 rounded-fc-full border border-border/70 bg-background/76 p-1.5 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62"
-          aria-label="Viewer controls"
-        >
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 rounded-fc-full bg-muted/42 p-1 shadow-inner">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={controlClass}
-              onClick={() => zoomBy('out')}
-              aria-label="Zoom out"
-              aria-keyshortcuts="Alt+-"
-              title="Zoom Out (Alt+-)"
-            >
-              <ZoomOut className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={controlClass}
-              onClick={() => zoomBy('in')}
-              aria-label="Zoom in"
-              aria-keyshortcuts="Alt+="
-              title="Zoom In (Alt+=)"
-            >
-              <ZoomIn className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={controlClass}
-              onClick={fitAction}
-              aria-label="Fit diagram to view"
-              aria-keyshortcuts="Alt+0"
-              title="Fit to View (Alt+0)"
-            >
-              <Maximize className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={controlClass}
-              ref={fullscreenButtonRef}
-              onClick={onToggleFullscreen}
-              aria-label={fullscreen ? 'Exit full screen' : 'Full screen preview'}
-              aria-keyshortcuts="Alt+Enter"
-              title={fullscreen ? 'Exit Full Screen (Esc)' : 'Full Screen (Alt+Enter)'}
-            >
-              {fullscreen ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
-            </Button>
-          </div>
+      {/* FC4.4: one vertical pill in the corner covers less of the chart
+          than a row did. Zoom in sits above zoom out, as on maps. */}
+      <div
+        role="group"
+        className="pointer-events-auto absolute right-[max(0.75rem,var(--fc-safe-x,0px))] bottom-[max(0.75rem,var(--fc-safe-bottom,0px))] z-20 flex flex-col items-center gap-1 rounded-fc-full border border-border/70 bg-background/76 p-1 shadow-2xl shadow-foreground/14 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-background/62 sm:right-[max(1.25rem,var(--fc-safe-x,0px))] sm:bottom-[max(1.25rem,var(--fc-safe-bottom,0px))]"
+        aria-label="Viewer controls"
+      >
+        <div className="flex flex-col items-center gap-0.5 rounded-fc-full bg-muted/42 p-0.5 shadow-inner">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={controlClass}
+            onClick={() => zoomBy('in')}
+            aria-label="Zoom in"
+            aria-keyshortcuts="Alt+="
+            title="Zoom In (Alt+=)"
+          >
+            <ZoomIn className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={controlClass}
+            onClick={() => zoomBy('out')}
+            aria-label="Zoom out"
+            aria-keyshortcuts="Alt+-"
+            title="Zoom Out (Alt+-)"
+          >
+            <ZoomOut className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={controlClass}
+            onClick={fitAction}
+            aria-label="Fit diagram to view"
+            aria-keyshortcuts="Alt+0"
+            title="Fit to View (Alt+0)"
+          >
+            <Maximize className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={controlClass}
+            ref={fullscreenButtonRef}
+            onClick={onToggleFullscreen}
+            aria-label={fullscreen ? 'Exit full screen' : 'Full screen preview'}
+            aria-keyshortcuts="Alt+Enter"
+            title={fullscreen ? 'Exit Full Screen (Esc)' : 'Full Screen (Alt+Enter)'}
+          >
+            {fullscreen ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
+          </Button>
+        </div>
 
-          <div className="flex shrink-0 items-center rounded-fc-full bg-primary/8 p-1 shadow-inner">
-            <ExportMenu
-              canExport={canExport}
-              isExportingPng={isExportingPng}
-              onDownload={download}
-              onCopyShareLink={onCopyShareLink}
-            />
-          </div>
+        <div className="flex items-center rounded-fc-full bg-primary/8 p-0.5 shadow-inner">
+          <ExportMenu
+            canExport={canExport}
+            isExportingPng={isExportingPng}
+            onDownload={download}
+            onCopyShareLink={onCopyShareLink}
+          />
         </div>
       </div>
 

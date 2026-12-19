@@ -24,14 +24,15 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('the controls are the four zoom icons and one Export menu button', async ({ page }) => {
+test('the controls are the four zoom icons and one Export icon button', async ({ page }) => {
   await page.goto('/');
   await expectExportReady(page);
   const buttons = controls(page).getByRole('button');
-  await expect(buttons).toHaveText(['', '', '', '', /Export/]);
-  for (const name of ['Zoom out', 'Zoom in', 'Fit diagram to view', 'Full screen preview']) {
-    await expect(controls(page).getByRole('button', { name, exact: true })).toBeVisible();
-  }
+  // FC4.4: icons only, top to bottom; every button is named and titled.
+  await expect(buttons).toHaveText(['', '', '', '', '']);
+  expect(await buttons.evaluateAll((list) => list.map((button) => button.getAttribute('aria-label'))))
+    .toEqual(['Zoom in', 'Zoom out', 'Fit diagram to view', 'Full screen preview', 'Export']);
+  for (const button of await buttons.all()) await expect(button).toHaveAttribute('title', /./);
   for (const gone of ['Copy share link', 'Download as SVG', 'Download as PNG']) {
     await expect(page.getByRole('button', { name: gone })).toHaveCount(0);
   }
@@ -222,7 +223,7 @@ for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { 
     const phone = size.width < 768;
     test.use({ viewport: size, hasTouch: phone, isMobile: phone });
 
-    test('the controls stay on one row and the menu fits on screen', async ({ page }) => {
+    test('the controls are one column in the corner and the menu fits on screen', async ({ page }) => {
       await page.goto('/');
       if (phone) await page.getByRole('group', { name: 'Mobile view selector' }).getByRole('button', { name: 'Preview' }).click();
       await expectExportReady(page);
@@ -234,14 +235,17 @@ for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { 
           left: box.left,
           right: box.right,
           overflow: element.scrollWidth > element.clientWidth,
-          // One row: every button's vertical extent overlaps every other's.
-          oneRow: buttons.every((a) => buttons.every((b) => a.top < b.bottom && b.top < a.bottom)),
+          // FC4.4: one column: every button's horizontal extent overlaps every other's.
+          oneColumn: buttons.every((a) => buttons.every((b) => a.left < b.right && b.left < a.right)),
+          width: box.width,
           buttons: buttons.length,
           minHeight: Math.min(...buttons.map((button) => button.height)),
         };
       });
       expect(layout.buttons).toBe(5);
-      expect(layout.oneRow).toBe(true);
+      expect(layout.oneColumn).toBe(true);
+      // Narrow: a pill no wider than one touch target and its padding.
+      expect(layout.width).toBeLessThanOrEqual(phone ? 56 : 48);
       expect(layout.overflow).toBe(false);
       expect(layout.left).toBeGreaterThanOrEqual(0);
       expect(layout.right).toBeLessThanOrEqual(size.width);
