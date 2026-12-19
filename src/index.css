@@ -322,8 +322,20 @@
   .code-editor .cm-editor { font-size: 16px; }
 }
 
+/* FC4.4: Mermaid measures its drawing (getBBox) right after setting each
+   node's transform. A running CSS transition on those transforms (FC4.1's
+   reduced-motion rule used to start one) makes it measure the old positions
+   and produce a huge viewBox: a small diagram in a large empty image, in the
+   preview and in exports. The render host never animates. */
+[data-flowcanvas-render-host],
+[data-flowcanvas-render-host] * {
+  transition: none !important;
+  animation: none !important;
+}
+
 /* FC4.1: honor the system's reduced-motion setting for app animations and
-   transitions. The JavaScript-driven preview zoom is not covered (follow-up). */
+   transitions. The JavaScript-driven preview zoom follows the same setting
+   (FC4.4, hooks/useReducedMotion.ts). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -331,8 +343,12 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     animation-delay: 0ms !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
+    /* 0s, not 0.01ms: transition-property defaults to `all`, so a 0.01 ms
+       duration starts a transition on every property change of every element.
+       Code that measures right after a change (Mermaid's layout, the preview's
+       fit) then reads the old values (FC4.4). With 0s nothing transitions. */
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 }

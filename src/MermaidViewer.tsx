@@ -1,5 +1,5 @@
 import { type FC, type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { TransformWrapper, TransformComponent, useControls } from 'react-zoom-pan-pinch';
+import { TransformWrapper, TransformComponent, useControls, useTransformContext } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, Maximize, Expand, Shrink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DiagramDocument } from './domain/document';
@@ -11,6 +11,10 @@ import type { ViewStore } from './hooks/useViewState';
 import { ZOOM_MAX, ZOOM_MIN } from './domain/view-state';
 import { chartGround } from './config/mermaid-config';
 import { ExportMenu } from './components/ExportMenu';
+import { useReducedMotion } from './hooks/useReducedMotion';
+import {
+  ZOOM_MOTION, clampScale, stepScale, wheelZoomFactor, zoomAroundPoint, zoomDuration, type ViewTransform,
+} from './utils/zoom';
 
 /** FC3.3: what the app's shortcuts can do with the mounted preview. */
 export interface PreviewControls {
@@ -53,8 +57,15 @@ export function useZoomMode(viewStore: ViewStore) {
   const mode = useRef<'fit' | 'manual'>(initial === 'fit' ? 'fit' : 'manual');
   // A saved scale is applied to the first image instead of fitting it.
   const restore = useRef(typeof initial === 'number' ? initial : null);
-  return { mode, restore };
+  // FC4.4: where a running zoom animation is heading. Steps that arrive while
+  // it runs continue from there, so quick presses or wheel notches add up
+  // evenly instead of compounding from a half-animated scale.
+  const target = useRef<{ view: ViewTransform; until: number } | null>(null);
+  return { mode, restore, target };
 }
+
+/** Safari's trackpad pinch (GestureEvent, not in TypeScript's DOM types). */
+type GestureLike = Event & { scale: number; clientX: number; clientY: number };
 
 const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode> }> = ({
   draft, preview, timing, onRenderNow, onCopyShareLink, shareStatus, viewStore, controlsRef, fullscreen, onToggleFullscreen, zoom,
@@ -66,7 +77,11 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   // FC4.1: the image is drawn on its theme's ground, as exports are.
   const ground = displayed ? chartGround(displayed.theme) : undefined;
   const error = preview.phase === 'failed' ? preview.error : '';
-  const { zoomIn, zoomOut, centerView, zoomToElement } = useControls();
+  const { setTransform, centerView, zoomToElement } = useControls();
+  const transform = useTransformContext();
+  const reducedMotion = useReducedMotion();
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const zoomMode = zoom.mode;
   const [actionStatus, setActionStatus] = useState('');
   const diagramRef = useRef<HTMLDivElement>(null);
@@ -94,19 +109,45 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   // useControls creates fresh callbacks on every React render. Refresh the
   // controls without restarting auto-fit or the ResizeObserver on metadata,
   // export status, or other unrelated viewer updates.
-  const fitControlsRef = useRef({ zoomToElement, centerView, zoomIn, zoomOut });
+  const fitControlsRef = useRef({ zoomToElement, centerView, setTransform });
   useEffect(() => {
-    fitControlsRef.current = { zoomToElement, centerView, zoomIn, zoomOut };
-  }, [zoomToElement, centerView, zoomIn, zoomOut]);
+    fitControlsRef.current = { zoomToElement, centerView, setTransform };
+  }, [zoomToElement, centerView, setTransform]);
 
   const fitToView = useCallback(() => {
     const { zoomToElement, centerView } = fitControlsRef.current;
+    zoom.target.current = null;
+    const ms = zoomDuration(ZOOM_MOTION.fit, reducedMotionRef.current);
     if (diagramRef.current) {
-      zoomToElement(diagramRef.current, undefined, 250);
+      zoomToElement(diagramRef.current, undefined, ms);
     } else {
-      centerView(1, 200);
+      centerView(1, ms);
     }
-  }, []);
+  }, [zoom.target]);
+
+  // FC4.4: every zoom step goes through here. `ms` 0 jumps (reduced motion,
+  // pinch); otherwise the library animates with ease-out.
+  const baseView = useCallback((): ViewTransform => {
+    const target = zoom.target.current;
+    if (target && performance.now() < target.until) return target.view;
+    const { scale, positionX, positionY } = transform.state;
+    return { scale, positionX, positionY };
+  }, [transform, zoom.target]);
+  const zoomTo = useCallback((next: ViewTransform, ms: number) => {
+    zoomMode.current = 'manual';
+    zoom.restore.current = null;
+    zoom.target.current = ms > 0 ? { view: next, until: performance.now() + ms + 40 } : null;
+    fitControlsRef.current.setTransform(next.positionX, next.positionY, next.scale, ms, 'easeOut');
+  }, [zoomMode, zoom.restore, zoom.target]);
+  /** A point in the wrapper's coordinates, from client coordinates or its center. */
+  const wrapperPoint = useCallback((clientX?: number, clientY?: number) => {
+    const wrapper = transform.wrapperComponent;
+    if (!wrapper) return null;
+    const rect = wrapper.getBoundingClientRect();
+    return clientX === undefined || clientY === undefined
+      ? { x: rect.width / 2, y: rect.height / 2 }
+      : { x: clientX - rect.left, y: clientY - rect.top };
+  }, [transform]);
 
   // FC3.3: Fit (button or Alt+0) returns to fit mode; zooming or panning
   // makes the zoom manual, and renders then keep it.
@@ -117,12 +158,80 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
     fitToView();
   }, [zoomMode, zoom.restore, viewStore, fitToView]);
   const zoomBy = useCallback((direction: 'in' | 'out') => {
+    const point = wrapperPoint();
+    if (!point) return;
+    const base = baseView();
+    const scale = stepScale(base.scale, direction === 'in' ? 1 : -1);
     zoomMode.current = 'manual';
     zoom.restore.current = null;
-    const { zoomIn, zoomOut } = fitControlsRef.current;
-    if (direction === 'in') zoomIn();
-    else zoomOut();
-  }, [zoomMode, zoom.restore]);
+    if (scale === base.scale) return;
+    zoomTo(zoomAroundPoint(base, scale, point), zoomDuration(ZOOM_MOTION.button, reducedMotionRef.current));
+  }, [zoomMode, zoom.restore, wrapperPoint, baseView, zoomTo]);
+
+  // FC4.4: wheel, trackpad and Safari pinch. The library's own wheel zoom is
+  // turned off (see TransformWrapper); touch pinch stays with the library,
+  // which already scales in proportion to the fingers' distance.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    let touching = false;
+    let gesture: { scale: number } | null = null;
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY === 0) return;
+      event.preventDefault();
+      // Safari reports a trackpad pinch as gesture events; ignore any wheel
+      // events it may send alongside so the pinch is not applied twice.
+      if (gesture) return;
+      const point = wrapperPoint(event.clientX, event.clientY);
+      if (!point) return;
+      const base = event.ctrlKey ? { ...transform.state } : baseView();
+      const scale = clampScale(base.scale * wheelZoomFactor(event));
+      zoomMode.current = 'manual';
+      zoom.restore.current = null;
+      if (scale === base.scale) return;
+      // A pinch already moves continuously with the fingers; wheel notches
+      // are animated so each one eases into place.
+      const ms = event.ctrlKey ? 0 : zoomDuration(ZOOM_MOTION.wheel, reducedMotionRef.current);
+      zoomTo(zoomAroundPoint(base, scale, point), ms);
+    };
+    const onTouch = (event: TouchEvent) => { touching = event.touches.length > 0; };
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      // iOS sends gesture events for two-finger touches too; the library
+      // handles those through touch events.
+      if (touching) return;
+      gesture = { scale: transform.state.scale };
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      if (!gesture) return;
+      const { scale, clientX, clientY } = event as GestureLike;
+      const point = wrapperPoint(clientX, clientY);
+      if (!point || !Number.isFinite(scale)) return;
+      const { scale: current, positionX, positionY } = transform.state;
+      zoomTo(zoomAroundPoint({ scale: current, positionX, positionY }, gesture.scale * scale, point), 0);
+    };
+    const onGestureEnd = (event: Event) => {
+      event.preventDefault();
+      gesture = null;
+    };
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    viewport.addEventListener('touchstart', onTouch, { passive: true });
+    viewport.addEventListener('touchend', onTouch, { passive: true });
+    viewport.addEventListener('touchcancel', onTouch, { passive: true });
+    viewport.addEventListener('gesturestart', onGestureStart);
+    viewport.addEventListener('gesturechange', onGestureChange);
+    viewport.addEventListener('gestureend', onGestureEnd);
+    return () => {
+      viewport.removeEventListener('wheel', onWheel);
+      viewport.removeEventListener('touchstart', onTouch);
+      viewport.removeEventListener('touchend', onTouch);
+      viewport.removeEventListener('touchcancel', onTouch);
+      viewport.removeEventListener('gesturestart', onGestureStart);
+      viewport.removeEventListener('gesturechange', onGestureChange);
+      viewport.removeEventListener('gestureend', onGestureEnd);
+    };
+  }, [transform, wrapperPoint, baseView, zoomTo, zoomMode, zoom.restore]);
 
   // A different document (New, Open, an example, a library or shared
   // diagram) starts fitted: a zoom chosen for one diagram can leave another
@@ -374,7 +483,13 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
   const markManual = useCallback(() => {
     zoomMode.current = 'manual';
     zoom.restore.current = null;
-  }, [zoomMode, zoom.restore]);
+    // A pan or pinch takes over from any running zoom animation.
+    zoom.target.current = null;
+  }, [zoomMode, zoom.restore, zoom.target]);
+  // FC4.4: the library's own animations (double-click zoom, pan inertia,
+  // snapping back after an over-pinch) follow the reduce-motion setting too.
+  const reducedMotion = useReducedMotion();
+  const motion = (ms: number) => zoomDuration(ms, reducedMotion);
   const renderRequested = timing.requested;
   // Nothing renders while paused, unless Render now was pressed.
   const isGenerating = preview.phase === 'pending' && (!timing.paused || renderRequested);
@@ -399,7 +514,12 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
         maxScale={10}
         centerOnInit={true}
         limitToBounds={false}
-        onWheelStart={markManual}
+        // Wheel and trackpad zoom are handled in ViewerInner (FC4.4).
+        wheel={{ disabled: true }}
+        doubleClick={{ animationTime: motion(200) }}
+        zoomAnimation={{ animationTime: motion(200) }}
+        autoAlignment={{ animationTime: motion(200), velocityAlignmentTime: motion(400) }}
+        velocityAnimation={{ disabled: reducedMotion }}
         onPinchStart={markManual}
         onPanning={markManual}
         onZoomStart={markManual}
