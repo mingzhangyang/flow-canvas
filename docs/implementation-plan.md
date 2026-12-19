@@ -60,8 +60,10 @@ This document converts the review findings into an executable plan and tracks wh
 ## Stage FC4 - Visual design
 
 - [x] FC4.1 — [Chart theme art directions](fc4.1-chart-themes.md): four chart-only themes (Editorial, Blueprint, Botanical, Midnight), export on the theme ground with a transparent option, reduced motion. The [plan](#fc41-plan--chart-theme-art-directions) is kept as written; results are in the linked document. Entry bundle +1.25 KiB gzip (178.47 → 179.72 KiB), over the ≤ 1 KiB target; see the note under the plan's acceptance criteria. Real-device and screen-reader testing remain open.
-  - [ ] Follow-up — interface polish (editor, preview canvas, settings, empty states, mobile) using the recorded spacing, radius and motion tokens.
+  - [x] Follow-up — interface polish (editor, preview canvas, settings, empty states, mobile) using the recorded spacing, radius and motion tokens. Done in FC4.4.
 - [x] FC4.2 — [Templates and gallery upgrade](fc4.2-templates-gallery.md): a template library across ten diagram types that opens as new documents, rendered gallery thumbnails, tag filter, sort and one-click reuse. The [plan](#fc42-plan--templates-and-gallery-upgrade) is kept as written; results and differences are in the linked document. Entry bundle +0.14 KiB gzip (179.72 → 179.86 KiB, after the PR #18 review fix), within the ≤ 1.5 KiB target. Firefox/WebKit, real-device and screen-reader testing remain open.
+- [x] FC4.3 — [Export menu](fc4.3-export-menu.md) (#19): the viewer's Share, SVG and PNG buttons become one hand-built Export menu (Download SVG, Download PNG, Transparent background, Copy link), so the controls fit on one row down to 320 px; the transparent-background preference moves there from the Config tab. Entry bundle +1.66 KiB gzip (180.33 → 181.99 KiB). Small enough that it had no plan section here; design and tests are in the linked document.
+- [ ] FC4.4 — [Smooth zoom, interface polish, installable app](fc4.4-polish-zoom-pwa.md): preview zoom steps evenly and animates (buttons ×1.25, wheel and pinch multiplicative around the pointer, own ease-out tween) and honors reduced motion; the FC4.1 interface follow-up with the radius and motion tokens; a PWA (manifest, iOS tags, precache-only service worker with no API caching, update prompt). The [plan](#fc44-plan--smooth-zoom-interface-polish-installable-app) is below; results are in the linked document. After the PR #20 review the viewer controls became a vertical icon-only pill with the Export menu opening left, and a Share… item uses the system share sheet; the owner confirmed these and the radius tiers 6 / 10 / 16 / 24 / full. Entry bundle 181.99 → 149.35 KiB gzip (−32.6 KiB, Base UI Select removed). Real iPhone install/offline, real trackpads and screen readers remain untested. Open until the PR is merged.
 
 ### FC3.1 plan — CodeMirror 6 editor
 
@@ -645,3 +647,67 @@ Existing specs pass, updated only where they named Examples, starters or "Load".
 > **Recorded after implementation.** Entry bundle **179.72 → 179.80 KiB gzip (+0.08 KiB)**: the gallery page became a lazy route chunk and the old examples left the entry, which offsets the card, filter and thumbnail code. Differences from the plan: Insert's "New diagram" section was removed in favor of Templates (decision 1 implied it); templates also focus the editor; Gantt charts got a layout width because the Gantt template was unreadable at the offscreen host's width (first a fixed 1200 px; after the PR #18 review an adaptive width of 300–1200 px from the chart's axis format and labels). After the review, migration `0002` adds indexes for the Newest and Name sorts (the risk recorded below is closed), the Local library's name order matches the Worker's `lower(title)` order, and transient thumbnail failures are retried. Details in [fc4.2-templates-gallery.md](fc4.2-templates-gallery.md).
 >
 > **PR #18 review (P2).** Local library thumbnails now use the public list's 8,000-character limit; larger items show "Open to preview" instead of rendering. Entry 179.86 KiB gzip (+0.06 KiB for the fix).
+
+### FC4.4 plan — Smooth zoom, interface polish, installable app
+
+Baseline `f2fc32b` (FC4.3, PR #19). Results, the final token values and what was not tested are in [fc4.4-polish-zoom-pwa.md](fc4.4-polish-zoom-pwa.md).
+
+#### Baseline
+
+- Wheel zoom is linear in `react-zoom-pan-pinch` (±1.5 scale per 100 px notch): one or two notches go from the fitted view to a limit. Zoom buttons step ×1.65 and can lose quick presses. Safari's trackpad pinch (gesture events) is not handled.
+- The zoom animations are JavaScript and ignore `prefers-reduced-motion`; FC4.1's CSS rule (`0.01ms`) starts transitions, which makes Mermaid measure too early under reduced motion.
+- The FC4.1 radius and motion tokens are recorded but unused; the interface follow-up (editor, preview, settings, empty states, mobile) is open.
+- No manifest or service worker; only an `apple-touch-icon`. The app needs the network to open.
+
+#### Goals
+
+1. Zoom steps evenly with buttons, wheel, trackpad and pinch, animates smoothly, and never jumps to a limit in one event.
+2. Zoom jumps without animation under reduced motion; reduced motion no longer changes render results.
+3. The FC4.1 follow-up done with the tokens, keeping 数据安全、专业易用、极致审美 and the art directions; final radius values listed for the owner (confirmed in the PR #20 review).
+4. Installable PWA that opens offline after one visit, with an update prompt; API and gallery responses never cached by the service worker; CSP and FC1.3 export checks unchanged.
+5. Entry stays well inside the 220 KiB budget; Workbox not in the entry.
+
+#### Scope and non-goals
+
+In scope: zoom maths and input handling, reduced-motion hook and CSS fix, token adoption, Config theme picker, error-line marker, empty states, mobile safe areas, manifest, icons, iOS tags, service worker, registration, update toast, build checks, tests and docs.
+
+Not in scope: offline gallery or publish; push notifications or background sync; new themes or layout changes beyond the follow-up list; replacing `react-zoom-pan-pinch` (pan and touch pinch stay with it).
+
+#### Design decisions
+
+1. **Multiplicative zoom** (`utils/zoom.ts`): button ×1.25, wheel `e^(−0.002·px)`, pinch `e^(−0.01·px)`, at most ×2 per event, always around the pointer or center. Steps during an animation continue from its target.
+2. **Own tween for zoom steps**: the library's animation cannot cancel an already-queued frame, so a new step can be undone; a small rAF tween with geometric scale keeps the anchor fixed.
+3. **Reduced motion** read by one hook (`useSyncExternalStore`); 0 ms durations for JS animations; CSS `0s`; the Mermaid render host never transitions.
+4. **Tokens as Tailwind theme values** (`rounded-fc-*`, `--fc-motion-*`) so components use them directly.
+5. **Theme picker of native radios**: keyboard and screen-reader semantics for free, and Base UI Select leaves the entry.
+6. **`vite-plugin-pwa` `generateSW`, prompt updates, precache only**: no runtime caching at all; the navigation fallback excludes `/api/` and file paths; registration in a lazy chunk in production only; a build check enforces this.
+
+#### Steps
+
+1. Reproduce and fix zoom; unit and end-to-end tests that fail on the baseline.
+2. Reduced-motion hook and CSS fix, with a render-size test.
+3. Tokens, then each follow-up area; adjust existing specs only where wording or controls changed.
+4. Manifest, icons, tags, service worker, registration, update toast, `check-pwa.mjs` in `build:check`, PWA end-to-end tests against the production preview (also in CI).
+5. Lint, unit, `build:check`, end-to-end (dev and preview); record the entry size and results.
+
+#### Test cases
+
+Unit: zoom maths (step, clamp, wheel delta modes, cap, anchor, tween), PWA config (no runtime caching, `/api` denied, prompt updates), error-line parsing, architecture rules (registration only in `pwa/register.ts` and loaded lazily from `main.tsx`; the reduced-motion query only in its hook).
+
+End-to-end: one wheel notch is a small step both ways; 40 notches to the maximum through many scales; wheel and buttons animate; quick presses add up; ctrl-wheel pinch; Safari gesture events; touch pinch; reduced motion steps without frames, Fit jumps, diagrams measured as without it. Interface: error line marker, empty preview fixed under zoom, radio picker with arrow keys, empty local library action, phone layout. PWA (production preview): manifest, icons, iOS tags and CSP; offline open with a lazy diagram type and `/about`; gallery API not cached; update prompt and reload.
+
+#### Acceptance criteria
+
+- Lint, unit, `build:check` (bundle budget and PWA check) and the Chromium end-to-end suites pass.
+- The new zoom tests fail on the baseline and pass on the branch, also under parallel load.
+- Entry below 220 KiB gzip and not larger than the baseline by more than 3 KiB.
+- The PR lists the radius values for confirmation, what changes for existing users, and what was not tested.
+
+#### Risks
+
+- **Service worker mistakes are sticky.** A bad worker can keep serving old files. Mitigated by prompt updates, `cleanupOutdatedCaches`, hourly and on-focus update checks, a precache-only worker, and the build check. If needed, deploying a worker that unregisters itself is the escape hatch.
+- **First-visit download** of about 4.2 MiB (all Mermaid diagram chunks), in the background after load.
+- **iOS** evicts caches of rarely used home-screen apps and has no install prompt; not testable here.
+- **Zoom feel** depends on devices; rates are constants in one file and easy to tune.
+
+> **Recorded after implementation.** Entry **181.99 → 148.77 KiB gzip**. Differences from the plan: the custom tween (decision 2) was added after the first version, when a parallel stress run showed lost presses with the library's animation; the FC4.1 reduced-motion bug turned out to affect render sizes, not only motion, and is fixed here.

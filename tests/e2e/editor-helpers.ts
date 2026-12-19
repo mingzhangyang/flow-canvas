@@ -168,7 +168,7 @@ export async function waitForPreview(page: Page, timeout = 60_000) {
 // FC4.3: SVG, PNG, the transparent-background preference and Copy link are
 // in the viewer's Export menu.
 
-export type ExportItem = 'Download SVG' | 'Download PNG' | 'Copy link';
+export type ExportItem = 'Download SVG' | 'Download PNG' | 'Share…' | 'Copy link';
 
 export function exportTrigger(page: Page) {
   return page.getByRole('button', { name: 'Export', exact: true });

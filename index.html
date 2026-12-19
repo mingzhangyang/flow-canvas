@@ -2,12 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>FlowCanvas | Mermaid Diagram Studio</title>
     <meta name="description" content="FlowCanvas is a lightweight Mermaid editor with real-time preview, link sharing, and gallery publishing." />
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="shortcut icon" href="/logo.png" />
-    <link rel="apple-touch-icon" href="/logo.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
+    <!-- FC4.4: installable app. The manifest link is added at build time by
+         vite-plugin-pwa (pwa.config.ts); theme-color follows the app theme. -->
+    <meta name="theme-color" content="#fdfaed" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000c16" media="(prefers-color-scheme: dark)" />
+    <meta name="application-name" content="FlowCanvas" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="FlowCanvas" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
     <meta property="og:type" content="website" />
     <meta property="og:title" content="FlowCanvas" />

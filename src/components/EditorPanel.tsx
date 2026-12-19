@@ -126,7 +126,7 @@ export function EditorPanel({
   const previousFocusedElementRef = useRef<HTMLElement | null>(null);
   const lastSavedLabel = lastSavedAt
     ? new Date(lastSavedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    : 'Not saved';
+    : null;
 
   useEffect(() => {
     if (!isMenuOpen) {
@@ -256,9 +256,9 @@ export function EditorPanel({
 
   const renderMenuItems = (onDone: () => void, mobile = false) => {
     const rowClass = mobile
-      ? 'w-full justify-start min-h-11 rounded-xl px-3 text-sm hover:bg-primary/10'
-      : 'w-full justify-start rounded-xl hover:bg-primary/10';
-    const tileClass = 'h-auto min-h-16 flex-col items-start justify-between rounded-2xl border border-border/65 bg-background/58 p-3 text-left shadow-sm hover:border-primary/35 hover:bg-primary/10';
+      ? 'w-full justify-start min-h-11 rounded-fc-md px-3 text-sm hover:bg-primary/10'
+      : 'w-full justify-start rounded-fc-md hover:bg-primary/10';
+    const tileClass = 'h-auto min-h-16 flex-col items-start justify-between rounded-fc-md border border-border/65 bg-background/58 p-3 text-left shadow-sm hover:border-primary/35 hover:bg-primary/10';
     const subRowClass = mobile ? 'w-full justify-start min-h-10 px-3 text-sm' : 'w-full justify-start';
     const sectionClass = 'space-y-2';
     const sectionLabelClass = 'px-1 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground/70';
@@ -434,12 +434,12 @@ export function EditorPanel({
     <>
       <div className="relative z-30 hidden md:flex items-center justify-between gap-3 border-b border-border/60 bg-background/62 px-4 py-3 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
         <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-xl border border-primary/25 object-cover shadow-md shadow-primary/15" />
+          <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-fc-md border border-primary/25 object-cover shadow-md shadow-primary/15" />
           <div className="min-w-0">
             <h1 className="bg-gradient-to-r from-foreground to-primary bg-clip-text font-semibold text-lg tracking-tight text-transparent">FlowCanvas</h1>
             <p className="truncate text-xs text-muted-foreground" aria-live="polite">
               {currentFileName}
-              {isDirty ? ' - Unsaved changes' : ` - Saved ${lastSavedLabel}`}
+              {isDirty ? ' · Unsaved changes' : lastSavedLabel ? ` · Saved ${lastSavedLabel}` : ' · Draft kept in this browser'}
             </p>
           </div>
         </div>
@@ -456,7 +456,7 @@ export function EditorPanel({
             <Menu className="h-4 w-4" />
           </Button>
           {isMenuOpen ? (
-            <div data-testid="desktop-menu" data-menu-open="" className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-3xl border border-border/70 bg-popover/92 p-3 shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82">
+            <div data-testid="desktop-menu" data-menu-open="" className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-fc-lg border border-border/70 bg-popover/92 p-3 shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82">
               {renderMenuItems(closeDesktopMenu)}
             </div>
           ) : null}
@@ -504,14 +504,14 @@ export function EditorPanel({
       <button
         type="button"
         aria-label="Close menu"
-        className={`md:hidden fixed inset-0 z-30 bg-foreground/40 backdrop-blur-sm transition-opacity duration-200 ${
+        className={`md:hidden fixed inset-0 z-30 bg-foreground/40 backdrop-blur-sm transition-opacity duration-[var(--fc-motion-slow)] ${
           isMobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
         onClick={closeMobileMenu}
       />
       <div
         ref={mobileSheetRef}
-        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-[2rem] border border-border/70 bg-popover/94 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl shadow-foreground/20 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/84 transition-transform transition-opacity duration-250 ease-out ${
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-fc-xl border border-border/70 bg-popover/94 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl shadow-foreground/20 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/84 transition-[translate,opacity] duration-[var(--fc-motion-slow)] ease-[var(--fc-ease)] ${
           isMobileMenuOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
         role="dialog"

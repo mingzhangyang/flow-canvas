@@ -39,6 +39,13 @@ jobs:
       - name: End-to-end tests
         run: npm run test:e2e -- --project=chromium
 
+      # FC4.4: the service worker exists only in production builds, so the PWA
+      # tests run against `vite preview` of the dist/ built by build:check.
+      - name: PWA end-to-end tests (production build)
+        run: npm run test:e2e -- --project=chromium tests/e2e/pwa.spec.ts
+        env:
+          FLOW_CANVAS_E2E_PREVIEW: '1'
+
       # Traces of retried tests (trace: on-first-retry), for failures that only CI shows.
       - name: Upload test results
         if: failure()

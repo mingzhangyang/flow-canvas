@@ -129,7 +129,7 @@ The four themes' variables and CSS live in `config/chart-themes.ts`, a chunk loa
 
 ## Reduced motion
 
-`src/index.css` gains a `@media (prefers-reduced-motion: reduce)` rule that sets animation and transition durations to ~0 and disables smooth scrolling for every element. The preview zoom animations from `react-zoom-pan-pinch` are JavaScript-driven and are not covered; recorded as a follow-up.
+`src/index.css` gains a `@media (prefers-reduced-motion: reduce)` rule that sets animation and transition durations to ~0 and disables smooth scrolling for every element. The preview zoom animations from `react-zoom-pan-pinch` are JavaScript-driven and are not covered; recorded as a follow-up. *(FC4.4: zoom now honors reduced motion, and the `0.01ms` duration, which started transitions and made Mermaid measure too early, became `0s`; see [fc4.4-polish-zoom-pwa.md](fc4.4-polish-zoom-pwa.md).)*
 
 ## Interface tokens (recorded, not applied)
 
@@ -145,6 +145,8 @@ For the later interface pass. Nothing in this PR uses them.
 - **Motion:** 120 ms (hover, press, small state changes), 200 ms (menus, popovers, tab changes), 320 ms (sheets, panels, full-screen transitions); all `ease-out`. Under `prefers-reduced-motion: reduce` all become instant.
 
 ## Follow-up: interface polish (later FC4.1 work, not in this PR)
+
+*Done in [FC4.4](fc4.4-polish-zoom-pwa.md#2-interface-polish), with the final radius values.*
 
 - **Editor:** gutter and line-number contrast, selection and search-match colors, error line marker, spacing from the scale.
 - **Preview canvas:** canvas background vs. chart ground, control-group radius and spacing, zoom animation honoring reduced motion.

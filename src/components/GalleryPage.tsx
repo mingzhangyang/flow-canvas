@@ -30,7 +30,7 @@ export function GalleryPage({
       <header className="sticky top-0 z-20 border-b border-border/60 bg-background/72 backdrop-blur-xl supports-[backdrop-filter]:bg-background/58">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => onNavigate('/')}>
-            <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-xl border border-primary/25 object-cover shadow-md shadow-primary/15" />
+            <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-fc-md border border-primary/25 object-cover shadow-md shadow-primary/15" />
             <div className="min-w-0">
               <p className="bg-gradient-to-r from-foreground to-primary bg-clip-text text-sm font-semibold tracking-tight text-transparent">FlowCanvas</p>
               <p className="truncate text-xs text-muted-foreground">Public diagram gallery</p>

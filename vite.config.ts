@@ -2,6 +2,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
+import {VitePWA} from 'vite-plugin-pwa';
+import {pwaOptions} from './pwa.config';
 
 // Production only: Vite's dev preamble and HMR need different privileges.
 // A meta policy is carried by the built SPA HTML, including deep share links
@@ -33,7 +35,8 @@ function productionContentSecurityPolicy(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [productionContentSecurityPolicy(), react(), tailwindcss()],
+  // FC4.4: manifest and service worker (production builds only).
+  plugins: [productionContentSecurityPolicy(), react(), tailwindcss(), VitePWA(pwaOptions)],
   optimizeDeps: {
     include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
   },

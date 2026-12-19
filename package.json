@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
-    "build:check": "npm run build && node scripts/check-bundle-budget.mjs",
+    "build:check": "npm run build && node scripts/check-bundle-budget.mjs && node scripts/check-pwa.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
@@ -45,9 +45,13 @@
     "@playwright/test": "^1.59.1",
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
+    "khroma": "^2.1.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "workbox-build": "^7.4.1",
+    "workbox-window": "^7.4.1"
   }
 }

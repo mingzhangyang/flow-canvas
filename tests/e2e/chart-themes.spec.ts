@@ -39,8 +39,8 @@ test('each art theme is selectable, renders on its ground and is restored after 
   await expect(page.getByTestId('diagram-image')).toBeVisible();
   await page.getByRole('tab', { name: 'Config' }).click();
   for (const theme of THEMES) {
-    await page.getByRole('combobox').first().click();
-    await page.getByRole('option', { name: theme.label }).click();
+    // FC4.4: the theme picker is a radio group of swatches.
+    await page.getByRole('radio', { name: theme.label }).check();
     const image = page.getByTestId('diagram-image');
     await expect(image).toHaveAttribute('data-ground', theme.ground);
     await expect.poll(async () => (await previewSvg(page)).toLowerCase()).toContain(theme.border);
@@ -50,7 +50,7 @@ test('each art theme is selectable, renders on its ground and is restored after 
   await page.reload();
   await expect(page.getByTestId('diagram-image')).toHaveAttribute('data-ground', '#0e1116');
   await page.getByRole('tab', { name: 'Config' }).click();
-  await expect(page.getByRole('combobox').first()).toContainText('midnight');
+  await expect(page.getByRole('radio', { name: /^Midnight/ })).toBeChecked();
 });
 
 test('art theme styles load as their own chunk with the theme CSS, curve and sizes', async ({ page }) => {

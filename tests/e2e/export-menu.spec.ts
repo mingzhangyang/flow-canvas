@@ -21,17 +21,21 @@ test.beforeEach(async ({ page }) => {
       value: { writeText: async (text: string) => { g.__copiedText = text; } },
       configurable: true,
     });
+    // FC4.4: no system share sheet unless a test adds one, so the item list
+    // is the same in every engine (WebKit and Windows Chrome have one).
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
   });
 });
 
-test('the controls are the four zoom icons and one Export menu button', async ({ page }) => {
+test('the controls are the four zoom icons and one Export icon button', async ({ page }) => {
   await page.goto('/');
   await expectExportReady(page);
   const buttons = controls(page).getByRole('button');
-  await expect(buttons).toHaveText(['', '', '', '', /Export/]);
-  for (const name of ['Zoom out', 'Zoom in', 'Fit diagram to view', 'Full screen preview']) {
-    await expect(controls(page).getByRole('button', { name, exact: true })).toBeVisible();
-  }
+  // FC4.4: icons only, top to bottom; every button is named and titled.
+  await expect(buttons).toHaveText(['', '', '', '', '']);
+  expect(await buttons.evaluateAll((list) => list.map((button) => button.getAttribute('aria-label'))))
+    .toEqual(['Zoom in', 'Zoom out', 'Fit diagram to view', 'Full screen preview', 'Export']);
+  for (const button of await buttons.all()) await expect(button).toHaveAttribute('title', /./);
   for (const gone of ['Copy share link', 'Download as SVG', 'Download as PNG']) {
     await expect(page.getByRole('button', { name: gone })).toHaveCount(0);
   }
@@ -129,6 +133,56 @@ test('choosing a download closes the menu, returns focus and downloads @download
   await expect(page.getByText('PNG export started', { exact: true })).toBeVisible();
 });
 
+// FC4.4: Share… opens the system share sheet where there is one.
+test('Share… hands the share link to the system share sheet, and copies it if the sheet is refused', async ({ page }) => {
+  await page.addInitScript(() => {
+    const g = window as typeof window & { __shared?: ShareData[]; __shareError?: string };
+    g.__shared = [];
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        if (!navigator.userActivation?.isActive) throw new DOMException('no gesture', 'NotAllowedError');
+        g.__shared!.push(data);
+        if (g.__shareError) throw new DOMException('refused', g.__shareError);
+      },
+    });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+  });
+  const shared = () => page.evaluate(() => (window as typeof window & { __shared?: ShareData[] }).__shared ?? []);
+  const copied = () => page.evaluate(() => (window as typeof window & { __copiedText?: string }).__copiedText);
+  const setError = (name: string) => page.evaluate((value) => {
+    (window as typeof window & { __shareError?: string }).__shareError = value;
+  }, name);
+
+  await page.goto('/');
+  await fillEditor(editor(page), 'graph TD\nShare --> Sheet');
+  await openExportMenu(page);
+  await expect(items(page)).toHaveText([/^Download SVG/, /^Download PNG/, /^Transparent background/, /^Share…/, /^Copy link/]);
+  await exportItem(page, 'Share…').click();
+  await expect(exportMenu(page)).toHaveCount(0);
+  await expect(exportTrigger(page)).toBeFocused();
+  await expect.poll(async () => (await shared()).length).toBe(1);
+  const [data] = await shared();
+  expect(data.title).toBe('untitled.mmd');
+  const state = new URL(data.url!).searchParams.get('state')!;
+  expect(JSON.parse(Buffer.from(state, 'base64url').toString('utf8')).code).toBe('graph TD\nShare --> Sheet');
+  expect(await copied()).toBe('');
+
+  // Dismissing the sheet does nothing else.
+  await setError('AbortError');
+  await chooseExport(page, 'Share…');
+  await expect.poll(async () => (await shared()).length).toBe(2);
+  await page.waitForTimeout(200);
+  expect(await copied()).toBe('');
+  await expect(page.getByText('Share link copied')).toHaveCount(0);
+
+  // A refused sheet falls back to copying the same link.
+  await setError('NotAllowedError');
+  await chooseExport(page, 'Share…');
+  await expect(page.getByText('Share link copied').first()).toBeVisible();
+  expect(await copied()).toBe(data.url);
+});
+
 test('Copy link from the menu and from its shortcut', async ({ page }) => {
   await page.goto('/');
   await fillEditor(editor(page), 'graph TD\nMenu --> Link');
@@ -222,7 +276,7 @@ for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { 
     const phone = size.width < 768;
     test.use({ viewport: size, hasTouch: phone, isMobile: phone });
 
-    test('the controls stay on one row and the menu fits on screen', async ({ page }) => {
+    test('the controls are one column in the corner and the menu fits on screen', async ({ page }) => {
       await page.goto('/');
       if (phone) await page.getByRole('group', { name: 'Mobile view selector' }).getByRole('button', { name: 'Preview' }).click();
       await expectExportReady(page);
@@ -234,14 +288,17 @@ for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { 
           left: box.left,
           right: box.right,
           overflow: element.scrollWidth > element.clientWidth,
-          // One row: every button's vertical extent overlaps every other's.
-          oneRow: buttons.every((a) => buttons.every((b) => a.top < b.bottom && b.top < a.bottom)),
+          // FC4.4: one column: every button's horizontal extent overlaps every other's.
+          oneColumn: buttons.every((a) => buttons.every((b) => a.left < b.right && b.left < a.right)),
+          width: box.width,
           buttons: buttons.length,
           minHeight: Math.min(...buttons.map((button) => button.height)),
         };
       });
       expect(layout.buttons).toBe(5);
-      expect(layout.oneRow).toBe(true);
+      expect(layout.oneColumn).toBe(true);
+      // Narrow: a pill no wider than one touch target and its padding.
+      expect(layout.width).toBeLessThanOrEqual(phone ? 56 : 48);
       expect(layout.overflow).toBe(false);
       expect(layout.left).toBeGreaterThanOrEqual(0);
       expect(layout.right).toBeLessThanOrEqual(size.width);

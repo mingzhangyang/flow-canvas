@@ -68,7 +68,7 @@ export function GalleryCard({
   );
 }
 
-const selectClass = 'h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+const selectClass = 'h-9 rounded-fc-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
 interface GalleryFilterProps {
   sort: GallerySort;

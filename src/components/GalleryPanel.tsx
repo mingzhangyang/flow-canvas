@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useLatestRequest } from '../hooks/useLatestRequest';
-import { CopyPlus, ExternalLink, Link2, RefreshCw, Search } from 'lucide-react';
+import { CopyPlus, ExternalLink, Library, Link2, RefreshCw, Search, SearchX } from 'lucide-react';
+import { EmptyState } from './EmptyState';
 import { Button } from '@/components/ui/button';
 import { GalleryCard, GalleryFilters } from './GalleryCard';
 import { thumbnailSource } from '../utils/thumbnails';
@@ -35,11 +36,7 @@ export function GalleryPanel({ onLoadDiagram, onReuseDiagram, onStatusChange, va
   const submittedQuery = useRef('');
   const listLimit = isPage ? 24 : 40;
 
-  const emptyMessage = submittedQuery.current || tag
-    ? 'No diagrams match your search.'
-    : isPage
-      ? 'Gallery is empty. Publish a diagram from the editor to start building the collection.'
-      : 'Gallery is empty. Publish your first diagram from the menu.';
+  const filtered = !!(submittedQuery.current || tag);
 
   const loadList = async (targetPage = 1, append = false, filter: { sort: GallerySort; tag: string } = { sort, tag }) => {
     const isCurrent = beginRequest();
@@ -124,7 +121,7 @@ export function GalleryPanel({ onLoadDiagram, onReuseDiagram, onStatusChange, va
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search by title or description"
-              className={`${isPage ? 'h-10' : 'h-9'} w-full rounded-lg border border-input bg-background pl-8 pr-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`}
+              className={`${isPage ? 'h-10' : 'h-9'} w-full rounded-fc-md border border-input bg-background pl-8 pr-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`}
             />
           </div>
           <Button type="submit" size={isPage ? 'default' : 'sm'} variant="outline" className="border-primary/30 bg-primary/5 hover:bg-primary/10">
@@ -200,10 +197,14 @@ export function GalleryPanel({ onLoadDiagram, onReuseDiagram, onStatusChange, va
             </div>
           ) : null}
         </>
+      ) : filtered ? (
+        <EmptyState icon={SearchX} title="No diagrams match your search.">Try other words, or another tag.</EmptyState>
       ) : (
-        <section className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">
-          {emptyMessage}
-        </section>
+        <EmptyState icon={Library} title="Gallery is empty.">
+          {isPage
+            ? 'Publish a diagram from the editor to start building the collection.'
+            : 'Publish your first diagram from the menu.'}
+        </EmptyState>
       )}
     </div>
   );

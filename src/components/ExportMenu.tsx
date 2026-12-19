@@ -1,10 +1,11 @@
 import { type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, Download, FileCode2, FileImage, Link2 } from 'lucide-react';
+import { Download, FileCode2, FileImage, Link2, Share } from 'lucide-react';
+import { canShareLink } from '../utils/web-share';
 import type { ExportFormat } from '../utils/diagram-export';
 import { setExportSettings, useExportSettings } from '../hooks/useExportSettings';
 
 const MENU_MAX = 416; // 26rem
-const MENU_GAP = 12; // mb-3
+const MENU_GAP = 16; // mr-4: clears the pill around the button
 const IS_APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 // The shortcut itself is App's: it works whether the menu is open or not.
 const COPY_LINK_KEYS = IS_APPLE ? 'Meta+Shift+C' : 'Control+Shift+C';
@@ -16,10 +17,12 @@ interface ExportMenuProps {
   isExportingPng: boolean;
   onDownload: (format: ExportFormat) => void;
   onCopyShareLink: () => void;
+  /** FC4.4: shown only where the browser has a system share sheet. */
+  onShareLink: () => void;
 }
 
 const itemClass = [
-  'group/item flex w-full select-none items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm outline-none transition-colors',
+  'group/item flex w-full select-none items-center gap-3 rounded-fc-md px-3 py-2 text-left text-sm outline-none transition-colors',
   'min-h-10 pointer-coarse:min-h-12',
   'hover:bg-primary/8 focus-visible:bg-primary/10 focus:bg-primary/10',
   'aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent',
@@ -36,7 +39,8 @@ const iconClass = 'size-4 shrink-0 text-muted-foreground group-focus/item:text-p
  * Disabled items stay focusable (aria-disabled), so a screen reader finds them
  * and hears why, and focus is never lost when a render changes what's allowed.
  */
-export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareLink }: ExportMenuProps) {
+export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareLink, onShareLink }: ExportMenuProps) {
+  const [canShare] = useState(canShareLink);
   const { transparent } = useExportSettings();
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -45,9 +49,10 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
   const menuRef = useRef<HTMLDivElement>(null);
   // Where focus goes when the menu opens: the first item, or the last for ArrowUp.
   const initialFocus = useRef<'first' | 'last'>('first');
-  // The preview clips what overflows it, so the menu's height is capped by
-  // the room above the button inside it, not by the window (short windows,
-  // a phone in landscape).
+  // The preview clips what overflows it, so the menu's size is capped by the
+  // room left of the button and above its bottom edge inside it, not by the
+  // window (short windows, a phone in landscape). FC4.4: the controls are a
+  // vertical pill, so the menu opens to its left, bottom-aligned.
   const [room, setRoom] = useState<{ height: number; width: number } | null>(null);
 
   const items = () => [...(menuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
@@ -65,10 +70,11 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
       if (!trigger || !bounds) return setRoom(null);
       const button = trigger.getBoundingClientRect();
       const pane = bounds.getBoundingClientRect();
-      // mb-3 above the button, and 8 px clear of the preview's top and left edges.
+      // MENU_GAP left of the button (clear of the pill), and 8 px clear of the
+      // preview's top and left edges.
       setRoom({
-        height: Math.max(120, Math.min(MENU_MAX, Math.floor(button.top - pane.top - MENU_GAP - 8))),
-        width: Math.max(200, Math.floor(button.right - pane.left - 8)),
+        height: Math.max(120, Math.min(MENU_MAX, Math.floor(button.bottom - pane.top - 8))),
+        width: Math.max(200, Math.floor(button.left - pane.left - MENU_GAP - 8)),
       });
     };
     measure();
@@ -162,18 +168,17 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
         aria-busy={isExportingPng || undefined}
         // Whether the downloads in the menu are enabled, readable while it's closed.
         data-can-export={canExport}
+        aria-label="Export"
         title="Export"
         onClick={() => (open ? close(false) : show('first'))}
         onKeyDown={onTriggerKeyDown}
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-2xl px-3 max-[22.5rem]:px-2.5 text-sm font-medium whitespace-nowrap text-primary outline-none transition-colors select-none hover:bg-primary/14 focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-primary/14 pointer-coarse:h-10 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-fc-full text-primary outline-none transition-colors duration-[var(--fc-motion-fast)] select-none hover:bg-primary/14 focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-primary/14 pointer-coarse:size-10 max-[22.5rem]:pointer-coarse:size-9 [&_svg]:pointer-events-none [&_svg]:shrink-0"
       >
         {isExportingPng ? (
           <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         ) : (
           <Download aria-hidden="true" className="size-4" />
         )}
-        Export
-        <ChevronDown aria-hidden="true" className={`size-3.5 max-[22.5rem]:hidden opacity-70 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open ? (
@@ -187,7 +192,7 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
           data-menu-open=""
           onKeyDown={onMenuKeyDown}
           style={{ maxHeight: room?.height ?? MENU_MAX, maxWidth: room?.width }}
-          className="absolute animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none right-0 bottom-full z-30 mb-3 w-[min(17.5rem,calc(100vw-1.5rem))] origin-bottom-right overflow-y-auto overscroll-contain rounded-3xl border border-border/70 bg-background bg-[linear-gradient(var(--popover),var(--popover))] p-1.5 text-popover-foreground shadow-2xl shadow-foreground/18 ring-1 ring-foreground/8"
+          className="absolute animate-in fade-in-0 zoom-in-95 slide-in-from-right-1 duration-150 motion-reduce:animate-none right-full bottom-0 z-30 mr-4 w-[min(17.5rem,calc(100vw-1.5rem))] origin-bottom-right overflow-y-auto overscroll-contain rounded-fc-lg border border-border/70 bg-background bg-[linear-gradient(var(--popover),var(--popover))] p-1.5 text-popover-foreground shadow-2xl shadow-foreground/18 ring-1 ring-foreground/8"
         >
           <button
             type="button"
@@ -256,6 +261,19 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
 
           <div role="separator" className="mx-3 my-1.5 h-px bg-border/80" />
 
+          {canShare ? (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              data-label="Share…"
+              className={itemClass}
+              onClick={activate(onShareLink)}
+            >
+              <Share aria-hidden="true" className={iconClass} />
+              <span className="flex-1">Share…</span>
+            </button>
+          ) : null}
           <button
             type="button"
             role="menuitem"

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createEditBuffer } from '../editor/edit-buffer';
 import { applyEdit, type EditPlan, type EditorCommand, type EditorCommands } from '../editor/commands';
 import type { EditorSync } from '../hooks/workspace';
+import { errorLine } from '../editor/error-line';
 
 // CodeMirror is ~100 KiB gzip, so it is loaded on demand. The import starts
 // when this module is evaluated, overlapping the first render.
@@ -107,6 +108,7 @@ export function CodeEditor({ value, docKey, onCodeChange, sync, commands, wrap =
   useLayoutEffect(() => {
     let surface: TextSurface | null = null;
     let keep = () => {};
+    let unsubscribeErrorLine = () => {};
     if (status === 'ready' && hostRef.current && moduleRef.current) {
       const editor = moduleRef.current.createMermaidEditor({
         parent: hostRef.current,
@@ -126,6 +128,9 @@ export function CodeEditor({ value, docKey, onCodeChange, sync, commands, wrap =
       // the undo history.
       if (editor.text() !== latest.current.value) editor.replace(latest.current.value);
       surface = editor;
+      // FC4.4: mark the line the current preview error names.
+      editor.markErrorLine(errorLine.get());
+      unsubscribeErrorLine = errorLine.subscribe(() => editor.markErrorLine(errorLine.get()));
       // Keyed by the document shown at unmount: New, Open or an example
       // replace the document in place without remounting.
       keep = () => { kept = { docKey: shownKey.current, snapshot: editor.snapshot() }; };
@@ -184,6 +189,7 @@ export function CodeEditor({ value, docKey, onCodeChange, sync, commands, wrap =
     });
     return () => {
       unbindCommands();
+      unsubscribeErrorLine();
       buffer.flush();
       keep();
       surfaceRef.current = null;

@@ -43,6 +43,7 @@ export default function App() {
     handleSaveFile,
     handleSaveAsFile,
     handleCopyShareLink,
+    handleShareLink,
     handleOpenTemplate, handleReuseDiagram, handleCodeChange, handleMermaidConfigChange, handleLoadFromLocalLibrary,
     handleSaveToLocalLibrary, handleLocalDiagramDeleted, handlePublishToGallery, isPublishingToGallery,
   } = useDocumentController(documentActions, feedback);
@@ -62,6 +63,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     persistDarkMode(isDark);
+    // FC4.4: the browser and installed-app title bar follow the app's own
+    // theme, which can differ from the system's (index.html's media queries).
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
+      meta.content = isDark ? '#000c16' : '#fdfaed';
+    });
   }, [isDark]);
 
   useEffect(() => {
@@ -222,6 +228,7 @@ export default function App() {
         draft={draft}
         editorSync={editorSync}
         onCopyShareLink={handleCopyShareLink}
+        onShareLink={handleShareLink}
         shareStatus={shareStatus}
         viewStore={viewStore}
         onFocusCode={focusCode}
