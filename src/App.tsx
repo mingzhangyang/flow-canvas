@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_DIAGRAM } from './default-diagram';
 import { EditorPanel, type EditorTab } from './components/EditorPanel';
 import { type MobileView } from './components/MobileTopBar';
@@ -6,12 +6,11 @@ import { AppLayout, useIsDesktop } from './components/AppLayout';
 import { createEditorCommands, type EditorCommand } from './editor/commands';
 import { useViewState } from './hooks/useViewState';
 import { InfoPage } from './components/InfoPage';
+import { GalleryRoute } from './components/GalleryRoute';
 import { useDocumentController } from './hooks/useDocumentController';
 import { useWorkspaceController } from './hooks/useWorkspaceController';
 import { getInitialDarkMode, persistDarkMode } from './utils/persistence';
 
-// FC4.2: the public gallery is a route chunk of its own.
-const GalleryPage = lazy(() => import('./components/GalleryPage').then((module) => ({ default: module.GalleryPage })));
 
 export default function App() {
   // FC3.3: the side tab and mobile view come back from the last visit.
@@ -174,17 +173,15 @@ export default function App() {
 
   if (route === 'gallery') {
     return (
-      <Suspense fallback={<main className="min-h-[100dvh] bg-background" aria-busy="true" />}>
-        <GalleryPage
-          isDark={isDark}
-          status={galleryStatus}
-          onToggleTheme={toggleTheme}
-          onNavigate={navigateToPath}
-          onLoadDiagram={handleLoadFromGallery}
-          onReuseDiagram={handleReuseFromGallery}
-          onStatusChange={setGalleryStatus}
-        />
-      </Suspense>
+      <GalleryRoute
+        isDark={isDark}
+        status={galleryStatus}
+        onToggleTheme={toggleTheme}
+        onNavigate={navigateToPath}
+        onLoadDiagram={handleLoadFromGallery}
+        onReuseDiagram={handleReuseFromGallery}
+        onStatusChange={setGalleryStatus}
+      />
     );
   }
 
