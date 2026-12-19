@@ -248,7 +248,7 @@ test('templates and the gallery page are imported only dynamically, each by one 
   const [staticImport, sideEffect, dynamicImport] = IMPORT_FORMS;
   const lazyModules: Array<[RegExp, string, string]> = [
     [/(?:^|\/)templates\/library$|^\.\/library$/, 'templates/library.ts', 'templates/loader.ts'],
-    [/(?:^|\/)components\/GalleryPage$|^\.\/GalleryPage$/, 'components/GalleryPage.tsx', 'App.tsx'],
+    [/(?:^|\/)components\/GalleryPage$|^\.\/GalleryPage$/, 'components/GalleryPage.tsx', 'components/GalleryRoute.tsx'],
   ];
   for (const [target, self, loader] of lazyModules) {
     let loaders = 0;
