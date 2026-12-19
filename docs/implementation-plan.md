@@ -40,7 +40,7 @@ This document converts the review findings into an executable plan and tracks wh
 - [x] FC1.3 — [Require strict rendering and validate exports](fc1.3-render-security.md).
 - [x] FC1.4 — [Harden public Worker routes and D1 access](fc1.4-worker-api-hardening.md).
 - [x] FC1.5 — [Confirm local transactions, preserve unsaved settings and guard navigation and search](fc1.5-persistence-navigation.md).
-- [ ] Before public rollout, check namespace isolation, review legacy rows, and measure D1 reads and throttling under representative traffic.
+- [ ] Before public rollout, check namespace isolation, review legacy rows, and measure D1 reads and throttling under representative traffic. Tracked in [Before public launch](#before-public-launch).
 
 ## Stage FC2 - Document state and rendering architecture
 
@@ -63,8 +63,46 @@ This document converts the review findings into an executable plan and tracks wh
   - [x] Follow-up — interface polish (editor, preview canvas, settings, empty states, mobile) using the recorded spacing, radius and motion tokens. Done in FC4.4.
 - [x] FC4.2 — [Templates and gallery upgrade](fc4.2-templates-gallery.md): a template library across ten diagram types that opens as new documents, rendered gallery thumbnails, tag filter, sort and one-click reuse. The [plan](#fc42-plan--templates-and-gallery-upgrade) is kept as written; results and differences are in the linked document. Entry bundle +0.14 KiB gzip (179.72 → 179.86 KiB, after the PR #18 review fix), within the ≤ 1.5 KiB target. Firefox/WebKit, real-device and screen-reader testing remain open.
 - [x] FC4.3 — [Export menu](fc4.3-export-menu.md) (#19): the viewer's Share, SVG and PNG buttons become one hand-built Export menu (Download SVG, Download PNG, Transparent background, Copy link), so the controls fit on one row down to 320 px; the transparent-background preference moves there from the Config tab. Entry bundle +1.66 KiB gzip (180.33 → 181.99 KiB). Small enough that it had no plan section here; design and tests are in the linked document.
-- [ ] FC4.4 — [Smooth zoom, interface polish, installable app](fc4.4-polish-zoom-pwa.md): preview zoom steps evenly and animates (buttons ×1.25, wheel and pinch multiplicative around the pointer, own ease-out tween) and honors reduced motion; the FC4.1 interface follow-up with the radius and motion tokens; a PWA (manifest, iOS tags, precache-only service worker with no API caching, update prompt). The [plan](#fc44-plan--smooth-zoom-interface-polish-installable-app) is below; results are in the linked document. After the PR #20 review the viewer controls became a vertical icon-only pill with the Export menu opening left, and a Share… item uses the system share sheet; the owner confirmed these and the radius tiers 6 / 10 / 16 / 24 / full. Entry bundle 181.99 → 149.35 KiB gzip (−32.6 KiB, Base UI Select removed). Real iPhone install/offline, real trackpads and screen readers remain untested. Open until the PR is merged.
-- [ ] FC4.5 — [Share the diagram as an image](fc4.5-share-image.md): a **Share image…** item in the Export menu opens a panel that makes a PNG in a social layout (Original, 3:4, 4:5, 1:1, 9:16) on the theme ground, with an optional caption and an off-by-default "Made with FlowCanvas" mark, and hands it to the system share sheet (Web Share API with files) so it can go to Xiaohongshu, Instagram or any other app. No server and no app APIs: the image never leaves the browser except through the sheet. Copy image and Download PNG where file sharing is unsupported. The [plan](#fc45-plan--share-the-diagram-as-an-image) is below; results are in the linked document. Open until the PR is merged.
+- [x] FC4.4 — [Smooth zoom, interface polish, installable app](fc4.4-polish-zoom-pwa.md): preview zoom steps evenly and animates (buttons ×1.25, wheel and pinch multiplicative around the pointer, own ease-out tween) and honors reduced motion; the FC4.1 interface follow-up with the radius and motion tokens; a PWA (manifest, iOS tags, precache-only service worker with no API caching, update prompt). The [plan](#fc44-plan--smooth-zoom-interface-polish-installable-app) is below; results are in the linked document. After the PR #20 review the viewer controls became a vertical icon-only pill with the Export menu opening left, and a Share… item uses the system share sheet; the owner confirmed these and the radius tiers 6 / 10 / 16 / 24 / full. Entry bundle 181.99 → 149.35 KiB gzip (−32.6 KiB, Base UI Select removed). Real iPhone install/offline, real trackpads and screen readers remain untested. Merged as #20.
+- [x] FC4.5 — [Share the diagram as an image](fc4.5-share-image.md): a **Share image…** item in the Export menu opens a panel that makes a PNG in a social layout (Original, 3:4, 4:5, 1:1, 9:16) on the theme ground, with an optional caption and an off-by-default "Made with FlowCanvas" mark, and hands it to the system share sheet (Web Share API with files) so it can go to Xiaohongshu, Instagram or any other app. No server and no app APIs: the image never leaves the browser except through the sheet. Copy image and Download PNG where file sharing is unsupported. The [plan](#fc45-plan--share-the-diagram-as-an-image) is below; results are in the linked document. Entry bundle 149.82 → 150.97 KiB gzip (+1.15 KiB, within the ≤ 1.5 KiB target). Sharing on a real iPhone (including files with a title) remains untested. Merged as #22.
+
+## Maintenance
+
+- [x] Gallery route: retry a failed lazy chunk instead of blanking the app (#23).
+- [x] Fix the WebKit flake in the preview pan-and-save test: the drag released mid-motion and started an inertia animation (#21).
+- [x] Share one retryable loader and error boundary for lazy chunks (#24).
+- [x] Fix WebKit timeouts in the library revision tests: the long tests are marked slow, the library status stays on one line so the tabs do not move, and the hidden progress spinner no longer animates (#25).
+
+## Before public launch
+
+Every planned stage through FC4.5 is merged, and no further stage is planned. These items are what remains before a public launch. Each one was recorded as open in the linked document; none of them is a known bug in the merged code.
+
+### CI
+
+- [ ] Confirm CI is green on `main` from `6a194ac` (#25) on. The push run for `51081e4` (FC4.5) never started, because GitHub refused the jobs over a failed account payment or spending limit; FC4.5 was tested in its PR and is included in the later runs.
+
+### Worker API and D1 ([FC1.4](fc1.4-worker-api-hardening.md))
+
+- [ ] Confirm Cloudflare native rate limits are available on the account, with distinct unused namespace IDs (14001 publish, 14002 read) and equivalent bindings in every deployed environment. A missing binding fails closed with 503.
+- [ ] Check that only Cloudflare-controlled ingress reaches the Worker, so `CF-Connecting-IP` can be trusted and forwarding headers are never used.
+- [ ] Audit legacy rows: a listing can show a legacy diagram that the detail check then refuses, because the listing does not inspect the full source and config.
+- [ ] Under representative traffic, measure 429s, dependency errors and D1 rows read (search still scans public rows) before changing thresholds or adopting FTS, a tag table or cursor pagination. Check edge log retention.
+- [ ] Keep the Worker API backward compatible, or add a client version the Worker can refuse with a clear message: after a deploy, old app versions keep running for days, for example an installed app left open or a user who chose Later on the update prompt ([FC4.4](fc4.4-polish-zoom-pwa.md)).
+
+### Real devices and assistive technology
+
+None of these can be done in the cloud environment where the stages were built; all are simulated or only checked by role, name and keyboard behavior in tests.
+
+- [ ] Install on a real iPhone or iPad, and use it offline there (iOS has its own storage limits and evicts unused service-worker caches after some weeks). Also install on an Android device ([FC4.4](fc4.4-polish-zoom-pwa.md)).
+- [ ] Share image through real share sheets on an iPhone, iPad and Android phone, to Xiaohongshu, Instagram, WeChat and Photos: whether each app takes the PNG at full size, and whether a file shared with a title still works (Share sends the file alone until this is tried). Also Safari's own user-activation check, real clipboard permission prompts for Copy image, and iOS memory with the largest Original images (up to 12 MP) ([FC4.5](fc4.5-share-image.md)).
+- [ ] Real trackpads and touch screens: wheel, ctrl-wheel, Safari gestures and touch pinch on the preview ([FC4.4](fc4.4-polish-zoom-pwa.md)).
+- [ ] Mobile editing on real phones and Android keyboards ([FC3.1](fc3.1-codemirror-editor.md), [FC3.3](fc3.3-editing-workflow.md)).
+- [ ] Screen readers (VoiceOver, NVDA, TalkBack) on the editor, theme picker, switches, update toast, empty states, Export menu and Share image panel ([FC3.1](fc3.1-codemirror-editor.md), [FC3.3](fc3.3-editing-workflow.md), [FC4.1](fc4.1-chart-themes.md), [FC4.2](fc4.2-templates-gallery.md), [FC4.4](fc4.4-polish-zoom-pwa.md), [FC4.5](fc4.5-share-image.md)).
+
+### Recorded trade-offs (decide whether to revisit)
+
+- The first visit precaches about 4.2 MiB (about 1.4 MiB over the wire), also for someone who only opens one share link. Precaching only the entry and common diagram types is a possible later change ([FC4.4](fc4.4-polish-zoom-pwa.md)).
+- FC3.3, FC4.1 and FC4.3 each went over their entry-bundle targets; these were accepted in review. The entry is 150.97 KiB gzip of the 220 KiB budget after FC4.5.
 
 ### FC3.1 plan — CodeMirror 6 editor
 
