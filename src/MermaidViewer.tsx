@@ -1,4 +1,4 @@
-import { type FC, type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type FC, type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls, useTransformContext } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, Maximize, Expand, Shrink, Workflow } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,8 @@ import { ExportMenu } from './components/ExportMenu';
 import { useReducedMotion } from './hooks/useReducedMotion';
 import { errorLineOf } from './editor/error-line';
 import {
-  ZOOM_MOTION, clampScale, stepScale, wheelZoomFactor, zoomAroundPoint, zoomDuration, type ViewTransform,
+  ZOOM_MOTION, clampScale, stepScale, tweenView, wheelZoomFactor, zoomAroundPoint, zoomDuration,
+  type ViewTransform,
 } from './utils/zoom';
 
 /** FC3.3: what the app's shortcuts can do with the mounted preview. */
@@ -58,11 +59,16 @@ export function useZoomMode(viewStore: ViewStore) {
   const mode = useRef<'fit' | 'manual'>(initial === 'fit' ? 'fit' : 'manual');
   // A saved scale is applied to the first image instead of fitting it.
   const restore = useRef(typeof initial === 'number' ? initial : null);
-  // FC4.4: where a running zoom animation is heading. Steps that arrive while
-  // it runs continue from there, so quick presses or wheel notches add up
-  // evenly instead of compounding from a half-animated scale.
-  const target = useRef<{ view: ViewTransform; until: number } | null>(null);
-  return { mode, restore, target };
+  // FC4.4: the running zoom step, if any. Steps that arrive while it runs
+  // continue from where it is heading, so quick presses or wheel notches add
+  // up evenly instead of compounding from a half-animated scale.
+  const tween = useRef<{ to: ViewTransform; frame: number } | null>(null);
+  const stopTween = useCallback(() => {
+    if (tween.current) cancelAnimationFrame(tween.current.frame);
+    tween.current = null;
+  }, []);
+  useEffect(() => stopTween, [stopTween]);
+  return useMemo(() => ({ mode, restore, tween, stopTween }), [stopTween]);
 }
 
 /** Safari's trackpad pinch (GestureEvent, not in TypeScript's DOM types). */
@@ -117,29 +123,54 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
 
   const fitToView = useCallback(() => {
     const { zoomToElement, centerView } = fitControlsRef.current;
-    zoom.target.current = null;
+    zoom.stopTween();
     const ms = zoomDuration(ZOOM_MOTION.fit, reducedMotionRef.current);
     if (diagramRef.current) {
       zoomToElement(diagramRef.current, undefined, ms);
     } else {
       centerView(1, ms);
     }
-  }, [zoom.target]);
+  }, [zoom]);
 
   // FC4.4: every zoom step goes through here. `ms` 0 jumps (reduced motion,
-  // pinch); otherwise the library animates with ease-out.
+  // pinch); otherwise the step eases out over `ms`. The tween is our own, not
+  // the library's: its animation cannot cancel a frame it has already queued,
+  // which could land after a new step started and undo that step, and it
+  // interpolates the scale linearly, which lets the zoom point drift.
   const baseView = useCallback((): ViewTransform => {
-    const target = zoom.target.current;
-    if (target && performance.now() < target.until) return target.view;
+    // A pan, pinch or fit stops the tween; then the actual position counts.
+    if (zoom.tween.current) return zoom.tween.current.to;
     const { scale, positionX, positionY } = transform.state;
     return { scale, positionX, positionY };
-  }, [transform, zoom.target]);
+  }, [transform, zoom.tween]);
   const zoomTo = useCallback((next: ViewTransform, ms: number) => {
     zoomMode.current = 'manual';
     zoom.restore.current = null;
-    zoom.target.current = ms > 0 ? { view: next, until: performance.now() + ms + 40 } : null;
-    fitControlsRef.current.setTransform(next.positionX, next.positionY, next.scale, ms, 'easeOut');
-  }, [zoomMode, zoom.restore, zoom.target]);
+    zoom.stopTween();
+    // A library animation still running (double-click zoom, fit) would keep
+    // writing its own frames over the step; end it as the library does.
+    if (transform.animation) {
+      transform.animation = null;
+      transform.isAnimating = false;
+    }
+    const apply = (view: ViewTransform) => {
+      fitControlsRef.current.setTransform(view.positionX, view.positionY, view.scale, 0);
+    };
+    if (ms <= 0) {
+      apply(next);
+      return;
+    }
+    const { scale, positionX, positionY } = transform.state;
+    const from = { scale, positionX, positionY };
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = (now - start) / ms;
+      apply(tweenView(from, next, t));
+      if (t < 1 && zoom.tween.current) zoom.tween.current.frame = requestAnimationFrame(tick);
+      else zoom.tween.current = null;
+    };
+    zoom.tween.current = { to: next, frame: requestAnimationFrame(tick) };
+  }, [zoomMode, zoom, transform]);
   /** A point in the wrapper's coordinates, from client coordinates or its center. */
   const wrapperPoint = useCallback((clientX?: number, clientY?: number) => {
     const wrapper = transform.wrapperComponent;
@@ -495,8 +526,8 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
     zoomMode.current = 'manual';
     zoom.restore.current = null;
     // A pan or pinch takes over from any running zoom animation.
-    zoom.target.current = null;
-  }, [zoomMode, zoom.restore, zoom.target]);
+    zoom.stopTween();
+  }, [zoomMode, zoom]);
   // FC4.4: the library's own animations (double-click zoom, pan inertia,
   // snapping back after an over-pinch) follow the reduce-motion setting too.
   const reducedMotion = useReducedMotion();

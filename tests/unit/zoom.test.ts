@@ -76,3 +76,27 @@ test('reduced motion makes every zoom instant', () => {
   assert.equal(zoomDuration(200, false), 200);
   assert.equal(zoomDuration(200, true), 0);
 });
+
+test('a zoom tween keeps the zoom point still on every frame and ends exactly on the target', async () => {
+  const { tweenView, easeOut } = await import('../../src/utils/zoom');
+  const from = { scale: 1, positionX: 10, positionY: -20 };
+  const point = { x: 400, y: 300 };
+  const to = zoomAroundPoint(from, 2.5, point);
+  const contentX = (point.x - from.positionX) / from.scale;
+  const contentY = (point.y - from.positionY) / from.scale;
+  let last = from.scale;
+  for (let i = 1; i <= 10; i += 1) {
+    const view = tweenView(from, to, i / 10);
+    assert.ok(Math.abs(view.positionX + contentX * view.scale - point.x) < 1e-6);
+    assert.ok(Math.abs(view.positionY + contentY * view.scale - point.y) < 1e-6);
+    assert.ok(view.scale >= last);
+    last = view.scale;
+  }
+  assert.deepEqual(tweenView(from, to, 1), to);
+  assert.equal(easeOut(-1), 0);
+  assert.equal(easeOut(2), 1);
+  // A pan without a scale change moves linearly in eased time.
+  const pan = tweenView(from, { ...from, positionX: 110 }, 0.5);
+  assert.equal(pan.scale, 1);
+  assert.ok(pan.positionX > 60 && pan.positionX < 110);
+});

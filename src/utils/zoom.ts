@@ -85,3 +85,28 @@ export function zoomAroundPoint(view: ViewTransform, scale: number, point: { x: 
 export function zoomDuration(ms: number, reducedMotion: boolean): number {
   return reducedMotion ? 0 : ms;
 }
+
+/** Ease-out (cubic), the FC4.1 motion curve for zoom steps. */
+export function easeOut(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t));
+  return 1 - (1 - clamped) ** 3;
+}
+
+/**
+ * The view `t` (0–1, linear time) of the way from `from` to `to`. The scale
+ * moves geometrically, so every frame is the same visual step, and the
+ * position follows the scale, so the point both views zoom around stays still
+ * on every frame instead of drifting and coming back.
+ */
+export function tweenView(from: ViewTransform, to: ViewTransform, t: number): ViewTransform {
+  const e = easeOut(t);
+  if (e >= 1) return to;
+  const sameScale = Math.abs(to.scale - from.scale) < 1e-9;
+  const scale = sameScale ? from.scale : from.scale * (to.scale / from.scale) ** e;
+  const k = sameScale ? e : (scale - from.scale) / (to.scale - from.scale);
+  return {
+    scale,
+    positionX: from.positionX + (to.positionX - from.positionX) * k,
+    positionY: from.positionY + (to.positionY - from.positionY) * k,
+  };
+}

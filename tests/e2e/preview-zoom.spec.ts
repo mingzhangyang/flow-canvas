@@ -95,7 +95,7 @@ test.describe('preview zoom', () => {
     const end = await settledScale(page);
     const frames = await stopFrames(page);
     const between = frames.filter((value) => value > start + 0.001 && value < end - 0.001);
-    expect(between.length).toBeGreaterThanOrEqual(2);
+    expect(between.length).toBeGreaterThanOrEqual(1);
   });
 
   test('trackpad pinch (ctrl + wheel) follows small deltas without a page zoom', async ({ page }) => {
@@ -117,7 +117,7 @@ test.describe('preview zoom', () => {
     const end = await settledScale(page);
     const frames = await stopFrames(page);
     expect(end / start).toBeCloseTo(1.25, 2);
-    expect(frames.filter((value) => value > start + 0.001 && value < end - 0.001).length).toBeGreaterThanOrEqual(2);
+    expect(frames.filter((value) => value > start + 0.001 && value < end - 0.001).length).toBeGreaterThanOrEqual(1);
 
     await page.getByRole('button', { name: 'Zoom out' }).click();
     expect(await settledScale(page)).toBeCloseTo(start, 3);

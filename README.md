@@ -6,10 +6,12 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 
 - Live Mermaid syntax editing in a CodeMirror 6 editor (highlighting, undo history, search, line numbers), loaded on demand
 - Instant rendered preview with syntax error feedback
-- Zoom, pan, fit and full-screen preview. A zoom you choose is kept while you edit; **Fit** returns to automatic fitting
+- Zoom, pan, fit and full-screen preview. Each wheel notch, trackpad pinch movement or button press is a small, animated step around the pointer (buttons: ×1.25). A zoom you choose is kept while you edit; **Fit** returns to automatic fitting
 - SVG and PNG export, painted on the chart theme's background by default, or transparent (Export menu → Transparent background)
-- Mermaid's themes plus four chart art directions: Editorial, Blueprint, Botanical and Midnight (Config → Theme)
-- Animations and transitions follow the system's reduced-motion setting
+- Mermaid's themes plus four chart art directions: Editorial, Blueprint, Botanical and Midnight, picked from swatches (Config → Chart theme)
+- Animations, transitions and the preview's zoom animation follow the system's reduced-motion setting
+- The line a syntax error names is marked in the editor
+- Installable app (PWA): add it to the home screen or install it from the browser. After one visit the editor opens and renders offline; drafts and the local library stay in the browser. The gallery and publishing need a connection and are never served from a cache. When a new version is ready the app asks before reloading
 - New/Open/Save/Save As Mermaid text files (`.mmd`, `.mermaid`, `.txt`)
 - Autosave and restore from local storage
 - Private local diagram library stored in browser IndexedDB
@@ -48,10 +50,12 @@ No external API key is required for current MVP functionality.
 - `npm run dev`: start Vite dev server on port 3000
 - `npm run lint`: TypeScript type-check (`tsc --noEmit`)
 - `npm run build`: production build
-- `npm run build:check`: production build + entry bundle budget validation
+- `npm run build:check`: production build + entry bundle budget validation + PWA check (manifest, icons, CSP, service-worker routes)
 - `npm run preview`: preview built output
 - `npm run test:unit`: unit tests (`node --test` with `tsx`)
 - `npm run test:e2e`: Playwright end-to-end tests (all tests in Chromium; `@download` and `@editor` tests also in Firefox and WebKit)
+- `npm run build && FLOW_CANVAS_E2E_PREVIEW=1 npm run test:e2e -- --project=chromium tests/e2e/pwa.spec.ts`: PWA tests against the production build (the service worker exists only there)
+- `node scripts/generate-pwa-icons.mjs`: regenerate `public/icons/` from `public/logo.svg`
 - `npm run bench:keystroke`: per-keystroke editor cost (see `docs/fc2.5-follow-up.md` and `docs/fc3.1-codemirror-editor.md`)
 - `npm run bench:typing`: key delay while typing with pauses on large diagrams (baseline for FC3.2)
 - `npm run clean`: remove `dist/`
