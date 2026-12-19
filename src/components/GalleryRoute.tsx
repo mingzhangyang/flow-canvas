@@ -1,4 +1,4 @@
-import { Component, type ComponentProps, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Component, type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -46,6 +46,9 @@ export function GalleryRoute(props: GalleryPageProps) {
   const [failures, setFailures] = useState(0);
   // A new key remounts the boundary when Try again follows a render error.
   const [attempt, setAttempt] = useState(0);
+  // One outcome per fetch: StrictMode runs the mount effect twice, and both
+  // runs share the loader's pending promise, which would count one failure twice.
+  const watching = useRef<Promise<GalleryPageModule> | null>(null);
 
   const load = useCallback(() => {
     if (galleryPage) {
@@ -53,7 +56,10 @@ export function GalleryRoute(props: GalleryPageProps) {
       return setState('ready');
     }
     setState('loading');
-    loadGalleryPage().then(
+    const pending = loadGalleryPage();
+    if (watching.current === pending) return;
+    watching.current = pending;
+    pending.then(
       () => setState('ready'),
       () => {
         setFailures((count) => count + 1);
