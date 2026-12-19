@@ -645,7 +645,9 @@ export const MermaidViewer: FC<MermaidViewerProps> = (props) => {
          data-testid="preview-progress"
          className={`fc-pill absolute right-4 top-4 z-50 flex items-center justify-center text-muted-foreground ${isLarge ? '' : 'transition-opacity duration-300'} ${isGenerating ? 'opacity-100' : 'opacity-0'}`}
       >
-          <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin mr-2" />
+          {/* Spin only while visible: a hidden pill that keeps spinning makes
+              the browser paint a frame for it forever. */}
+          <div className={`w-3 h-3 border-2 border-primary border-t-transparent rounded-full mr-2 ${isGenerating ? 'animate-spin' : ''}`} />
           <p className="text-xs font-medium" role={isLarge ? 'status' : undefined}>{isLarge ? 'Rendering large diagram…' : 'Computing...'}</p>
       </div>
 
