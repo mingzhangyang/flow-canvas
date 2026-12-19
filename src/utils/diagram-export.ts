@@ -24,8 +24,28 @@ export function checkPngSize(width: number, height: number) {
 
 const exportFileName = (format: ExportFormat) => `flowchart-${Date.now()}.${format}`;
 
-async function encodePng(svg: ValidatedSvg, signal: AbortSignal, ground: string | null) {
-  const { width, height } = getSvgDimensions(svg);
+/**
+ * FC4.5: where the diagram goes on a larger canvas (a social layout). The
+ * canvas is still created and filled here, the only module that may; the
+ * caller only computes the frame and draws its own text on top.
+ */
+export interface RasterFrame {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  drawWidth: number;
+  drawHeight: number;
+  /** Runs after the diagram is drawn, e.g. a caption with fillText. */
+  decorate?: (context: CanvasRenderingContext2D) => void;
+}
+
+/**
+ * Rasterizes validated SVG (FC1.3: nothing else may reach a canvas). Without
+ * a frame the PNG has the diagram's own size, as Download PNG always did.
+ */
+export async function rasterizeSvg(svg: ValidatedSvg, signal: AbortSignal, ground: string | null, frame?: RasterFrame) {
+  const { width, height } = frame ?? getSvgDimensions(svg);
   checkPngSize(width, height);
   const image = new Image();
   const canvas = document.createElement('canvas');
@@ -48,7 +68,13 @@ async function encodePng(svg: ValidatedSvg, signal: AbortSignal, ground: string 
       context.fillStyle = ground;
       context.fillRect(0, 0, width, height);
     }
-    context.drawImage(image, 0, 0, width, height);
+    if (frame) {
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, frame.x, frame.y, frame.drawWidth, frame.drawHeight);
+      frame.decorate?.(context);
+    } else {
+      context.drawImage(image, 0, 0, width, height);
+    }
     // toBlob snapshots the bitmap synchronously. Release our canvas and
     // decode URL in finally even if the browser delays its callback.
     return new Promise<Blob>((resolve, reject) => {
@@ -70,24 +96,48 @@ export interface ExportOptions {
   transparent?: boolean;
 }
 
+export interface ExportSvg {
+  /** Re-rendered without HTML labels, grounded and re-validated. */
+  svg: ValidatedSvg;
+  ground: string | null;
+  width: number;
+  height: number;
+}
+
+/**
+ * The SVG a PNG is made from: the current text re-rendered with HTML labels
+ * off (an image cannot draw foreignObject reliably), on its theme's ground
+ * unless transparent. Null when the result is no longer current.
+ */
+export async function renderExportSvg(doc: DiagramDocument, preview: PreviewState, signal: AbortSignal,
+  { transparent = false }: ExportOptions = {}): Promise<ExportSvg | null> {
+  const result = currentResult(preview, doc);
+  if (!result || signal.aborted) return null;
+  const ground = transparent ? null : chartGround(result.theme);
+  const config = normalizeRenderConfig({ ...doc.mermaidConfig, htmlLabels: false });
+  const rendered = await renderMermaid(doc.code, config, 'png', { signal });
+  if (rendered === null || signal.aborted) return null;
+  // FC4.1: the ground is added to validated SVG and re-validated.
+  const svg = ground === null ? rendered : withSvgGround(rendered, ground);
+  return { svg, ground, ...getSvgDimensions(svg) };
+}
+
 // The caller owns the lifetime of the current result. Keep SVG download
 // synchronous with the click and share the preview execution slot for PNG.
 export async function exportDiagram(doc: DiagramDocument, preview: PreviewState,
   format: ExportFormat, signal: AbortSignal, { transparent = false }: ExportOptions = {}) {
   const result = currentResult(preview, doc);
   if (!result || signal.aborted) return false;
-  // FC4.1: the ground is added to validated SVG and re-validated.
-  const ground = transparent ? null : chartGround(result.theme);
-  const grounded = (svg: ValidatedSvg) => ground === null ? svg : withSvgGround(svg, ground);
   if (format === 'svg') {
-    downloadBlob(svgBlob(grounded(result.svg)), exportFileName(format));
+    // FC4.1: the ground is added to validated SVG and re-validated.
+    const ground = transparent ? null : chartGround(result.theme);
+    downloadBlob(svgBlob(ground === null ? result.svg : withSvgGround(result.svg, ground)), exportFileName(format));
     return true;
   }
 
-  const config = normalizeRenderConfig({ ...doc.mermaidConfig, htmlLabels: false });
-  const svg = await renderMermaid(doc.code, config, 'png', { signal });
-  if (svg === null || signal.aborted) return false;
-  const blob = await encodePng(grounded(svg), signal, ground);
+  const source = await renderExportSvg(doc, preview, signal, { transparent });
+  if (source === null || signal.aborted) return false;
+  const blob = await rasterizeSvg(source.svg, signal, source.ground);
   if (signal.aborted) return false;
   downloadBlob(blob, exportFileName(format));
   return true;

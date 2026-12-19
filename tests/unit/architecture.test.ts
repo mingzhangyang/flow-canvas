@@ -78,6 +78,8 @@ const owned: Array<[string, RegExp, string[]]> = [
   // FC4.4: one module registers the service worker; one reads reduced motion.
   ['service worker registration', /virtual:pwa-register|serviceWorker\.register\(/, ['pwa/register.ts']],
   ['reduced-motion media query', /prefers-reduced-motion/, ['hooks/useReducedMotion.ts']],
+  // FC4.5: one module shares files and writes images to the clipboard.
+  ['image clipboard and file sharing', /\bClipboardItem\b|\bfiles\s*[:}]|navigator\.canShare\(\s*\{\s*files/, ['utils/share-image.ts']],
 ];
 
 test('the scanners recognize every import form and JSX download links', () => {
@@ -170,8 +172,13 @@ test('the Export menu delegates export and is the one control for its preference
   assert.deepEqual(graph.get('MermaidViewer.tsx')!.filter((dep) => dep === menu), [menu]);
   // Single source: no other view shows or changes the export preferences
   // (useDiagramExport reads them when a download starts).
-  assert.deepEqual(usersOf(/\b(?:set|use)ExportSettings\b/).filter((file) => file.endsWith('.tsx')), [menu]);
+  // (The module path '../hooks/useExportSettings' is not a use.) FC4.5: the
+  // Share image panel only reads the preference when it opens.
+  assert.deepEqual(usersOf(/(?<!\/)\b(?:set|use)ExportSettings\b/).filter((file) => file.endsWith('.tsx')), [menu]);
+  assert.match(code(files.get('components/ShareImagePanel.tsx')!), /import \{ getExportSettings \} from '\.\.\/hooks\/useExportSettings';/);
   assert.deepEqual(usersOf(/\bsetExportSettings\b/), ['components/ExportMenu.tsx', 'hooks/useExportSettings.ts']);
+  // FC4.5: Share image… only opens the panel; the menu imports none of it.
+  assert.doesNotMatch(code(files.get(menu)!), /ShareImagePanel|share-image|share-layout/);
 });
 
 // FC4.1: the art theme styles are a chunk of their own, loaded by the renderer.
@@ -279,3 +286,38 @@ test('the service worker registration is a lazy chunk, loaded only from main.tsx
   }
   assert.match(code(files.get('main.tsx')!), /import\(\s*['"]\.\/pwa\/register['"]\s*\)/);
 });
+
+// FC4.5: Share image is a lazy chunk. The panel, its layout maths and the
+// share helpers never reach the entry; the canvas stays with the export
+// service (the 'export canvas' rule above), so only validated SVG is drawn.
+test('Share image is loaded only dynamically, by the viewer, and keeps its helpers to itself', () => {
+  const [staticImport, sideEffect, dynamicImport] = IMPORT_FORMS;
+  const lazyModules: Array<[RegExp, string, string]> = [
+    [/(?:^|\/)components\/ShareImagePanel$|^\.\/ShareImagePanel$/, 'components/ShareImagePanel.tsx', 'MermaidViewer.tsx'],
+  ];
+  for (const [target, self, loader] of lazyModules) {
+    for (const [file, text] of files) {
+      if (file === self) continue;
+      const source = code(text);
+      const find = (form: RegExp) => [...source.matchAll(form)]
+        .filter((m) => !/^\s*import\s+type\b/.test(m[0])).map((m) => m[1]).filter((s) => target.test(s));
+      assert.deepEqual([...find(staticImport), ...find(sideEffect)], [], `${file} imports ${self} statically`);
+      if (find(dynamicImport).length) assert.equal(file, loader, `${file} loads ${self}`);
+    }
+  }
+  for (const helper of ['utils/share-layout.ts', 'utils/share-image.ts']) {
+    const importers = [...graph].filter(([, deps]) => deps.includes(helper)).map(([file]) => file);
+    assert.deepEqual(importers, ['components/ShareImagePanel.tsx'], helper);
+  }
+  // The panel reaches Mermaid and the canvas only through the export service.
+  const panel = graph.get('components/ShareImagePanel.tsx')!;
+  assert.ok(panel.includes('utils/diagram-export.ts'));
+  for (const forbidden of ['utils/mermaid-render.ts', 'utils/mermaid-security.ts']) assert.ok(!panel.includes(forbidden), forbidden);
+  assert.doesNotMatch(code(files.get('components/ShareImagePanel.tsx')!), /getContext\(|new\s+Image\(|\.svg\b(?!\s*,)/);
+});
+
+test('the share layout maths stay free of React, DOM and I/O', () => {
+  assert.deepEqual(graph.get('utils/share-layout.ts'), []);
+  assert.doesNotMatch(code(files.get('utils/share-layout.ts')!), /from\s+['"]react|\bwindow\.|\bdocument\.|\bnavigator\b|\bfetch\(|localStorage/);
+});
+

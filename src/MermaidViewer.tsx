@@ -1,4 +1,4 @@
-import { type FC, type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FC, type MutableRefObject, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TransformWrapper, TransformComponent, useControls, useTransformContext } from 'react-zoom-pan-pinch';
 import { ZoomIn, ZoomOut, Maximize, Expand, Shrink, Workflow } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,12 @@ import {
   ZOOM_MOTION, clampScale, isPinch, stepScale, tweenView, wheelZoomFactor, zoomAroundPoint, zoomDuration,
   type ViewTransform,
 } from './utils/zoom';
+
+// FC4.5: the Share image panel (layouts, compositing, share sheet) is a lazy
+// chunk. Fetched when the Export menu opens, so it is usually there by the click.
+const loadShareImagePanel = () => import('./components/ShareImagePanel');
+const ShareImagePanel = lazy(loadShareImagePanel);
+const prefetchShareImagePanel = () => { void loadShareImagePanel().catch(() => {}); };
 
 /** FC3.3: what the app's shortcuts can do with the mounted preview. */
 export interface PreviewControls {
@@ -96,6 +102,7 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   const viewportRef = useRef<HTMLDivElement>(null);
   const resizeTimerRef = useRef<number | null>(null);
   const { canExport, isExportingPng, download } = useDiagramExport(draft, preview, setActionStatus);
+  const [shareImageOpen, setShareImageOpen] = useState(false);
 
   const errorLine = errorLineOf(error);
   const isSecurityError = error.startsWith('Security policy:');
@@ -469,9 +476,16 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
             onDownload={download}
             onCopyShareLink={onCopyShareLink}
             onShareLink={onShareLink}
+            onShareImage={() => setShareImageOpen(true)}
+            onOpen={prefetchShareImagePanel}
           />
         </div>
       </div>
+      {shareImageOpen ? (
+        <Suspense fallback={null}>
+          <ShareImagePanel doc={draft} preview={preview} paused={timing.paused} onClose={() => setShareImageOpen(false)} />
+        </Suspense>
+      ) : null}
 
       <div
         ref={viewportRef}

@@ -89,6 +89,11 @@
     box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 10%, transparent);
   }
 
+  /* FC4.5: shows where a transparent PNG has no background (Share image preview). */
+  .fc-checkerboard {
+    background: repeating-conic-gradient(color-mix(in oklch, var(--foreground) 9%, transparent) 0 25%, transparent 0 50%) 0 0 / 14px 14px;
+  }
+
   /* FC4.4: phones in landscape and installed apps (viewport-fit=cover). */
   .fc-safe-x {
     padding-left: max(0.5rem, env(safe-area-inset-left));
