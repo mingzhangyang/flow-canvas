@@ -134,12 +134,21 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
   const resizeTimerRef = useRef<number | null>(null);
   const { canExport, isExportingPng, download } = useDiagramExport(draft, preview, setActionStatus);
   const [shareImage, setShareImage] = useState<'closed' | 'loading' | 'open' | 'failed'>('closed');
+  // Some engines (Firefox, Safari, older Chromium) remember a failed module
+  // fetch for the page's lifetime, so a second failure offers a reload.
+  const [shareImageFailures, setShareImageFailures] = useState(0);
   const openShareImage = useCallback(() => {
     if (shareImagePanel) return setShareImage('open');
     setShareImage('loading');
     loadShareImagePanel().then(
-      () => setShareImage((state) => (state === 'loading' ? 'open' : state)),
-      () => setShareImage('failed'),
+      () => {
+        setShareImageFailures(0);
+        setShareImage((state) => (state === 'loading' ? 'open' : state));
+      },
+      () => {
+        setShareImageFailures((count) => count + 1);
+        setShareImage('failed');
+      },
     );
   }, []);
   const SharePanel = shareImage === 'open' ? shareImagePanel?.default : undefined;
@@ -425,9 +434,17 @@ const ViewerInner: FC<MermaidViewerProps & { zoom: ReturnType<typeof useZoomMode
             className="pointer-events-auto flex w-full max-w-md items-center gap-2 self-end rounded-fc-lg border border-border/70 bg-background/95 py-2 pr-2 pl-3 text-xs shadow-lg"
           >
             <p role="alert" className="min-w-0 flex-1 text-foreground">
-              Share image couldn't open. Check your connection and try again. Your diagram is safe.
+              {shareImageFailures < 2
+                ? 'Share image couldn\'t open. Check your connection and try again. Your diagram is safe.'
+                : 'Share image still couldn\'t open. Reload the page to load it again.'}
             </p>
-            <Button size="sm" variant="outline" className="rounded-full" onClick={openShareImage}>Try again</Button>
+            {shareImageFailures < 2 ? (
+              <Button size="sm" variant="outline" className="rounded-full" onClick={openShareImage}>Try again</Button>
+            ) : (
+              // The draft is saved as it is edited; if it can't be, the
+              // app's leave-page prompt still asks before the reload.
+              <Button size="sm" variant="outline" className="rounded-full" onClick={() => window.location.reload()}>Reload</Button>
+            )}
             <Button size="icon-xs" variant="ghost" aria-label="Dismiss" className="rounded-fc-full" onClick={() => setShareImage('closed')}>
               <X />
             </Button>

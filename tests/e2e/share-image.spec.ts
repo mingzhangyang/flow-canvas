@@ -259,7 +259,7 @@ test('Escape while an input method composes keeps the panel and the caption @sha
   await expect(panel(page)).toHaveCount(0);
 });
 
-test('if the panel cannot load, the app stays usable and Try again opens it @share', async ({ page }) => {
+test('if the panel cannot load, the app stays usable; Try again, then Reload, keeps the draft @share', async ({ page }) => {
   await stubPlatform(page, { files: true });
   await page.goto('/');
   await fillEditor(editor(page), 'flowchart TD\nKeep --> Draft');
@@ -277,11 +277,20 @@ test('if the panel cannot load, the app stays usable and Try again opens it @sha
   await openExportMenu(page);
   await page.keyboard.press('Escape');
 
-  // A failed load is not remembered: Try again fetches it once it can.
-  await page.unroute(/ShareImagePanel/, block);
+  // Try again fetches it again (the loader forgets a failure). Still blocked:
+  // the second failure offers Reload, because Firefox, Safari and older
+  // Chromium remember a failed module fetch until the page reloads.
   await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(failed.getByRole('alert')).toHaveText("Share image still couldn't open. Reload the page to load it again.");
+  await page.unroute(/ShareImagePanel/, block);
+  await failed.getByRole('button', { name: 'Reload' }).click();
+  // The draft survives the reload, and the panel opens.
+  await expect(editor(page)).toHaveEditorText('flowchart TD\nKeep --> Draft');
+  await waitForPreview(page);
+  await chooseExport(page, 'Share image…');
   await expect(panel(page)).toBeVisible();
-  await expect(failed).toHaveCount(0);
+  await expect(status(page)).toHaveText(/^\d+ × \d+ PNG$/);
+  await expect(page.getByTestId('share-image-failed')).toHaveCount(0);
 });
 
 test('a dismissed sheet does nothing; a refused one says so @share', async ({ page }) => {
