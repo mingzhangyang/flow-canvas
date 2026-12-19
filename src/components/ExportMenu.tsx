@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Download, FileCode2, FileImage, Link2, Share } from 'lucide-react';
+import { Download, FileCode2, FileImage, Images, Link2, Share } from 'lucide-react';
 import { canShareLink } from '../utils/web-share';
 import type { ExportFormat } from '../utils/diagram-export';
 import { setExportSettings, useExportSettings } from '../hooks/useExportSettings';
@@ -19,6 +19,10 @@ interface ExportMenuProps {
   onCopyShareLink: () => void;
   /** FC4.4: shown only where the browser has a system share sheet. */
   onShareLink: () => void;
+  /** FC4.5: opens the Share image panel (a lazy chunk). */
+  onShareImage: () => void;
+  /** FC4.5: the menu opened; a good moment to fetch the panel's chunk. */
+  onOpen?: () => void;
 }
 
 const itemClass = [
@@ -31,7 +35,8 @@ const iconClass = 'size-4 shrink-0 text-muted-foreground group-focus/item:text-p
 
 /**
  * FC4.3: the viewer's single Export button (WAI-ARIA menu button). Its menu
- * holds the downloads, the transparent-background preference and Copy link.
+ * holds the downloads, Share image… (FC4.5), the transparent-background
+ * preference and the link actions.
  * Built by hand rather than with a menu library: it always opens upward from
  * the bottom-right controls, so it needs no positioning engine, and the entry
  * bundle stays small.
@@ -39,7 +44,7 @@ const iconClass = 'size-4 shrink-0 text-muted-foreground group-focus/item:text-p
  * Disabled items stay focusable (aria-disabled), so a screen reader finds them
  * and hears why, and focus is never lost when a render changes what's allowed.
  */
-export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareLink, onShareLink }: ExportMenuProps) {
+export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareLink, onShareLink, onShareImage, onOpen }: ExportMenuProps) {
   const [canShare] = useState(canShareLink);
   const { transparent } = useExportSettings();
   const [open, setOpen] = useState(false);
@@ -84,6 +89,7 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
 
   useEffect(() => {
     if (!open) return;
+    onOpen?.();
     const list = items();
     (initialFocus.current === 'last' ? list.at(-1) : list[0])?.focus();
     // A press anywhere else closes the menu and still does what it was for.
@@ -226,6 +232,19 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
                 <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
               </>
             ) : null}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            data-label="Share image…"
+            aria-disabled={!canExport || undefined}
+            aria-describedby={canExport ? undefined : downloadsHint}
+            className={itemClass}
+            onClick={activate(onShareImage, !canExport)}
+          >
+            <Images aria-hidden="true" className={iconClass} />
+            <span className="flex-1">Share image…</span>
           </button>
           {canExport ? null : (
             <p id={downloadsHint} className="px-3 pt-0.5 pb-1.5 text-xs text-muted-foreground">

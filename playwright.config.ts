@@ -25,15 +25,16 @@ export default defineConfig({
     // has taken the bytes by then, and every @editor test because CodeMirror's
     // contenteditable input differs between engines. And every @recovery test,
     // because those engines keep a failed lazy-chunk fetch until the page
-    // reloads. Chromium runs the whole suite.
+    // reloads. FC4.5: and every @share test, because WebKit is Safari's engine,
+    // the main target of the image share sheet. Chromium runs the whole suite.
     {
       name: 'firefox',
-      grep: /@download|@editor|@recovery/,
+      grep: /@download|@editor|@share|@recovery/,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
-      grep: /@download|@editor|@recovery/,
+      grep: /@download|@editor|@share|@recovery/,
       use: { ...devices['Desktop Safari'] },
     },
   ],

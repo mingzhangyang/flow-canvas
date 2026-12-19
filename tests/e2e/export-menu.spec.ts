@@ -6,7 +6,8 @@ import {
 } from './editor-helpers';
 
 // FC4.3: one Export menu button in the viewer's bottom-right controls holds
-// Download SVG, Download PNG, the transparent-background switch and Copy link.
+// Download SVG, Download PNG, Share image… (FC4.5), the transparent-background
+// switch and Copy link.
 
 const EXPORT_KEY = 'flowcanvas.export.v1';
 const controls = (page: Page) => page.locator('[aria-label="Viewer controls"]');
@@ -50,7 +51,7 @@ test('the controls are the four zoom icons and one Export icon button', async ({
   await expect(menu).toBeVisible();
   await expect(trigger).toHaveAttribute('aria-controls', (await menu.getAttribute('id'))!);
   // The menu is named by its button, and Publish stays in the side menu.
-  await expect(items(page)).toHaveText([/^Download SVG/, /^Download PNG/, /^Transparent background/, /^Copy link/]);
+  await expect(items(page)).toHaveText([/^Download SVG/, /^Download PNG/, /^Share image…/, /^Transparent background/, /^Copy link/]);
   await expect(menu.getByText(/Publish/)).toHaveCount(0);
   await expect(exportItem(page, 'Copy link')).toHaveAttribute('aria-keyshortcuts', /^(Control|Meta)\+Shift\+C$/);
   await expect(transparentSwitch(page)).toHaveAccessibleDescription(/background color/);
@@ -67,7 +68,7 @@ test('keyboard: open, move, type ahead, toggle, Escape and Tab @editor', async (
   await expect(exportMenu(page)).toBeVisible();
   await expect(exportItem(page, 'Download SVG')).toBeFocused();
   // Every item is in the roving order, top to bottom, wrapping at both ends.
-  const order = ['Download SVG', 'Download PNG', 'Transparent background', 'Copy link'];
+  const order = ['Download SVG', 'Download PNG', 'Share image…', 'Transparent background', 'Copy link'];
   for (const label of [...order.slice(1), order[0]]) {
     await page.keyboard.press('ArrowDown');
     expect(await focusedLabel(page)).toBe(label);
@@ -157,7 +158,7 @@ test('Share… hands the share link to the system share sheet, and copies it if 
   await page.goto('/');
   await fillEditor(editor(page), 'graph TD\nShare --> Sheet');
   await openExportMenu(page);
-  await expect(items(page)).toHaveText([/^Download SVG/, /^Download PNG/, /^Transparent background/, /^Share…/, /^Copy link/]);
+  await expect(items(page)).toHaveText([/^Download SVG/, /^Download PNG/, /^Share image…/, /^Transparent background/, /^Share…/, /^Copy link/]);
   await exportItem(page, 'Share…').click();
   await expect(exportMenu(page)).toHaveCount(0);
   await expect(exportTrigger(page)).toBeFocused();

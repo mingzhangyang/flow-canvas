@@ -64,6 +64,7 @@ This document converts the review findings into an executable plan and tracks wh
 - [x] FC4.2 — [Templates and gallery upgrade](fc4.2-templates-gallery.md): a template library across ten diagram types that opens as new documents, rendered gallery thumbnails, tag filter, sort and one-click reuse. The [plan](#fc42-plan--templates-and-gallery-upgrade) is kept as written; results and differences are in the linked document. Entry bundle +0.14 KiB gzip (179.72 → 179.86 KiB, after the PR #18 review fix), within the ≤ 1.5 KiB target. Firefox/WebKit, real-device and screen-reader testing remain open.
 - [x] FC4.3 — [Export menu](fc4.3-export-menu.md) (#19): the viewer's Share, SVG and PNG buttons become one hand-built Export menu (Download SVG, Download PNG, Transparent background, Copy link), so the controls fit on one row down to 320 px; the transparent-background preference moves there from the Config tab. Entry bundle +1.66 KiB gzip (180.33 → 181.99 KiB). Small enough that it had no plan section here; design and tests are in the linked document.
 - [ ] FC4.4 — [Smooth zoom, interface polish, installable app](fc4.4-polish-zoom-pwa.md): preview zoom steps evenly and animates (buttons ×1.25, wheel and pinch multiplicative around the pointer, own ease-out tween) and honors reduced motion; the FC4.1 interface follow-up with the radius and motion tokens; a PWA (manifest, iOS tags, precache-only service worker with no API caching, update prompt). The [plan](#fc44-plan--smooth-zoom-interface-polish-installable-app) is below; results are in the linked document. After the PR #20 review the viewer controls became a vertical icon-only pill with the Export menu opening left, and a Share… item uses the system share sheet; the owner confirmed these and the radius tiers 6 / 10 / 16 / 24 / full. Entry bundle 181.99 → 149.35 KiB gzip (−32.6 KiB, Base UI Select removed). Real iPhone install/offline, real trackpads and screen readers remain untested. Open until the PR is merged.
+- [ ] FC4.5 — [Share the diagram as an image](fc4.5-share-image.md): a **Share image…** item in the Export menu opens a panel that makes a PNG in a social layout (Original, 3:4, 4:5, 1:1, 9:16) on the theme ground, with an optional caption and an off-by-default "Made with FlowCanvas" mark, and hands it to the system share sheet (Web Share API with files) so it can go to Xiaohongshu, Instagram or any other app. No server and no app APIs: the image never leaves the browser except through the sheet. Copy image and Download PNG where file sharing is unsupported. The [plan](#fc45-plan--share-the-diagram-as-an-image) is below; results are in the linked document. Open until the PR is merged.
 
 ### FC3.1 plan — CodeMirror 6 editor
 
@@ -711,3 +712,71 @@ End-to-end: one wheel notch is a small step both ways; 40 notches to the maximum
 - **Zoom feel** depends on devices; rates are constants in one file and easy to tune.
 
 > **Recorded after implementation.** Entry **181.99 → 148.77 KiB gzip**. Differences from the plan: the custom tween (decision 2) was added after the first version, when a parallel stress run showed lost presses with the library's animation; the FC4.1 reduced-motion bug turned out to affect render sizes, not only motion, and is fixed here.
+
+### FC4.5 plan — Share the diagram as an image
+
+Baseline `81055bf` (FC4.4, PR #20). Results, sizes and what was not tested are in [fc4.5-share-image.md](fc4.5-share-image.md).
+
+#### Baseline
+
+- The Export menu downloads SVG and PNG and shares a **link** through the system share sheet (FC4.4). Posting a diagram to Xiaohongshu (小红书) or Instagram means downloading a PNG, finding it in Files or Photos, and cropping it to the app's ratio by hand; Instagram crops anything outside 4:5 to 1.91:1.
+- FC4.4 left image sharing out: the PNG is made asynchronously, and Safari opens the share sheet only inside the click that asked for it.
+- PNG export re-renders with HTML labels off, paints the theme ground with `withSvgGround` (re-validated) and rasterizes in `utils/diagram-export.ts`, the only module that creates a canvas.
+
+#### Goals
+
+1. Share a PNG of the diagram to any app the system share sheet offers, on iPhone, iPad, Mac Safari, Android and Windows Chrome/Edge, in one tap once the image is ready.
+2. Social layouts that the apps don't crop, with the whole diagram centered on the theme ground and even padding.
+3. Data safety unchanged: no server, no OAuth, no app SDK, nothing uploaded by FlowCanvas; only re-validated SVG is rasterized (FC1.3).
+4. Useful where file sharing is missing (desktop Firefox, Chrome on Linux): Copy image and Download PNG in the same panel.
+5. Entry bundle stays well inside 220 KiB: the panel, layout and compositing code is a lazy chunk.
+
+#### Scope and non-goals
+
+In scope: the panel, layout maths, compositing on the canvas, caption and mark, cache, share/copy/download outcomes, menu item, architecture rules, unit and end-to-end tests, docs.
+
+Not in scope: Xiaohongshu or Instagram APIs or deep links (they need server-side OAuth and an upload of the user's diagram, which conflicts with 数据安全); multi-image posts or carousels; cropping or splitting a large diagram into several images; video; persisting the layout choice across visits.
+
+#### Design decisions
+
+1. **Web Share API with files.** `navigator.share({ files: [File(png)], title })`, guarded by `navigator.canShare({ files })`. The receiving app is the user's choice in the sheet.
+2. **Prepare, then share.** The PNG is made when the panel opens or the layout changes, and cached by content version, theme, transparency, layout, caption and mark. The Share button calls `navigator.share` synchronously in its click with the ready `File`, so Safari keeps the user activation. While the image is not ready, Share says "Preparing image…" and does nothing; the user taps again. When the live preview is paused (FC3.2, slow diagrams) the panel does not start the work by itself; the user presses Prepare. A dismissed sheet (`AbortError`) does nothing.
+3. **Layouts.** Original (the diagram's ratio, at least 1080 px wide), 3:4 1080×1440 (Xiaohongshu), 4:5 1080×1350 (Instagram feed), 1:1 1080×1080, 9:16 1080×1920 (Stories). The diagram is scaled to fit inside even padding and never cropped; small diagrams are enlarged at most ×3. Canvas size is capped at 4096 px per side and 12 MP (iOS refuses canvases over about 16.7 MP). A warning appears when the text would be drawn at less than half size.
+4. **One canvas owner.** `utils/diagram-export.ts` gains `renderExportSvg` (the existing re-render and re-validated ground) and a `frame` option for rasterizing into a larger canvas; the lazy chunk computes the frame and draws the caption and mark with `fillText` on the canvas, never into the SVG.
+5. **Grounds.** Social layouts are always painted on the theme ground (a transparent PNG turns black or white unpredictably in social apps); Original follows the Transparent background preference.
+6. **Caption and mark.** An optional caption (from the diagram's front-matter `title`, else the file name), off by default; a small "Made with FlowCanvas" mark, off by default. Both are owner decisions, listed in the PR.
+7. **UI.** A native modal `<dialog>` (focus trap, inert page, Escape), layouts as native radios, a thumbnail, and Share / Copy image / Download PNG. `ClipboardItem` gets a Promise when the image is not ready, which Safari accepts inside the click. Reduced motion respected; no blurred shadows on large elements and no universal descendant selectors (FC4.4 WebKit lesson).
+
+#### Steps
+
+1. Plan (this section).
+2. Pure layout, naming and cache modules with unit tests.
+3. Export service: `renderExportSvg` and the frame option; PNG download unchanged.
+4. Share helpers (`canShareFiles`, `shareFiles`, `copyImage`) with unit tests.
+5. Lazy panel and the menu item; update existing menu tests for the new item.
+6. End-to-end tests with stubbed `navigator.share` / `canShare` / clipboard; architecture rules.
+7. Lint, unit, `build:check`, end-to-end; docs and README; CI on all three browsers.
+
+#### Test cases
+
+Unit: layout maths (padding, scale, centering, upscale limit, pixel cap, too-small warning, caption and mark bands), file names and titles, cache keys and eviction, share outcomes (shared, cancelled, unavailable, refused files), architecture rules (canvas still owned by the export service, the panel loaded only dynamically).
+
+End-to-end: the panel opens from the menu and is a labelled modal dialog; layouts are radios; the stubbed `share` receives one `image/png` `File` with the layout's pixel size, inside the click (`navigator.userActivation.isActive`); dismissing does nothing; Share before ready does nothing and says so; without file sharing, Copy image writes `image/png` and Download PNG downloads; Escape returns focus to Export; the existing export-menu tests pass with the new item.
+
+#### Acceptance criteria
+
+- Lint, unit, `build:check` and the Chromium end-to-end suite pass; Firefox and WebKit pass in CI.
+- Entry bundle below 220 KiB gzip and no more than 1.5 KiB above the baseline.
+- The PR lists the layout list and the mark default for the owner, and what was not tested (real share sheets into Xiaohongshu and Instagram, screen readers).
+
+#### Risks
+
+- **Share targets differ.** Some apps ignore `title`, and a few accept only one image or only photos from the library; untestable here. Download PNG is always there.
+- **Activation rules change.** If a browser shortens the activation window, the prepare-then-share split still holds because nothing async runs before `share`.
+- **Memory on phones.** A 9:16 PNG is about 2 MP; the cap keeps Original below 12 MP, and the cache keeps at most three images.
+
+> **Recorded after implementation.** Entry **149.35 → 149.80 KiB gzip (+0.45 KiB)**; the panel is a 6.4 KiB gzip lazy chunk. Differences from the plan: the caption follows typing after a 300 ms pause (and Share waits for it), so typing doesn't redraw the image per key; Share's "inside the click" is proved by the event being dispatched when the stub is called, because Chromium keeps `userActivation.isActive` for seconds; the new end-to-end tests carry a new `@share` tag that Firefox and WebKit run. Details in [fc4.5-share-image.md](fc4.5-share-image.md).
+>
+> **PR #22 review.** The panel chunk loads through a retryable loader with an error boundary and a Try again message, then Reload, because Firefox, Safari and older Chromium remember a failed module fetch (a failed load no longer blanks the app); Escape is ignored during IME composition; Copy and Download apply a just-typed caption; a capped Original warns too, and Original is recommended only when it would be readable; the rasterizer takes text lines as data instead of handing out a 2D context; Share sends the file without a title. Entry 150.60 KiB gzip (+1.25 KiB over the baseline). Details in [fc4.5-share-image.md](fc4.5-share-image.md#pr-22-review-fixes).
+>
+> **Owner decisions.** The five defaults stay. The PNG file name carries the document name only when the caption is on; otherwise it is `flowcanvas-diagram-<layout>.png`. The branch was updated with #23 (gallery chunk recovery), and Firefox and WebKit run both `@share` and `@recovery`.

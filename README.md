@@ -9,6 +9,7 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Zoom, pan, fit and full-screen preview. Each wheel notch, trackpad pinch movement or button press is a small, animated step around the pointer (buttons: ×1.25). A zoom you choose is kept while you edit; **Fit** returns to automatic fitting
 - SVG and PNG export, painted on the chart theme's background by default, or transparent (Export menu → Transparent background)
 - Share links: Copy link, or Share… through the system share sheet where the browser has one
+- Share image: a PNG of the diagram in a social layout (Original, 3:4 for Xiaohongshu / 小红书, 4:5 for Instagram, 1:1, 9:16 for Stories) on the theme background, with an optional caption, sent through the system share sheet on iPhone, iPad, Mac Safari, Android and Windows (Export menu → Share image…). Copy image and Download PNG elsewhere. Made in the browser; nothing is uploaded
 - Mermaid's themes plus four chart art directions: Editorial, Blueprint, Botanical and Midnight, picked from swatches (Config → Chart theme)
 - Animations, transitions and the preview's zoom animation follow the system's reduced-motion setting
 - The line a syntax error names is marked in the editor
