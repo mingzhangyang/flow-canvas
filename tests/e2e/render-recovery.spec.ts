@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { expect, editor as codeEditor, fillEditor } from './editor-helpers';
+import { expect, editor as codeEditor, chooseExport, expectDownloads, expectExportReady, exportTrigger, fillEditor } from './editor-helpers';
 
 const invalidCode = 'flowchart TD\nA[Unclosed label';
 const previewSelector = '.mermaid-wrapper img';
@@ -31,8 +31,7 @@ async function expectCleanRender(page: Page) {
 async function expectValidPreview(page: Page, label: string) {
   await expectPreviewLabel(page, label);
   await expect(errorPanel(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeEnabled();
+  await expectDownloads(page, true);
   await expectCleanRender(page);
 }
 
@@ -50,8 +49,7 @@ test('recovers repeatedly from syntax errors without leaking Mermaid elements', 
     await expect(panel).toBeVisible();
     await expect(panel).toContainText('Showing last valid preview');
     await expectPreviewLabel(page, previous);
-    await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
+    await expectDownloads(page, false);
     await expectCleanRender(page);
 
     if (i === 0) {
@@ -79,8 +77,6 @@ test('saving an unchanged diagram preserves preview zoom, pan and export readine
 
   const image = page.locator(previewSelector);
   const content = image.locator('xpath=../..');
-  const svgButton = page.getByRole('button', { name: 'Download as SVG' });
-  const pngButton = page.getByRole('button', { name: 'Download as PNG' });
   const transform = () => content.evaluate(node => getComputedStyle(node).transform);
   // Initial auto-fit/resize and zoom animations need to settle before measuring.
   await page.waitForTimeout(600);
@@ -104,17 +100,16 @@ test('saving an unchanged diagram preserves preview zoom, pan and export readine
   const url = await image.getAttribute('src');
 
   // Capture even transient disabled states; a later successful render alone
-  // would hide the regression.
-  await svgButton.evaluate(svg => {
-    const buttons = [svg, document.querySelector('button[aria-label="Download as PNG"]')!];
-    const observer = new MutationObserver(records => {
-      if (records.some(record => record.oldValue === null || (record.target as HTMLButtonElement).disabled)) {
+  // would hide the regression. The Export button mirrors the downloads'
+  // state (FC4.3), and stays mounted while the menu is closed.
+  await expectExportReady(page);
+  await exportTrigger(page).evaluate(trigger => {
+    const observer = new MutationObserver(() => {
+      if (trigger.getAttribute('data-can-export') !== 'true') {
         document.documentElement.dataset.exportInterrupted = 'true';
       }
     });
-    buttons.forEach(button => observer.observe(button, {
-      attributes: true, attributeFilter: ['disabled'], attributeOldValue: true,
-    }));
+    observer.observe(trigger, { attributes: true, attributeFilter: ['data-can-export'] });
   });
 
   const [download] = await Promise.all([
@@ -130,9 +125,8 @@ test('saving an unchanged diagram preserves preview zoom, pan and export readine
   await page.waitForTimeout(700);
   await expect(image).toHaveAttribute('src', url!);
   expect(await transform()).toBe(before);
-  await expect(svgButton).toBeEnabled();
-  await expect(pngButton).toBeEnabled();
   await expect(page.locator('html')).not.toHaveAttribute('data-export-interrupted', 'true');
+  await expectDownloads(page, true);
 
   // A real source edit must still invalidate and update the preview.
   await fillEditor(editor, 'flowchart TD\nA[Changed after save] --> B[Ready]');
@@ -154,7 +148,7 @@ test('rapid edits and clearing the editor do not leave obsolete errors', async (
   await fillEditor(editor, '');
   await expect(errorPanel(page)).toHaveCount(0);
   await expect(page.locator(previewSelector)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
+  await expectDownloads(page, false);
   await expectCleanRender(page);
 
   await fillEditor(editor, 'flowchart TD\nA[After clearing] --> B[Valid]');
@@ -203,7 +197,7 @@ test('PNG export failure leaves no temporary elements or preview error', { tag: 
   await page.evaluate(() => {
     HTMLCanvasElement.prototype.toBlob = () => { throw new Error('Forced PNG encoding failure'); };
   });
-  await page.getByRole('button', { name: 'Download as PNG' }).click();
+  await chooseExport(page, 'Download PNG');
   await expect(page.getByText('PNG export failed', { exact: true })).toBeVisible();
   await expectValidPreview(page, 'PNG source');
   await fillEditor(editor, 'flowchart TD\nA[Still rendering] --> B[Ready]');
@@ -227,7 +221,7 @@ for (const obsolete of [
 
     await fillEditor(editor, obsolete.code);
     await expect(marker).toHaveAttribute('data-obsolete-render', `held-${obsolete.outcome}`);
-    await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
+    await expectDownloads(page, false);
     await expectCleanRender(page);
 
     await fillEditor(editor, 'flowchart TD\nA[Newest after pending render] --> B[Valid]');
@@ -332,8 +326,7 @@ for (const action of ['clear', 'new', 'example', 'share']) {
     if (action === 'example') await expectValidPreview(page, 'Authorization server');
     else {
       await expect(page.locator(previewSelector)).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Download as SVG' })).toBeDisabled();
-      await expect(page.getByRole('button', { name: 'Download as PNG' })).toBeDisabled();
+      await expectDownloads(page, false);
       if (action !== 'share') await expect(editor).toHaveEditorText('');
     }
     await expectCleanRender(page);
@@ -388,7 +381,7 @@ test('switching documents during PNG encoding prevents a late download', { tag: 
       HTMLAnchorElement.prototype.click = click;
     }, { once: true });
   });
-  await page.getByRole('button', { name: 'Download as PNG' }).click();
+  await chooseExport(page, 'Download PNG');
   await expect(page.locator('html')).toHaveAttribute('data-png', 'held');
   await page.locator('input[type=file]').setInputFiles({
     name: 'other.mmd', mimeType: 'text/plain', buffer: Buffer.from('graph TD\nA[Other document] --> B'),
@@ -402,7 +395,7 @@ test('switching documents during PNG encoding prevents a late download', { tag: 
   await page.evaluate(() => document.dispatchEvent(new Event('flowcanvas:restore-export')));
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Download as PNG' }).click(),
+    chooseExport(page, 'Download PNG'),
   ]);
   expect(download.suggestedFilename()).toMatch(/\.png$/);
   await expectValidPreview(page, 'Other document');

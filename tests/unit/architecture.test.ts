@@ -153,6 +153,21 @@ test('the viewer displays and delegates export without rendering or downloading 
     ['components/AppLayout.tsx']);
 });
 
+// FC4.3: the Export menu only offers actions; the FC1.3 export path (verified
+// result, validation, download) stays in useDiagramExport and the services it calls.
+test('the Export menu delegates export and is the one control for its preference', () => {
+  const menu = 'components/ExportMenu.tsx';
+  assert.deepEqual(graph.get(menu), ['utils/diagram-export.ts', 'hooks/useExportSettings.ts']);
+  // The export service is imported for its type alone, which the bundle drops.
+  const service = code(files.get(menu)!).match(/^.*['"]\.\.\/utils\/diagram-export['"].*$/gm);
+  assert.deepEqual(service, ["import type { ExportFormat } from '../utils/diagram-export';"]);
+  assert.deepEqual(graph.get('MermaidViewer.tsx')!.filter((dep) => dep === menu), [menu]);
+  // Single source: no other view shows or changes the export preferences
+  // (useDiagramExport reads them when a download starts).
+  assert.deepEqual(usersOf(/\b(?:set|use)ExportSettings\b/).filter((file) => file.endsWith('.tsx')), [menu]);
+  assert.deepEqual(usersOf(/\bsetExportSettings\b/), ['components/ExportMenu.tsx', 'hooks/useExportSettings.ts']);
+});
+
 // FC4.1: the art theme styles are a chunk of their own, loaded by the renderer.
 test('chart theme styles are imported only dynamically, by the renderer', () => {
   const [staticImport, sideEffect, dynamicImport] = IMPORT_FORMS;

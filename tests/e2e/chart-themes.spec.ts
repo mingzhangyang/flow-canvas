@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { chooseExport, exportMenu, openExportMenu, transparentSwitch } from './editor-helpers';
 
 // FC4.1: art-direction chart themes, export ground and reduced motion.
 
@@ -74,23 +75,29 @@ test('SVG export is on the theme ground by default and transparent when chosen',
   await expect(page.getByTestId('diagram-image')).toBeVisible();
   const exportSvg = async () => {
     const [download] = await Promise.all([page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Download as SVG' }).click()]);
+      chooseExport(page, 'Download SVG')]);
     return (await readFile((await download.path())!)).toString('utf8');
   };
   const grounded = await exportSvg();
   expect(grounded).toMatch(/<svg[^>]*>\s*<rect[^>]*data-flowcanvas-ground=""[^>]*style="fill:#0b3d91;stroke:none"/);
 
+  // FC4.3: the preference is in the Export menu, and only there.
   await page.getByRole('tab', { name: 'Config' }).click();
-  const transparent = page.getByRole('checkbox', { name: /Transparent background/ });
-  await expect(transparent).not.toBeChecked();
-  await transparent.check();
+  await expect(page.getByText('Transparent background')).toHaveCount(0);
+  await openExportMenu(page);
+  const transparent = transparentSwitch(page);
+  await expect(transparent).toHaveAttribute('aria-checked', 'false');
+  await transparent.click();
+  await expect(transparent).toHaveAttribute('aria-checked', 'true');
+  // A preference, not a command: the menu stays open.
+  await expect(exportMenu(page)).toBeVisible();
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), EXPORT_KEY)).toBe('{"v":1,"transparent":true}');
   expect(await exportSvg()).not.toContain('data-flowcanvas-ground');
 
   await page.reload();
-  await page.getByRole('tab', { name: 'Config' }).click();
-  await expect(page.getByRole('checkbox', { name: /Transparent background/ })).toBeChecked();
   await expect(page.getByTestId('diagram-image')).toBeVisible();
+  await openExportMenu(page);
+  await expect(transparentSwitch(page)).toHaveAttribute('aria-checked', 'true');
   expect(await exportSvg()).not.toContain('data-flowcanvas-ground');
 });
 
@@ -100,7 +107,7 @@ for (const transparent of [false, true]) {
     await page.goto('/');
     await expect(page.getByTestId('diagram-image')).toBeVisible();
     const [download] = await Promise.all([page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Download as PNG' }).click()]);
+      chooseExport(page, 'Download PNG')]);
     const bytes = await readFile((await download.path())!);
     const edges = await page.evaluate(async (data) => {
       const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));

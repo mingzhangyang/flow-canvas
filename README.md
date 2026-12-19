@@ -7,7 +7,7 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Live Mermaid syntax editing in a CodeMirror 6 editor (highlighting, undo history, search, line numbers), loaded on demand
 - Instant rendered preview with syntax error feedback
 - Zoom, pan, fit and full-screen preview. A zoom you choose is kept while you edit; **Fit** returns to automatic fitting
-- SVG and PNG export, painted on the chart theme's background by default, or transparent (Config → Export)
+- SVG and PNG export, painted on the chart theme's background by default, or transparent (Export menu → Transparent background)
 - Mermaid's themes plus four chart art directions: Editorial, Blueprint, Botanical and Midnight (Config → Theme)
 - Animations and transitions follow the system's reduced-motion setting
 - New/Open/Save/Save As Mermaid text files (`.mmd`, `.mermaid`, `.txt`)

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fillEditor } from './editor-helpers';
+import { chooseExport, exportItem, exportTrigger, fillEditor, openExportMenu } from './editor-helpers';
 
 for (const failure of ['decode', 'encode', 'click']) {
   test('PNG releases resources and retries after ' + failure + ' failure', { tag: '@download' }, async ({ page }) => {
@@ -42,11 +42,12 @@ for (const failure of ['decode', 'encode', 'click']) {
         };
       }
     }, failure);
-    const png = page.getByRole('button', { name: 'Download as PNG' });
-    await png.click();
+    const png = exportItem(page, 'Download PNG');
+    await chooseExport(page, 'Download PNG');
     await expect(page.getByText('PNG export failed', { exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-urls', '0');
     await expect(page.locator('body > a[download], [data-flowcanvas-render-host]')).toHaveCount(0);
+    await openExportMenu(page);
     await expect(png).toBeEnabled();
     const [download] = await Promise.all([page.waitForEvent('download'), png.click()]);
     expect(await download.failure()).toBeNull();
@@ -74,13 +75,21 @@ test('an edit aborts pending decode and cannot download the previous version', {
       });
     };
   });
-  const png = page.getByRole('button', { name: 'Download as PNG' });
-  await png.click();
+  const png = exportItem(page, 'Download PNG');
+  await chooseExport(page, 'Download PNG');
   await expect(page.locator('html')).toHaveAttribute('data-decode', 'waiting');
+  // FC4.3: the closed menu's button shows the export in progress.
+  await expect(exportTrigger(page)).toHaveAttribute('aria-busy', 'true');
+  await openExportMenu(page);
   await expect(png).toBeDisabled();
+  // A screen reader hears why it's disabled; the name stays the same.
+  await expect(png).toHaveAccessibleDescription('Exporting…');
   await fillEditor(page.getByRole('textbox', { name: 'Mermaid code editor' }), 'graph TD\nEdited --> B');
   await expect(page.locator('html')).toHaveAttribute('data-decode', 'cancelled');
+  await expect(exportTrigger(page)).not.toHaveAttribute('aria-busy');
+  await openExportMenu(page);
   await expect(png).toBeEnabled();
+  await expect(png).not.toHaveAttribute('aria-describedby');
   expect(downloads).toEqual([]);
   await expect(page.getByText('PNG export failed')).toHaveCount(0);
 });
@@ -97,11 +106,12 @@ test('saving metadata during PNG encoding preserves the download and releases th
       }, type);
     };
   });
-  const png = page.getByRole('button', { name: 'Download as PNG' });
-  await png.click();
+  const png = exportItem(page, 'Download PNG');
+  await chooseExport(page, 'Download PNG');
   await expect(page.locator('html')).toHaveAttribute('data-bitmap', '0');
   const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
   expect(file.suggestedFilename()).toMatch(/\.mmd$/);
+  await openExportMenu(page);
   await expect(png).toBeDisabled();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
