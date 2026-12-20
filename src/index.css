@@ -390,3 +390,17 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media (min-width: 48rem) {
+  .fc-config > section {
+    @apply rounded-none border-0 bg-transparent p-0 shadow-none backdrop-blur-none;
+  }
+
+  .fc-config > section + section {
+    @apply border-t border-border/70 pt-4;
+  }
+
+  .fc-config .fc-pill {
+    @apply border-0 bg-transparent px-0 shadow-none backdrop-blur-none;
+  }
+}
