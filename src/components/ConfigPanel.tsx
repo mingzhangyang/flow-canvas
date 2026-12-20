@@ -48,7 +48,7 @@ function ThemeGroup({ legend, themes, value, onChange, large = false }: {
   return (
     <fieldset className="space-y-1.5">
       <legend className="mb-1.5 text-[11px] font-medium text-muted-foreground">{legend}</legend>
-      <div className={cn('grid gap-1.5', large ? 'grid-cols-2' : 'grid-cols-3')}>
+      <div className={cn('grid gap-1.5', 'md:gap-3', large ? 'grid-cols-2 md:@max-[16rem]:grid-cols-1' : 'grid-cols-3 md:@max-[16rem]:grid-cols-2')}>
         {themes.map((option) => {
           const [name, native] = option.label.split(' · ');
           const checked = option.value === value;
@@ -56,7 +56,7 @@ function ThemeGroup({ legend, themes, value, onChange, large = false }: {
             <label
               key={option.value}
               className={cn(
-                'group/theme relative flex cursor-pointer flex-col gap-1.5 rounded-fc-md border p-1.5 transition-colors duration-[var(--fc-motion-fast)]',
+                'group/theme relative flex cursor-pointer flex-col gap-1.5 rounded-fc-md border p-1.5 md:border-0 md:bg-transparent md:p-0 md:shadow-none transition-colors duration-[var(--fc-motion-fast)]',
                 'has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
                 checked ? 'border-primary/60 bg-primary/8 shadow-sm' : 'border-border/70 bg-background/70 hover:border-primary/35 hover:bg-primary/5',
               )}
@@ -71,7 +71,11 @@ function ThemeGroup({ legend, themes, value, onChange, large = false }: {
                 onChange={() => onChange(option.value)}
                 className="absolute inset-0 z-10 m-0 size-full cursor-pointer appearance-none rounded-fc-md opacity-0"
               />
-              <ThemeSwatch theme={option.value} large={large} />
+              <ThemeSwatch
+                theme={option.value}
+                large={large}
+                className={checked ? 'md:ring-2 md:ring-primary' : 'md:group-hover/theme:ring-primary/60'}
+              />
               <span className="flex min-w-0 items-baseline justify-between gap-1 px-0.5 leading-tight">
                 <span className="truncate text-[11px] font-semibold">{name}</span>
                 {native ? <span className="shrink-0 text-[10px] text-muted-foreground">{native}</span> : null}
@@ -108,7 +112,7 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
   const themeLabel = (theme: ChartTheme) => THEME_OPTIONS.find((option) => option.value === theme)?.label.split(' · ')[0] ?? theme;
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-3 pb-1">
+    <div className="fc-config @container mx-auto w-full max-w-md space-y-3 pb-1 md:max-w-none md:space-y-5">
       <section className={sectionClass} aria-labelledby="config-presets-heading">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -120,7 +124,7 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 md:@max-[21rem]:grid-cols-1">
           {CONFIG_PRESETS.map((preset) => {
             const isActive = activePresetId === preset.id;
             return (
@@ -130,7 +134,7 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
                 size="sm"
                 aria-pressed={isActive}
                 className={cn(
-                  'h-auto min-h-20 min-w-0 flex-col items-start justify-start gap-1.5 py-2 text-left whitespace-normal',
+                  'h-auto min-h-20 min-w-0 flex-col items-start justify-start gap-1.5 py-2 text-left whitespace-normal md:shadow-none',
                   isActive ? 'border-primary/60 bg-primary/8 shadow-sm' : 'bg-background/70 hover:bg-primary/5',
                 )}
                 onClick={() => setMermaidConfig({ ...preset.config })}
@@ -214,7 +218,7 @@ export function ConfigPanel({ mermaidConfig, setMermaidConfig }: ConfigPanelProp
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-fc-md border border-border/70 bg-background/60 px-3 py-2.5 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
+        <label className="flex cursor-pointer items-start gap-3 rounded-fc-md border border-border/70 bg-background/60 px-3 py-2.5 md:border-0 md:bg-transparent md:p-0 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
           <Tags aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium">Use HTML labels</span>
