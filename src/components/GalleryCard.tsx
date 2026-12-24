@@ -63,7 +63,7 @@ export function GalleryCard({
         </div>
       ) : null}
       <p className="mt-auto text-[11px] text-muted-foreground">Updated {formatTimestamp(updatedAt)}</p>
-      <div className="flex gap-1.5">{children}</div>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
     </article>
   );
 }

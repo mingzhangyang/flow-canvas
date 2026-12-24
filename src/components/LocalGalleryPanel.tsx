@@ -159,8 +159,11 @@ export function LocalGalleryPanel({
     }
   };
 
+  // The panel lives in a resizable sidebar, so its layout follows the panel's
+  // own width, not the window's. A card needs 244 px to keep its buttons on one
+  // row: two fit from 32rem, three from 48rem.
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-3 pb-1">
+    <div className="@container mx-auto w-full max-w-3xl space-y-3 pb-1">
       <section className="fc-surface p-3">
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" className="border-primary/30" onClick={() => void handleSaveCurrent()} disabled={isSaving}>
@@ -186,7 +189,7 @@ export function LocalGalleryPanel({
 
       <section className="fc-surface p-3">
         <form className="flex flex-wrap items-center gap-2" onSubmit={handleSearchSubmit}>
-          <div className="relative min-w-[16rem] flex-1">
+          <div className="relative min-w-[min(16rem,100%)] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               value={query}
@@ -212,7 +215,7 @@ export function LocalGalleryPanel({
       {isLoading ? (
         <section role="status" className="fc-surface-soft p-6 text-center text-sm text-muted-foreground">Loading your library…</section>
       ) : hasItems ? (
-        <section aria-label="Library diagrams" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <section aria-label="Library diagrams" className="grid gap-3 @min-[32rem]:grid-cols-2 @min-[48rem]:grid-cols-3">
           {visibleItems.map((item) => {
             const busy = busyDiagramId === item.id;
             return (
@@ -236,12 +239,14 @@ export function LocalGalleryPanel({
                   <CopyPlus className="h-3 w-3" />
                   Use copy
                 </Button>
-                <Button size="icon-xs" variant="outline" className="bg-background/85 hover:bg-primary/10" aria-label={`Copy code of ${item.title}`} title="Copy code" onClick={() => void handleCopyDiagram(item.id)} disabled={busy}>
-                  <FileCode2 className="h-3 w-3" />
-                </Button>
-                <Button size="icon-xs" variant="outline" className="bg-background/85 text-destructive hover:bg-destructive/10" aria-label={`Delete ${item.title}`} title="Delete" onClick={() => void handleDeleteDiagram(item)} disabled={busy}>
-                  <Trash2 className="h-3 w-3" />
-                </Button>
+                <div className="ml-auto flex gap-1.5">
+                  <Button size="icon-xs" variant="outline" className="bg-background/85 hover:bg-primary/10" aria-label={`Copy code of ${item.title}`} title="Copy code" onClick={() => void handleCopyDiagram(item.id)} disabled={busy}>
+                    <FileCode2 className="h-3 w-3" />
+                  </Button>
+                  <Button size="icon-xs" variant="outline" className="bg-background/85 text-destructive hover:bg-destructive/10" aria-label={`Delete ${item.title}`} title="Delete" onClick={() => void handleDeleteDiagram(item)} disabled={busy}>
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </div>
               </GalleryCard>
             );
           })}

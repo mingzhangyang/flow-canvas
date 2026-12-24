@@ -77,15 +77,18 @@ test('the library shows rendered thumbnails on each theme ground, filters by tag
   await page.getByRole('tab', { name: 'Library' }).click();
   const cards = page.getByRole('region', { name: 'Library diagrams' }).getByRole('article');
   await expect(cards).toHaveCount(3);
-  await expect(page.locator('[data-thumbnail="ready"]')).toHaveCount(3);
   await expect(page.getByRole('region', { name: 'Library diagrams' }).locator('pre')).toHaveCount(0);
   for (const item of libraryItems) {
     const frame = cards.filter({ has: page.getByRole('heading', { name: item.title }) }).locator('[data-thumbnail]');
+    // The sidebar shows one card per row; a thumbnail renders when it is near the view.
+    await frame.scrollIntoViewIfNeeded();
+    await expect(frame).toHaveAttribute('data-thumbnail', 'ready');
     await expect(frame).toHaveCSS('background-color', GROUNDS[item.config.theme]);
     // An inert image of validated SVG, from an object URL.
     await expect(frame.locator('img')).toHaveAttribute('src', /^blob:/);
     expect(await frame.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   }
+  await expect(page.locator('[data-thumbnail="ready"]')).toHaveCount(3);
 
   expect(await headings(page)).toEqual(['beta pipeline', 'Gamma states', 'Alpha login']);
   await page.getByLabel('Sort diagrams').selectOption('name');
@@ -103,6 +106,31 @@ test('the library shows rendered thumbnails on each theme ground, filters by tag
   await expect(page.getByLabel('Filter by tag')).toHaveValue('');
   await expect(cards).toHaveCount(3);
 });
+
+// The columns follow the sidebar, not the window: a wide window with a narrow
+// sidebar used to squeeze three cards into it.
+for (const [width, split, columns] of [[1280, 20, 1], [1280, 35, 1], [1440, 50, 2], [1440, 60, 3]] as const) {
+  test(`library cards fit a ${split}% sidebar at ${width} px in ${columns} column(s)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript((value) => localStorage.setItem('flowcanvas.view.v1', value),
+      JSON.stringify({ v: 1, split, sideTab: 'code', zoom: 'fit', mobileView: 'preview' }));
+    await page.goto('/');
+    await seedLibrary(page, libraryItems);
+    await page.getByRole('tab', { name: 'Library' }).click();
+    const grid = page.getByRole('region', { name: 'Library diagrams' });
+    await expect(grid.getByRole('article')).toHaveCount(3);
+    await expect.poll(() => grid.evaluate((node) => {
+      const panel = node.closest('[role=tabpanel]')!;
+      const cards = [...node.querySelectorAll('article')];
+      return {
+        columns: getComputedStyle(node).gridTemplateColumns.split(' ').length,
+        buttonsOutsideCard: cards.flatMap((card) => [...card.querySelectorAll('button')]
+          .filter((button) => button.getBoundingClientRect().right > card.getBoundingClientRect().right)).length,
+        scrollsSideways: panel.scrollWidth > panel.clientWidth,
+      };
+    })).toEqual({ columns, buttonsOutsideCard: 0, scrollsSideways: false });
+  });
+}
 
 test('a large library diagram is not rendered as a thumbnail and does not hold up the preview', async ({ page }) => {
   // Over the 8,000-character limit shared with the public gallery list.
