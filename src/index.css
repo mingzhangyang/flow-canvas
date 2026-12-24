@@ -31,6 +31,16 @@
       inset 0 1px 0 color-mix(in oklch, white 42%, transparent);
   }
 
+  /* Menus and sheets get an opaque surface: the translucent popover tint
+     (94%) is layered over the solid page background. A backdrop blur cannot
+     be relied on here: the desktop menu sits inside the blurred editor header,
+     which becomes its backdrop root, so the editor below showed through
+     unblurred. Also cheaper than a blur on WebKit (FC4.4 lesson). */
+  .fc-menu-surface {
+    background-color: var(--background);
+    background-image: linear-gradient(var(--popover), var(--popover));
+  }
+
   .fc-surface-soft {
     @apply rounded-fc-lg border bg-muted/45 shadow-md backdrop-blur-xl;
     border-color: color-mix(in oklch, var(--border) 68%, transparent);

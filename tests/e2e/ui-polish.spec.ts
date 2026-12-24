@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test';
+import { test, type Locator, type Page } from '@playwright/test';
 import { editor, expect, fillEditor } from './editor-helpers';
 
 // FC4.4: interface polish. Editor error line, empty states, the theme picker
@@ -6,6 +6,24 @@ import { editor, expect, fillEditor } from './editor-helpers';
 
 const DRAFT_KEY = 'flowcanvas.draft.v2';
 const storedTheme = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null')?.mermaidConfig.theme, DRAFT_KEY);
+
+// Menus must be opaque so the content behind them does not show through.
+// Paints the computed background color onto a canvas and reads its alpha back
+// (the color is oklch, which the canvas parses like the page does).
+const surfaceAlpha = (locator: Locator) => locator.evaluate((node) => {
+  const context = document.createElement('canvas').getContext('2d')!;
+  context.fillStyle = 'rgba(1, 2, 3, 0)';
+  const before = context.fillStyle;
+  context.fillStyle = getComputedStyle(node).backgroundColor;
+  if (context.fillStyle === before) return -1;
+  context.fillRect(0, 0, 1, 1);
+  return context.getImageData(0, 0, 1, 1).data[3];
+});
+const openInTheme = async (page: Page, theme: 'light' | 'dark') => {
+  await page.addInitScript((value) => localStorage.setItem('flowcanvas.theme.v1', value), theme);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+};
 
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -53,6 +71,16 @@ test.describe('desktop', () => {
     await expect(page.getByRole('heading', { name: /Strict rendering/ })).toBeVisible();
     await expect(page.getByRole('combobox')).toHaveCount(0);
   });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`the editor menu is opaque in ${theme} mode`, async ({ page }) => {
+      await openInTheme(page, theme);
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      const menu = page.getByTestId('desktop-menu');
+      await expect(menu).toBeVisible();
+      expect(await surfaceAlpha(menu)).toBe(255);
+    });
+  }
 
   test('an empty local library offers to save the current diagram', async ({ page }) => {
     await page.goto('/');
@@ -119,6 +147,16 @@ test.describe('phone', () => {
     });
     expect(layers).toEqual({ bar: 'rgba(0, 0, 0, 0)', blur: 'none', list: 'rgba(0, 0, 0, 0)' });
   });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`the menu sheet is opaque in ${theme} mode`, async ({ page }) => {
+      await openInTheme(page, theme);
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Editor actions' });
+      await expect(sheet).toBeVisible();
+      expect(await surfaceAlpha(sheet)).toBe(255);
+    });
+  }
 
   // PR #20 review. The service worker exists only in production builds, so
   // these set the prompt's store directly (Vite serves the app's own module).
