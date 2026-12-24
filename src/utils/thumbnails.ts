@@ -48,7 +48,7 @@ export interface ThumbnailServiceOptions {
 /**
  * The thumbnail source for a diagram, or null when it is too large to render
  * as a thumbnail (the card then says "Open to preview"). The same limit as the
- * public gallery's list, so a large local diagram cannot stall the Local tab
+ * public gallery's list, so a large library diagram cannot stall the Library tab
  * or keep the editor's preview waiting.
  */
 export function thumbnailSource(code: string | undefined, config: MermaidRenderConfig | undefined): ThumbnailSource | null {

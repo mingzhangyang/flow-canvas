@@ -69,16 +69,16 @@ const libraryItems = [
   { id: 'l-3', title: 'Gamma states', description: '', tags: ['auth'], code: 'stateDiagram-v2\n    [*] --> Idle\n    Idle --> Busy', config: config('editorial'), createdAt: 200, updatedAt: 200 },
 ];
 
-const headings = (page: Page) => page.getByRole('region', { name: 'Local diagrams' }).getByRole('heading').allTextContents();
+const headings = (page: Page) => page.getByRole('region', { name: 'Library diagrams' }).getByRole('heading').allTextContents();
 
-test('the local library shows rendered thumbnails on each theme ground, filters by tag and sorts', async ({ page }) => {
+test('the library shows rendered thumbnails on each theme ground, filters by tag and sorts', async ({ page }) => {
   await page.goto('/');
   await seedLibrary(page, libraryItems);
-  await page.getByRole('tab', { name: 'Local' }).click();
-  const cards = page.getByRole('region', { name: 'Local diagrams' }).getByRole('article');
+  await page.getByRole('tab', { name: 'Library' }).click();
+  const cards = page.getByRole('region', { name: 'Library diagrams' }).getByRole('article');
   await expect(cards).toHaveCount(3);
   await expect(page.locator('[data-thumbnail="ready"]')).toHaveCount(3);
-  await expect(page.getByRole('region', { name: 'Local diagrams' }).locator('pre')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Library diagrams' }).locator('pre')).toHaveCount(0);
   for (const item of libraryItems) {
     const frame = cards.filter({ has: page.getByRole('heading', { name: item.title }) }).locator('[data-thumbnail]');
     await expect(frame).toHaveCSS('background-color', GROUNDS[item.config.theme]);
@@ -104,7 +104,7 @@ test('the local library shows rendered thumbnails on each theme ground, filters 
   await expect(cards).toHaveCount(3);
 });
 
-test('a large local diagram is not rendered as a thumbnail and does not hold up the preview', async ({ page }) => {
+test('a large library diagram is not rendered as a thumbnail and does not hold up the preview', async ({ page }) => {
   // Over the 8,000-character limit shared with the public gallery list.
   const large = 'flowchart TD\n' + Array.from({ length: 700 }, (_, i) => `    N${i}[Step ${i}] --> N${i + 1}`).join('\n');
   expect(large.length).toBeGreaterThan(8000);
@@ -123,7 +123,7 @@ test('a large local diagram is not rendered as a thumbnail and does not hold up 
       }
     }).observe(document.body, { childList: true });
   });
-  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   const big = page.getByRole('article', { name: 'Huge map' });
   await expect(big.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', 'unavailable');
   await expect(big).toContainText('Open to preview');
@@ -139,12 +139,12 @@ test('a large local diagram is not rendered as a thumbnail and does not hold up 
 test('Use copy opens a library item as a new, unlinked document', async ({ page }) => {
   await page.goto('/');
   await seedLibrary(page, libraryItems);
-  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   const card = page.getByRole('article', { name: 'Alpha login' });
   await card.getByRole('button', { name: 'Open', exact: true }).click();
   await expect.poll(async () => (await stored(page))?.currentLocalDiagramId).toBe('l-2');
 
-  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByRole('article', { name: 'beta pipeline' }).getByRole('button', { name: 'Use copy' }).click();
   await expect(editor(page)).toHaveEditorText(libraryItems[0].code);
   expect(await stored(page)).toMatchObject({
@@ -152,9 +152,9 @@ test('Use copy opens a library item as a new, unlinked document', async ({ page 
     localDiagramRevision: null, isDirty: false, mermaidConfig: { theme: 'blueprint' },
   });
   // Saving the copy creates a new item; it can never write over the source.
-  await page.getByRole('tab', { name: 'Local' }).click();
-  await expect(page.getByRole('button', { name: 'Save Local' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Update Local' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Library' }).click();
+  await expect(page.getByRole('button', { name: 'Save to Library' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Update in Library' })).toHaveCount(0);
 
   // Unsaved work is behind the discard prompt.
   await page.getByRole('tab', { name: 'Editor' }).click();
@@ -162,7 +162,7 @@ test('Use copy opens a library item as a new, unlinked document', async ({ page 
   await page.keyboard.press(`${await primaryModifier(page)}+End`);
   await page.keyboard.type(' --> Done');
   await expect.poll(async () => (await stored(page))?.isDirty).toBe(true);
-  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   const prompts: string[] = [];
   page.once('dialog', (dialog) => { prompts.push(dialog.message()); return dialog.dismiss(); });
   await page.getByRole('article', { name: 'Gamma states' }).getByRole('button', { name: 'Use copy' }).click();

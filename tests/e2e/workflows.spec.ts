@@ -87,13 +87,13 @@ test('one session crosses edit, recovery, save, share, library and export withou
 
   // A library round trip restores the saved source and a fresh verified preview.
   answers.push('Journey', '', '');
-  await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Save Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Save to Library' }).click();
   await expect(page.getByText('Journey').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Editor' }).click();
   await fillEditor(editor(page), flow('Delta'));
   await expectExportReady(page);
-  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await page.getByRole('tab', { name: 'Editor' }).click();
   await expect(editor(page)).toHaveEditorText(flow('Beta'));

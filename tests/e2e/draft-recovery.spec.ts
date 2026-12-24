@@ -166,19 +166,19 @@ test('recovers filename, code, config, dirty status and intentionally empty new 
   expect(JSON.parse((await localRaw(page))!).currentFileName).toBe('untitled.mmd');
 });
 
-test('a recovered local library identity and timestamp survive reload', async ({ page }) => {
+test('a recovered library identity and timestamp survive reload', async ({ page }) => {
   await prepareLocal(page);
   const answers = ['Research library', 'Description', 'research'];
   page.on('dialog', (dialog) => dialog.accept(answers.shift() ?? ''));
-  await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Save Local', exact: true }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
   await expect.poll(async () => JSON.parse((await localRaw(page)) || 'null')?.currentLocalDiagramId).toBeTruthy();
   const before = JSON.parse((await localRaw(page))!);
   expect(before.lastSavedAt).toBeGreaterThan(0);
   expect(before.isDirty).toBe(false);
   await page.reload();
-  // FC3.3: the Local tab is restored; the code is one tab away.
-  await expect(page.getByRole('tab', { name: 'Local' })).toHaveAttribute('aria-selected', 'true');
+  // FC3.3: the Library tab is restored; the code is one tab away.
+  await expect(page.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Editor' }).click();
   await expect(editor(page)).toHaveEditorText(localCode);
   await expect(page.getByText(/research-library\.mmd · Saved/)).toBeVisible();

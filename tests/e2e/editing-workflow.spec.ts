@@ -157,7 +157,7 @@ test.describe('desktop', () => {
   // document, also from a blank one, so a library link is never reused.
   test('a template opens as a new document behind the discard prompt, also from a blank document @editor', async ({ page }) => {
     await page.goto('/');
-    // A dirty document linked to a library copy, as after Save to Local and more edits.
+    // A dirty document linked to a library copy, as after Save to Library and more edits.
     await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({
       v: 2, code: 'flowchart TD\n    A[Kept] --> B', mermaidConfig: { theme: 'default', securityLevel: 'strict', fontFamily: 'inherit', htmlLabels: true },
       currentFileName: 'research.mmd', currentLocalDiagramId: 'local-123', localDiagramRevision: 5, lastSavedAt: 5,

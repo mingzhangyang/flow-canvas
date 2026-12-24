@@ -85,7 +85,7 @@ export function commitDocument(
     draft,
     pendingSharedId: null,
     loadError: null,
-    storageWarning: saved ? null : 'Autosave failed. Your current draft is not fully backed up; save a file or local library copy.',
+    storageWarning: saved ? null : 'Autosave failed. Your current draft is not fully backed up; save a file or a library copy.',
     volatile: !saved,
   };
 }

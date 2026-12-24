@@ -214,7 +214,7 @@ test('normalizes legacy IndexedDB settings and commits only validated font input
       };
     });
   }, { code: normal, config });
-  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(editor(page)).toHaveEditorText(normal);
   await page.getByRole('tab', { name: 'Config' }).click();
@@ -226,9 +226,9 @@ test('normalizes legacy IndexedDB settings and commits only validated font input
   await font.fill('Arial; color:red');
   await font.press('Enter');
   await expect(font).toHaveValue('inherit');
-  await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Update Local' }).click();
-  await expect(page.getByText('Saved "Legacy fixture" locally', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Update in Library' }).click();
+  await expect(page.getByText('Saved "Legacy fixture" to your library', { exact: true })).toBeVisible();
   const saved = await page.evaluate(async () => new Promise<unknown>((resolve, reject) => {
     const open = indexedDB.open('flowcanvas.local-gallery.v1', 1);
     open.onerror = () => reject(open.error);

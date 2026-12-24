@@ -82,11 +82,29 @@ test.describe('desktop', () => {
     });
   }
 
-  test('an empty local library offers to save the current diagram', async ({ page }) => {
+  // Content widths of the tab bar on both sides of each container step: the
+  // narrowest split at 1024 px, the text-only bar, and the bar with icons.
+  for (const [width, split, icons] of [[1024, 20, false], [1280, 20, false], [1024, 30, false], [1280, 35, true]] as const) {
+    test(`the panel tabs are not cut off at ${width} px with a ${split}% split`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addInitScript((value) => localStorage.setItem('flowcanvas.view.v1', value),
+        JSON.stringify({ v: 1, split, sideTab: 'code', zoom: 'fit', mobileView: 'preview' }));
+      await page.goto('/');
+      const library = page.getByRole('tab', { name: 'Library' });
+      await expect(library).toBeVisible();
+      await expect(library.locator('svg')).toBeVisible({ visible: icons });
+      await expect.poll(() => library.evaluate((tab) => {
+        const bar = tab.closest('[role=tablist]')!.parentElement!;
+        return bar.getBoundingClientRect().right - tab.getBoundingClientRect().right;
+      })).toBeGreaterThanOrEqual(0);
+    });
+  }
+
+  test('an empty library offers to save the current diagram', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('diagram-image')).toBeVisible();
-    await page.getByRole('tab', { name: 'Local' }).click();
-    await expect(page.getByText('Local library is empty.')).toBeVisible();
+    await page.getByRole('tab', { name: 'Library' }).click();
+    await expect(page.getByText('Your library is empty.')).toBeVisible();
     page.once('dialog', (dialog) => void dialog.accept('From empty state'));
     await page.getByRole('button', { name: 'Save current diagram' }).click();
     await expect(page.getByRole('article', { name: 'From empty state' })).toBeVisible();
@@ -124,7 +142,7 @@ test.describe('phone', () => {
       const after = getComputedStyle(node, '::after');
       return { opacity: after.opacity, height: after.height };
     });
-    for (const name of ['Editor', 'Config', 'Local']) {
+    for (const name of ['Editor', 'Config', 'Library']) {
       const box = (await page.getByRole('tab', { name }).boundingBox())!;
       expect(box.height, name).toBeGreaterThanOrEqual(44);
       // The icons show at phone width; the accessible name stays the label.

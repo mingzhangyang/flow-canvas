@@ -1,6 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import {
-  ChevronRight, CodeXml, FilePlus2, FolderOpen, HardDrive, Info, Library, Menu, Moon, Redo2, Save, Share2, SlidersHorizontal,
+  ChevronRight, CodeXml, FilePlus2, FolderOpen, Globe, Info, Library, Menu, Moon, Redo2, Save, Share2, SlidersHorizontal,
   SquarePlus, Sparkles, Sun, Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -65,13 +65,16 @@ interface EditorPanelProps {
 const PANEL_TABS = [
   { value: 'code', label: 'Editor', Icon: CodeXml },
   { value: 'config', label: 'Config', Icon: SlidersHorizontal },
-  { value: 'local', label: 'Local', Icon: HardDrive },
+  // 'local' is the stored side-tab value (domain/view-state.ts); only the label is Library.
+  { value: 'local', label: 'Library', Icon: Library },
 ] as const satisfies readonly { value: EditorTab; label: string; Icon: unknown }[];
 
 // Full bar height (44 px on phones, 40 px on desktop); the active tab is the
 // foreground colour plus a 2 px line that sits on the bar's bottom border.
+// The container steps follow the measured width of the three labels: 201 px at
+// px-2.5, 279 px with icons at px-3. Measure again when a label changes.
 const panelTabClass = [
-  'h-full flex-none gap-1.5 rounded-none px-2.5 font-semibold text-muted-foreground @min-[17rem]/tabbar:px-3',
+  'h-full flex-none gap-1.5 rounded-none px-1.5 font-semibold text-muted-foreground @min-[13rem]/tabbar:px-2.5 @min-[17.75rem]/tabbar:px-3',
   'hover:text-foreground data-active:text-foreground',
   'focus-visible:rounded-fc-sm focus-visible:ring-inset',
   'after:rounded-full after:duration-[var(--fc-motion-base)]',
@@ -332,7 +335,7 @@ export function EditorPanel({
               onDone();
             }}
           >
-            <Library className="h-4 w-4 text-primary" />
+            <Globe className="h-4 w-4 text-primary" />
             Public Gallery
           </Button>
           <Button
@@ -490,7 +493,7 @@ export function EditorPanel({
           <TabsList variant="line" className="shrink-0 gap-0.5 p-0 group-data-horizontal/tabs:h-11 md:group-data-horizontal/tabs:h-10">
             {PANEL_TABS.map(({ value, label, Icon }) => (
               <TabsTrigger key={value} value={value} className={panelTabClass}>
-                <Icon aria-hidden="true" className="hidden size-4 @min-[17rem]/tabbar:block" />
+                <Icon aria-hidden="true" className="hidden size-4 @min-[17.75rem]/tabbar:block" />
                 {label}
               </TabsTrigger>
             ))}

@@ -3,7 +3,7 @@ import { DiagramThumbnail } from './DiagramThumbnail';
 import { GALLERY_SORT_OPTIONS, isGallerySort, type GallerySort } from '../domain/gallery-view';
 import type { ThumbnailSource } from '../utils/thumbnails';
 
-// FC4.2: the card and filter row shared by the public gallery and the local library.
+// FC4.2: the card and filter row shared by the public gallery and the library.
 
 export function formatTimestamp(timestamp: number) {
   return new Date(timestamp).toLocaleString([], {
