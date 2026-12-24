@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import {
-  ChevronRight, FilePlus2, FolderOpen, Info, Library, Menu, Moon, Redo2, Save, Share2, SquarePlus, Sparkles, Sun, Undo2,
+  ChevronRight, CodeXml, FilePlus2, FolderOpen, HardDrive, Info, Library, Menu, Moon, Redo2, Save, Share2, SlidersHorizontal,
+  SquarePlus, Sparkles, Sun, Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -60,6 +61,22 @@ interface EditorPanelProps {
   isDirty: boolean;
   lastSavedAt: number | null;
 }
+
+const PANEL_TABS = [
+  { value: 'code', label: 'Editor', Icon: CodeXml },
+  { value: 'config', label: 'Config', Icon: SlidersHorizontal },
+  { value: 'local', label: 'Local', Icon: HardDrive },
+] as const satisfies readonly { value: EditorTab; label: string; Icon: unknown }[];
+
+// Full bar height (44 px on phones, 40 px on desktop); the active tab is the
+// foreground colour plus a 2 px line that sits on the bar's bottom border.
+const panelTabClass = [
+  'h-full flex-none gap-1.5 rounded-none px-2.5 font-semibold text-muted-foreground @min-[17rem]/tabbar:px-3',
+  'hover:text-foreground data-active:text-foreground',
+  'focus-visible:rounded-fc-sm focus-visible:ring-inset',
+  'after:rounded-full after:duration-[var(--fc-motion-base)]',
+  'group-data-horizontal/tabs:after:inset-x-2 group-data-horizontal/tabs:after:bottom-[-1px]',
+].join(' ');
 
 /** Templates in library order, grouped by diagram type. */
 function templateGroups(templates: readonly DiagramTemplate[]) {
@@ -432,7 +449,8 @@ export function EditorPanel({
 
   return (
     <>
-      <div className="relative z-30 hidden md:flex items-center justify-between gap-3 border-b border-border/60 bg-background/62 px-4 py-3 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
+      {/* No tint or blur of its own: the panel surface is the only layer. */}
+      <div className="relative z-30 hidden md:flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
         <div className="flex items-center gap-3">
           <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-fc-md border border-primary/25 object-cover shadow-md shadow-primary/15" />
           <div className="min-w-0">
@@ -464,15 +482,22 @@ export function EditorPanel({
       </div>
 
       <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as EditorTab)} className="flex-grow flex flex-col min-h-0">
-        <div className="relative z-10 flex items-center justify-between border-b border-border/60 bg-background/42 px-4 py-2 backdrop-blur-xl">
-          <TabsList className="h-9 shrink-0 gap-1 rounded-full border border-border/70 bg-muted/40 p-1 shadow-inner">
-            <TabsTrigger value="code" className="h-7 rounded-full px-3 font-semibold data-active:bg-background/85 data-active:shadow-sm">Editor</TabsTrigger>
-            <TabsTrigger value="config" className="h-7 rounded-full px-3 font-semibold text-muted-foreground data-active:bg-background/85 data-active:text-foreground data-active:shadow-sm">Config</TabsTrigger>
-            <TabsTrigger value="local" className="h-7 rounded-full px-3 font-semibold text-muted-foreground data-active:bg-background/85 data-active:text-foreground data-active:shadow-sm">Local</TabsTrigger>
+        {/* Underline tabs straight on the panel surface: no tinted bar, no pill
+            track, so the only pill-shaped switch is the Code / Preview one in
+            the mobile top bar. The bar is a container so the icons drop out
+            when the editor panel is narrow. */}
+        <div className="@container/tabbar relative z-10 flex items-stretch border-b border-border/60 px-2">
+          <TabsList variant="line" className="shrink-0 gap-0.5 p-0 group-data-horizontal/tabs:h-11 md:group-data-horizontal/tabs:h-10">
+            {PANEL_TABS.map(({ value, label, Icon }) => (
+              <TabsTrigger key={value} value={value} className={panelTabClass}>
+                <Icon aria-hidden="true" className="hidden size-4 @min-[17rem]/tabbar:block" />
+                {label}
+              </TabsTrigger>
+            ))}
           </TabsList>
           {/* One line, so a long status cannot grow the tab bar and move the
               tabs under the pointer; the full text stays in the tooltip. */}
-          {galleryStatus ? <p className="ml-3 min-w-0 truncate text-[11px] text-muted-foreground" title={galleryStatus}>{galleryStatus}</p> : null}
+          {galleryStatus ? <p className="ml-auto min-w-0 self-center truncate pl-3 pr-2 text-[11px] text-muted-foreground" title={galleryStatus}>{galleryStatus}</p> : null}
         </div>
 
         <TabsContent value="code" className="flex-grow m-0 p-0 h-full min-h-0">

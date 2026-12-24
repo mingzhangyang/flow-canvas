@@ -115,6 +115,39 @@ test.describe('phone', () => {
     expect(radius).toBe('24px');
   });
 
+  test('the panel tabs are underline tabs with touch-sized targets, on the panel surface', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('group', { name: 'Mobile view selector' }).getByRole('button', { name: 'Code' }).click();
+    const tabs = page.getByRole('tab');
+    await expect(tabs).toHaveCount(3);
+    const underline = (name: string) => page.getByRole('tab', { name }).evaluate((node) => {
+      const after = getComputedStyle(node, '::after');
+      return { opacity: after.opacity, height: after.height };
+    });
+    for (const name of ['Editor', 'Config', 'Local']) {
+      const box = (await page.getByRole('tab', { name }).boundingBox())!;
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+      // The icons show at phone width; the accessible name stays the label.
+      await expect(page.getByRole('tab', { name }).locator('svg')).toBeVisible();
+    }
+    await expect(page.getByRole('tab', { name: 'Editor' })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => underline('Editor')).toEqual({ opacity: '1', height: '2px' });
+    expect((await underline('Config')).opacity).toBe('0');
+    await page.getByRole('tab', { name: 'Config' }).click();
+    await expect.poll(async () => (await underline('Config')).opacity).toBe('1');
+    // No tint, blur or pill track of its own: the panel surface is the only layer.
+    const layers = await page.getByRole('tablist').evaluate((list) => {
+      const bar = list.parentElement!;
+      const style = (node: Element) => getComputedStyle(node);
+      return {
+        bar: style(bar).backgroundColor,
+        blur: style(bar).backdropFilter || 'none',
+        list: style(list).backgroundColor,
+      };
+    });
+    expect(layers).toEqual({ bar: 'rgba(0, 0, 0, 0)', blur: 'none', list: 'rgba(0, 0, 0, 0)' });
+  });
+
   for (const theme of ['light', 'dark'] as const) {
     test(`the menu sheet is opaque in ${theme} mode`, async ({ page }) => {
       await openInTheme(page, theme);
