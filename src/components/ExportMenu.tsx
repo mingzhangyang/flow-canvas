@@ -198,7 +198,7 @@ export function ExportMenu({ canExport, isExportingPng, onDownload, onCopyShareL
           data-menu-open=""
           onKeyDown={onMenuKeyDown}
           style={{ maxHeight: room?.height ?? MENU_MAX, maxWidth: room?.width }}
-          className="absolute animate-in fade-in-0 zoom-in-95 slide-in-from-right-1 duration-150 motion-reduce:animate-none right-full bottom-0 z-30 mr-4 w-[min(17.5rem,calc(100vw-1.5rem))] origin-bottom-right overflow-y-auto overscroll-contain rounded-fc-lg border border-border/70 bg-background bg-[linear-gradient(var(--popover),var(--popover))] p-1.5 text-popover-foreground shadow-2xl shadow-foreground/18 ring-1 ring-foreground/8"
+          className="absolute animate-in fade-in-0 zoom-in-95 slide-in-from-right-1 duration-150 motion-reduce:animate-none right-full bottom-0 z-30 mr-4 w-[min(17.5rem,calc(100vw-1.5rem))] origin-bottom-right overflow-y-auto overscroll-contain rounded-fc-lg border border-border/70 fc-menu-surface p-1.5 text-popover-foreground shadow-2xl shadow-foreground/18 ring-1 ring-foreground/8"
         >
           <button
             type="button"

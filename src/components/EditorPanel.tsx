@@ -456,7 +456,7 @@ export function EditorPanel({
             <Menu className="h-4 w-4" />
           </Button>
           {isMenuOpen ? (
-            <div data-testid="desktop-menu" data-menu-open="" className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-fc-lg border border-border/70 bg-popover/92 p-3 shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/82">
+            <div data-testid="desktop-menu" data-menu-open="" className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-fc-lg border border-border/70 fc-menu-surface p-3 text-popover-foreground shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8">
               {renderMenuItems(closeDesktopMenu)}
             </div>
           ) : null}
@@ -513,7 +513,7 @@ export function EditorPanel({
       />
       <div
         ref={mobileSheetRef}
-        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-fc-xl border border-border/70 bg-popover/94 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl shadow-foreground/20 backdrop-blur-xl supports-[backdrop-filter]:bg-popover/84 transition-[translate,opacity] duration-[var(--fc-motion-slow)] ease-[var(--fc-ease)] ${
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-auto rounded-t-fc-xl border border-border/70 fc-menu-surface text-popover-foreground pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl shadow-foreground/20 transition-[translate,opacity] duration-[var(--fc-motion-slow)] ease-[var(--fc-ease)] ${
           isMobileMenuOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
         role="dialog"
