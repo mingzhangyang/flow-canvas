@@ -21,6 +21,7 @@ export default function App() {
   const [editorCommands] = useState(createEditorCommands);
   const isDesktop = useIsDesktop();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isDesktopMenuOpen, setIsDesktopMenuOpen] = useState(false);
   const [galleryStatus, setGalleryStatus] = useState('');
 
   const activateCodeTab = useCallback(() => setActiveTab('code'), []);
@@ -164,6 +165,7 @@ export default function App() {
       isPublishingToGallery={isPublishingToGallery}
       isMobileMenuOpen={isMobileMenuOpen}
       onMobileMenuOpenChange={setIsMobileMenuOpen}
+      onDesktopMenuOpenChange={setIsDesktopMenuOpen}
       currentFileName={currentFileName}
       currentLocalDiagramId={currentLocalDiagramId}
       isDirty={isDirty}
@@ -210,6 +212,7 @@ export default function App() {
         onMobileViewChange={setMobileView}
         onOpenMobileMenu={handleOpenMobileMenu}
         editorPanel={editorPanel}
+        isDesktopMenuOpen={isDesktopMenuOpen}
         draftNotice={(sharePath || storageWarning) ? (
           <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-2 text-xs">
             <div className="min-w-0 flex-1 space-y-1">
