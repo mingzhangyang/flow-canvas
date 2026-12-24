@@ -209,7 +209,7 @@ test('supports mobile editor and menu interactions', async ({ page }) => {
   await expect(codeEditor(page).filter({ visible: true })).toHaveEditorText('graph TD\nMobile --> Preview');
 });
 
-test('supports local IndexedDB library save, load, and delete', async ({ page }) => {
+test('supports IndexedDB library save, load, and delete', async ({ page }) => {
   const dialogAnswers = ['Local Diagram', 'Private browser copy', 'local,test'];
   page.on('dialog', async (dialog) => {
     await dialog.accept(dialogAnswers.shift() ?? '');
@@ -221,8 +221,8 @@ test('supports local IndexedDB library save, load, and delete', async ({ page })
   const original = 'graph TD\nLocal --> Library';
   await fillEditor(editor, original);
 
-  await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Save Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Save to Library' }).click();
 
   await expect(page.getByText('Local Diagram').first()).toBeVisible();
   await expect(page.locator('article').getByText('#local')).toBeVisible();
@@ -230,16 +230,16 @@ test('supports local IndexedDB library save, load, and delete', async ({ page })
   await page.getByRole('tab', { name: 'Editor' }).click();
   await fillEditor(editor, 'graph TD\nChanged --> Draft');
 
-  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await page.getByRole('tab', { name: 'Editor' }).click();
 
   await expect(editor).toHaveEditorText(original);
 
-  await page.getByRole('tab', { name: 'Local' }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Delete' }).click();
 
-  await expect(page.getByText('Local library is empty.')).toBeVisible();
+  await expect(page.getByText('Your library is empty.')).toBeVisible();
 });
 
 test('renders gallery as a dedicated page', async ({ page }) => {

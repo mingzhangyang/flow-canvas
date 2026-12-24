@@ -54,7 +54,7 @@ const PAGE_COPY: Record<InfoPageKind, {
       {
         title: 'Summary',
         body: [
-          'FlowCanvas is designed to work mostly in your browser. Editor drafts, local-library diagrams, render settings, filenames, and theme preferences can be stored locally so the app can restore your workspace.',
+          'FlowCanvas is designed to work mostly in your browser. Editor drafts, library diagrams, render settings, filenames, and theme preferences can be stored locally so the app can restore your workspace.',
           'Publishing to the gallery is different: gallery entries are stored on the server and are public. Do not publish sensitive, confidential, regulated, proprietary, or personal information.',
         ],
       },
@@ -62,7 +62,7 @@ const PAGE_COPY: Record<InfoPageKind, {
         title: 'Information stored in your browser',
         body: [
           'FlowCanvas may use browser local storage to save your current Mermaid code, render configuration, filename state, unsaved-change state, and interface preferences such as theme.',
-          'FlowCanvas may use browser IndexedDB to store diagrams you explicitly save to the local library, including title, description, tags, Mermaid source code, render settings, and timestamps.',
+          'FlowCanvas may use browser IndexedDB to store diagrams you explicitly save to the library, including title, description, tags, Mermaid source code, render settings, and timestamps.',
           'This local data stays in the browser profile where it was created. Clearing site data, using a private browsing session, or switching browsers may remove or hide that local data.',
           'Opening and saving local files happens through browser file APIs. Opened files are not uploaded unless you explicitly publish their content to the gallery.',
         ],
@@ -290,11 +290,11 @@ export function InfoPage({ kind, isDark, onToggleTheme, onNavigate }: InfoPagePr
               <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 rounded-fc-sm border border-primary/20 object-cover" />
               <div>
                 <p className="text-sm font-semibold tracking-tight">FlowCanvas</p>
-                <p className="text-xs text-muted-foreground">Mermaid editing, local diagrams, and public sharing.</p>
+                <p className="text-xs text-muted-foreground">Mermaid editing, a private library, and public sharing.</p>
               </div>
             </div>
             <p className="mt-3 max-w-2xl text-xs leading-5 text-muted-foreground">
-              Local library data stays in this browser. Public gallery submissions and /d/:id links are public by design.
+              Library data stays in this browser. Public gallery submissions and /d/:id links are public by design.
             </p>
           </div>
 

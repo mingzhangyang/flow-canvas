@@ -61,6 +61,8 @@ interface AppLayoutProps {
   onMobileViewChange: (view: MobileView) => void;
   onOpenMobileMenu: () => void;
   editorPanel: ReactNode;
+  /** The menu can lie over the resize handle, which then must not take its pointer. */
+  isDesktopMenuOpen: boolean;
   draftNotice?: ReactNode;
   draft: DiagramDocument;
   editorSync: EditorSync;
@@ -79,6 +81,7 @@ export function AppLayout({
   onMobileViewChange,
   onOpenMobileMenu,
   editorPanel,
+  isDesktopMenuOpen,
   draftNotice,
   draft,
   editorSync,
@@ -229,10 +232,13 @@ export function AppLayout({
                 if (Number.isFinite(layout.editor)) viewStore.save({ split: clampSplit(layout.editor) });
               }}
             >
-              <ResizablePanel id="editor" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} className="fc-surface flex flex-col z-10 overflow-hidden">
+              {/* The header menu may be wider than this panel, so the panel does not
+                  clip; the tabs below the header do. The library sets overflow
+                  inline, which only `style` can override. */}
+              <ResizablePanel id="editor" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} className="fc-surface flex flex-col z-20" style={{ overflow: 'visible' }}>
                 {editorPanel}
               </ResizablePanel>
-              <ResizableHandle className="mx-2 rounded-fc-full bg-transparent transition-colors duration-[var(--fc-motion-fast)] hover:bg-primary/15" withHandle />
+              <ResizableHandle className="mx-2 rounded-fc-full bg-transparent transition-colors duration-[var(--fc-motion-fast)] hover:bg-primary/15" withHandle disabled={isDesktopMenuOpen} />
               <ResizablePanel id="preview" minSize={`${100 - SPLIT_MAX}%`} className="fc-surface relative min-h-0 overflow-hidden">
                 {viewer}
               </ResizablePanel>

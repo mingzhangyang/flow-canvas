@@ -38,14 +38,14 @@ export type SaveLocalDiagramInput = {
 
 export class LocalDiagramConflictError extends Error {
   constructor() {
-    super('Local diagram changed, was deleted, or has an unknown revision. Use Save Copy or load it again.');
+    super('The library copy changed, was deleted, or has an unknown revision. Use Save Copy or open it again.');
     this.name = 'LocalDiagramConflictError';
   }
 }
 
 function getIndexedDb() {
   if (typeof window === 'undefined' || !window.indexedDB) {
-    throw new Error('Local library is not available in this browser.');
+    throw new Error('The library is not available in this browser.');
   }
   return window.indexedDB;
 }
@@ -78,7 +78,7 @@ function openLocalGalleryDb() {
     };
 
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Failed to open local library.'));
+    request.onerror = () => reject(request.error ?? new Error('Failed to open your library.'));
   });
 }
 
@@ -95,7 +95,7 @@ async function withStore<T>(
       let value: T;
       let failure: unknown;
       transaction.oncomplete = () => resolve(value);
-      transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Local library transaction aborted.'));
+      transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Library transaction aborted.'));
       const abort = (reason: unknown) => {
         failure = reason;
         transaction.abort();
@@ -169,7 +169,7 @@ export async function listLocalDiagrams(params?: { q?: string }) {
 export async function getLocalDiagram(id: string) {
   const diagram = await readStore<LocalDiagram | undefined>((store) => store.get(id));
   if (!diagram) {
-    throw new Error('Local diagram not found.');
+    throw new Error('This diagram is no longer in your library.');
   }
   return { ...diagram, config: normalizeRenderConfig(diagram.config) };
 }

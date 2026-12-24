@@ -149,7 +149,7 @@ test('thumbnail keys depend on code and normalized settings only', () => {
 
 test('thumbnails: code over the shared 8,000-character limit is never rendered', async () => {
   assert.equal(THUMBNAIL_CODE_MAX, 8000);
-  assert.equal(SERVER_LIMIT, THUMBNAIL_CODE_MAX, 'public list and local library use one limit');
+  assert.equal(SERVER_LIMIT, THUMBNAIL_CODE_MAX, 'public list and library use one limit');
   const atLimit = 'graph TD\n' + 'x'.repeat(THUMBNAIL_CODE_MAX - 9);
   assert.equal(atLimit.length, THUMBNAIL_CODE_MAX);
   assert.deepEqual(thumbnailSource(atLimit, config), { code: atLimit, config });

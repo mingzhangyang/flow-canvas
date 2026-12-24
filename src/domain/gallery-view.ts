@@ -1,4 +1,4 @@
-// FC4.2: filter and sort for the gallery views. DOM-free. The local library
+// FC4.2: filter and sort for the gallery views. DOM-free. The library
 // applies these in memory; the public gallery asks the Worker for the same
 // order (`sort`) and filter (`tag`).
 export type GallerySort = 'updated' | 'created' | 'name';
@@ -26,7 +26,7 @@ const byTag = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true 
  * The name sort key, matching the Worker's `ORDER BY lower(title)`: SQLite's
  * built-in lower() (D1 has no ICU) folds ASCII letters only and compares the
  * result as UTF-8 bytes, which is Unicode code-point order. Doing exactly the
- * same here keeps the public gallery and the Local library in one order,
+ * same here keeps the public gallery and the library in one order,
  * Chinese and other non-ASCII titles included (CJK sorts by code point, which
  * follows the Unicode radical-stroke layout rather than pinyin).
  */

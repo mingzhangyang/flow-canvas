@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useLatestRequest } from '../hooks/useLatestRequest';
-import { CopyPlus, ExternalLink, Library, Link2, RefreshCw, Search, SearchX } from 'lucide-react';
+import { CopyPlus, ExternalLink, Globe, Link2, RefreshCw, Search, SearchX } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import { Button } from '@/components/ui/button';
 import { GalleryCard, GalleryFilters } from './GalleryCard';
@@ -200,7 +200,7 @@ export function GalleryPanel({ onLoadDiagram, onReuseDiagram, onStatusChange, va
       ) : filtered ? (
         <EmptyState icon={SearchX} title="No diagrams match your search.">Try other words, or another tag.</EmptyState>
       ) : (
-        <EmptyState icon={Library} title="Gallery is empty.">
+        <EmptyState icon={Globe} title="Gallery is empty.">
           {isPage
             ? 'Publish a diagram from the editor to start building the collection.'
             : 'Publish your first diagram from the menu.'}

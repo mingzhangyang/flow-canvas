@@ -82,11 +82,78 @@ test.describe('desktop', () => {
     });
   }
 
-  test('an empty local library offers to save the current diagram', async ({ page }) => {
+  // Content widths of the tab bar on both sides of each container step: the
+  // narrowest split at 1024 px, the text-only bar, and the bar with icons.
+  for (const [width, split, icons] of [[1024, 20, false], [1280, 20, false], [1024, 30, false], [1280, 35, true]] as const) {
+    test(`the panel tabs are not cut off at ${width} px with a ${split}% split`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addInitScript((value) => localStorage.setItem('flowcanvas.view.v1', value),
+        JSON.stringify({ v: 1, split, sideTab: 'code', zoom: 'fit', mobileView: 'preview' }));
+      await page.goto('/');
+      const library = page.getByRole('tab', { name: 'Library' });
+      await expect(library).toBeVisible();
+      await expect(library.locator('svg')).toBeVisible({ visible: icons });
+      await expect.poll(() => library.evaluate((tab) => {
+        const bar = tab.closest('[role=tablist]')!.parentElement!;
+        return bar.getBoundingClientRect().right - tab.getBoundingClientRect().right;
+      })).toBeGreaterThanOrEqual(0);
+    });
+  }
+
+  // The menu is wider than a narrow sidebar: it opens over the preview there,
+  // across the resize handle.
+  for (const [width, split] of [[768, 20], [1024, 20], [1280, 20], [1024, 30], [1280, 35]] as const) {
+    test(`the menu opens in full from a ${split}% sidebar at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addInitScript((value) => localStorage.setItem('flowcanvas.view.v1', value),
+        JSON.stringify({ v: 1, split, sideTab: 'code', zoom: 'fit', mobileView: 'preview' }));
+      await page.goto('/');
+      const trigger = page.getByRole('button', { name: 'Open menu' });
+      const sidebar = (await page.locator('#editor').boundingBox())!;
+      const button = (await trigger.boundingBox())!;
+      expect(button.x + button.width).toBeLessThanOrEqual(sidebar.x + sidebar.width);
+      await trigger.click();
+      const menu = page.getByTestId('desktop-menu');
+      await expect(menu).toBeVisible();
+      // Every item is on top at both of its ends: not clipped, not under the preview or the handle.
+      expect(await menu.evaluate((node) => [...node.querySelectorAll('button')].filter((item) => {
+        const box = item.getBoundingClientRect();
+        return [box.left + 4, box.right - 4].some((x) => !item.contains(document.elementFromPoint(x, box.top + box.height / 2)));
+      }).map((item) => item.textContent))).toEqual([]);
+    });
+  }
+
+  test('dragging on the menu where it covers the resize handle does not resize the sidebar', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('flowcanvas.view.v1',
+      JSON.stringify({ v: 1, split: 20, sideTab: 'code', zoom: 'fit', mobileView: 'preview' })));
+    await page.goto('/');
+    const sidebarWidth = async () => Math.round((await page.locator('#editor').boundingBox())!.width);
+    const handle = (await page.getByRole('separator').boundingBox())!;
+    const x = handle.x + handle.width / 2;
+    const drag = async (y: number) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 80, y, { steps: 5 });
+      await page.mouse.up();
+    };
+    const before = await sidebarWidth();
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    const item = (await page.getByTestId('desktop-menu').getByRole('button', { name: 'Insert' }).boundingBox())!;
+    expect(item.x).toBeLessThan(x);
+    await drag(item.y + item.height / 2);
+    expect(await sidebarWidth()).toBe(before);
+    // Closed again, the handle works.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop-menu')).toHaveCount(0);
+    await drag(600);
+    await expect.poll(sidebarWidth).toBeGreaterThan(before + 60);
+  });
+
+  test('an empty library offers to save the current diagram', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('diagram-image')).toBeVisible();
-    await page.getByRole('tab', { name: 'Local' }).click();
-    await expect(page.getByText('Local library is empty.')).toBeVisible();
+    await page.getByRole('tab', { name: 'Library' }).click();
+    await expect(page.getByText('Your library is empty.')).toBeVisible();
     page.once('dialog', (dialog) => void dialog.accept('From empty state'));
     await page.getByRole('button', { name: 'Save current diagram' }).click();
     await expect(page.getByRole('article', { name: 'From empty state' })).toBeVisible();
@@ -124,7 +191,7 @@ test.describe('phone', () => {
       const after = getComputedStyle(node, '::after');
       return { opacity: after.opacity, height: after.height };
     });
-    for (const name of ['Editor', 'Config', 'Local']) {
+    for (const name of ['Editor', 'Config', 'Library']) {
       const box = (await page.getByRole('tab', { name }).boundingBox())!;
       expect(box.height, name).toBeGreaterThanOrEqual(44);
       // The icons show at phone width; the accessible name stays the label.

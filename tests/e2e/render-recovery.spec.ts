@@ -341,7 +341,7 @@ for (const action of ['clear', 'new', 'example', 'share']) {
   });
 }
 
-test('Save As and local library save preserve the verified image', { tag: '@download' }, async ({ page }) => {
+test('Save As and library save preserve the verified image', { tag: '@download' }, async ({ page }) => {
   await page.goto('/');
   await fillEditor(codeEditor(page), 'flowchart TD\nA[Metadata] --> B');
   await expectValidPreview(page, 'Metadata');
@@ -354,8 +354,8 @@ test('Save As and local library save preserve the verified image', { tag: '@down
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Save As...' }).click(),
   ]);
-  await page.getByRole('tab', { name: 'Local' }).click();
-  await page.getByRole('button', { name: 'Save Local', exact: true }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved diagram', exact: true })).toBeVisible();
   await expectValidPreview(page, 'Metadata');
   await expect(image).toHaveAttribute('src', url!);

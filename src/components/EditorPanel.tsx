@@ -1,6 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import {
-  ChevronRight, CodeXml, FilePlus2, FolderOpen, HardDrive, Info, Library, Menu, Moon, Redo2, Save, Share2, SlidersHorizontal,
+  ChevronRight, CodeXml, FilePlus2, FolderOpen, Globe, Info, Library, Menu, Moon, Redo2, Save, Share2, SlidersHorizontal,
   SquarePlus, Sparkles, Sun, Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -56,6 +56,8 @@ interface EditorPanelProps {
   isPublishingToGallery: boolean;
   isMobileMenuOpen: boolean;
   onMobileMenuOpenChange: (open: boolean) => void;
+  /** Told while the desktop menu is open; false again when it closes or unmounts. */
+  onDesktopMenuOpenChange: (open: boolean) => void;
   currentFileName: string;
   currentLocalDiagramId: string | null;
   isDirty: boolean;
@@ -65,13 +67,16 @@ interface EditorPanelProps {
 const PANEL_TABS = [
   { value: 'code', label: 'Editor', Icon: CodeXml },
   { value: 'config', label: 'Config', Icon: SlidersHorizontal },
-  { value: 'local', label: 'Local', Icon: HardDrive },
+  // 'local' is the stored side-tab value (domain/view-state.ts); only the label is Library.
+  { value: 'local', label: 'Library', Icon: Library },
 ] as const satisfies readonly { value: EditorTab; label: string; Icon: unknown }[];
 
 // Full bar height (44 px on phones, 40 px on desktop); the active tab is the
 // foreground colour plus a 2 px line that sits on the bar's bottom border.
+// The container steps follow the measured width of the three labels: 201 px at
+// px-2.5, 279 px with icons at px-3. Measure again when a label changes.
 const panelTabClass = [
-  'h-full flex-none gap-1.5 rounded-none px-2.5 font-semibold text-muted-foreground @min-[17rem]/tabbar:px-3',
+  'h-full flex-none gap-1.5 rounded-none px-1.5 font-semibold text-muted-foreground @min-[13rem]/tabbar:px-2.5 @min-[17.75rem]/tabbar:px-3',
   'hover:text-foreground data-active:text-foreground',
   'focus-visible:rounded-fc-sm focus-visible:ring-inset',
   'after:rounded-full after:duration-[var(--fc-motion-base)]',
@@ -117,6 +122,7 @@ export function EditorPanel({
   isPublishingToGallery,
   isMobileMenuOpen,
   onMobileMenuOpenChange,
+  onDesktopMenuOpenChange,
   currentFileName,
   currentLocalDiagramId,
   isDirty,
@@ -144,6 +150,12 @@ export function EditorPanel({
   const lastSavedLabel = lastSavedAt
     ? new Date(lastSavedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : null;
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    onDesktopMenuOpenChange(true);
+    return () => onDesktopMenuOpenChange(false);
+  }, [isMenuOpen, onDesktopMenuOpenChange]);
 
   useEffect(() => {
     if (!isMenuOpen) {
@@ -332,7 +344,7 @@ export function EditorPanel({
               onDone();
             }}
           >
-            <Library className="h-4 w-4 text-primary" />
+            <Globe className="h-4 w-4 text-primary" />
             Public Gallery
           </Button>
           <Button
@@ -449,19 +461,21 @@ export function EditorPanel({
 
   return (
     <>
-      {/* No tint or blur of its own: the panel surface is the only layer. */}
-      <div className="relative z-30 hidden md:flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
-        <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-fc-md border border-primary/25 object-cover shadow-md shadow-primary/15" />
+      {/* No tint or blur of its own: the panel surface is the only layer. In a
+          narrow panel the text truncates and the logo goes, never the menu
+          button, and the menu opens to the right, over the preview. */}
+      <div className="@container/header relative z-30 hidden md:flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 shrink-0 @max-[11.75rem]/header:hidden rounded-fc-md border border-primary/25 object-cover shadow-md shadow-primary/15" />
           <div className="min-w-0">
-            <h1 className="bg-gradient-to-r from-foreground to-primary bg-clip-text font-semibold text-lg tracking-tight text-transparent">FlowCanvas</h1>
+            <h1 className="truncate bg-gradient-to-r from-foreground to-primary bg-clip-text font-semibold text-lg tracking-tight text-transparent">FlowCanvas</h1>
             <p className="truncate text-xs text-muted-foreground" aria-live="polite">
               {currentFileName}
               {isDirty ? ' · Unsaved changes' : lastSavedLabel ? ` · Saved ${lastSavedLabel}` : ' · Draft kept in this browser'}
             </p>
           </div>
         </div>
-        <div className="relative" ref={menuRef}>
+        <div className="relative shrink-0" ref={menuRef}>
           <Button
             variant="outline"
             size="icon-sm"
@@ -474,14 +488,14 @@ export function EditorPanel({
             <Menu className="h-4 w-4" />
           </Button>
           {isMenuOpen ? (
-            <div data-testid="desktop-menu" data-menu-open="" className="absolute top-full right-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-fc-lg border border-border/70 fc-menu-surface p-3 text-popover-foreground shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8">
+            <div data-testid="desktop-menu" data-menu-open="" className="absolute top-full right-0 @max-[18rem]/header:right-auto @max-[18rem]/header:left-0 z-50 mt-3 max-h-[calc(100dvh-6rem)] w-72 overflow-auto rounded-fc-lg border border-border/70 fc-menu-surface p-3 text-popover-foreground shadow-2xl shadow-foreground/12 ring-1 ring-foreground/8">
               {renderMenuItems(closeDesktopMenu)}
             </div>
           ) : null}
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as EditorTab)} className="flex-grow flex flex-col min-h-0">
+      <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as EditorTab)} className="flex-grow flex flex-col min-h-0 overflow-auto rounded-b-[inherit]">
         {/* Underline tabs straight on the panel surface: no tinted bar, no pill
             track, so the only pill-shaped switch is the Code / Preview one in
             the mobile top bar. The bar is a container so the icons drop out
@@ -490,7 +504,7 @@ export function EditorPanel({
           <TabsList variant="line" className="shrink-0 gap-0.5 p-0 group-data-horizontal/tabs:h-11 md:group-data-horizontal/tabs:h-10">
             {PANEL_TABS.map(({ value, label, Icon }) => (
               <TabsTrigger key={value} value={value} className={panelTabClass}>
-                <Icon aria-hidden="true" className="hidden size-4 @min-[17rem]/tabbar:block" />
+                <Icon aria-hidden="true" className="hidden size-4 @min-[17.75rem]/tabbar:block" />
                 {label}
               </TabsTrigger>
             ))}

@@ -171,7 +171,7 @@ export function getInitialAppState(defaultCode: string, location?: Pick<Location
   const sharePath = source?.path ?? null;
   const stored = readStorage(storageKey(sharePath), sharePath !== null);
   const recovered = parseDraft(stored.value);
-  let warning = stored.failed ? 'Draft storage is unavailable. Save a file or local library copy to keep your work.' : null;
+  let warning = stored.failed ? 'Draft storage is unavailable. Save a file or a library copy to keep your work.' : null;
   if (stored.value !== null && !recovered) warning = 'Stored draft could not be recovered. Review the fallback before editing.';
   let draft = recovered;
   if (!draft && source) {
@@ -181,7 +181,7 @@ export function getInitialAppState(defaultCode: string, location?: Pick<Location
     // Read v1 only as a migration fallback; an intentionally empty string is data.
     const legacyCode = readStorage(CODE_STORAGE_KEY);
     const legacyConfig = readStorage(CONFIG_STORAGE_KEY);
-    if (legacyCode.failed || legacyConfig.failed) warning = 'Draft storage is unavailable. Save a file or local library copy to keep your work.';
+    if (legacyCode.failed || legacyConfig.failed) warning = 'Draft storage is unavailable. Save a file or a library copy to keep your work.';
     draft = createDraft(legacyCode.value ?? defaultCode, parseStoredMermaidConfig(legacyConfig.value));
   }
   return {

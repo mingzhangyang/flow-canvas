@@ -22,7 +22,7 @@ export function useDocumentController(
     replaceFile: (code, name) => commitDraft(openDocument(code, readDraft().mermaidConfig, name)),
     markSaved: (saved, fileName) => {
       commitDraft(fileDownloaded(saved, fileName, Date.now()));
-      if (saved.configDirty) reportStatus('File contains code only. Save to Local to keep your settings.');
+      if (saved.configDirty) reportStatus('File contains code only. Save to Library to keep your settings.');
     },
     onFileStatus: reportStatus,
     activateCodeTab,
@@ -63,7 +63,7 @@ export function useDocumentController(
 
   const handleLoadFromLocalLibrary = (diagram: LocalDiagram) => {
     if (!isCurrentEditor()) return false;
-    if (!confirmDiscardChanges('loading a local diagram')) return false;
+    if (!confirmDiscardChanges('loading a library diagram')) return false;
     commitDraft(openDocument(diagram.code, diagram.config, titleToFileName(diagram.title), diagram));
     activateCodeTab();
     focusMobileEditor();
@@ -90,7 +90,7 @@ export function useDocumentController(
         });
       } else {
         const defaultTitle = currentFileName.replace(/\.[^.]+$/, '') || 'Untitled Diagram';
-        const titleInput = window.prompt('Local diagram title:', defaultTitle);
+        const titleInput = window.prompt('Diagram title:', defaultTitle);
         if (titleInput === null) return null;
         const description = window.prompt('Description (optional):', '') ?? '';
         const tagsInput = window.prompt('Tags (comma separated, optional):', '') ?? '';

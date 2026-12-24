@@ -13,10 +13,10 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Mermaid's themes plus four chart art directions: Editorial, Blueprint, Botanical and Midnight, picked from swatches (Config → Chart theme)
 - Animations, transitions and the preview's zoom animation follow the system's reduced-motion setting
 - The line a syntax error names is marked in the editor
-- Installable app (PWA): add it to the home screen or install it from the browser. After one visit the editor opens and renders offline; drafts and the local library stay in the browser. The gallery and publishing need a connection and are never served from a cache. When a new version is ready the app asks before reloading
+- Installable app (PWA): add it to the home screen or install it from the browser. After one visit the editor opens and renders offline; drafts and the library stay in the browser. The gallery and publishing need a connection and are never served from a cache. When a new version is ready the app asks before reloading
 - New/Open/Save/Save As Mermaid text files (`.mmd`, `.mermaid`, `.txt`)
 - Autosave and restore from local storage
-- Private local diagram library stored in browser IndexedDB
+- Private diagram **Library** stored in this browser (IndexedDB); clearing site data removes it
 - Share diagram state (code + render settings) through URL link copy
 - Publish diagrams to a public D1-backed gallery (no login)
 - Dedicated `/gallery` page to browse, search, filter by tag, sort (last updated, newest, name) and copy permanent `/d/:id` links. Every card shows a thumbnail rendered in your browser from the diagram's own code and theme; **Use copy** starts a new document from it, **Open** views the published original as a shared copy
@@ -24,7 +24,7 @@ FlowCanvas is a lightweight Mermaid editor with real-time preview.
 - Responsive editor/preview layout for desktop and mobile
 - **Templates** in the menu: twelve realistic diagrams across ten types (flowchart, sequence, class, state, entity relationship, Gantt, system architecture, user journey, pie, mindmap). A template always opens as a new untitled document; unsaved work is behind a prompt
 - **Insert** in the menu: add common syntax for the current diagram type at the cursor (one undo step)
-- The **Local** library has the same thumbnails, tag filter and sort, plus **Use copy** (a new document unlinked from the saved item) next to **Open** (edit the saved item)
+- The **Library** tab has the same thumbnails, tag filter and sort, plus **Use copy** (a new document unlinked from the saved item) next to **Open** (edit the saved item)
 - The split width, side tab, preview zoom and mobile Code/Preview view are restored on the next visit
 - Keyboard shortcuts (`Cmd/Ctrl+S`, `Cmd/Ctrl+Shift+S`, `Cmd/Ctrl+O`, `Cmd/Ctrl+N`, `Cmd/Ctrl+Shift+C`)
 - Editor shortcuts: `Cmd/Ctrl+Z` undo, `Cmd/Ctrl+Shift+Z` or `Ctrl+Y` redo, `Cmd/Ctrl+/` toggle `%%` comment, `Tab`/`Shift+Tab` indent, `Cmd/Ctrl+F` search, `Cmd/Ctrl+Enter` render the preview now (it replaces CodeMirror's insert-blank-line on that key; `Enter` still inserts a line). Press `Esc` then `Tab` to move focus out of the editor. On macOS, use `Cmd` for app shortcuts while typing: inside the editor `Ctrl+N`, `Ctrl+O`, `Ctrl+F` and similar keys keep their native macOS text meaning (next line, split line, next character).
