@@ -52,7 +52,7 @@ if (fs.existsSync(path.join(dist, 'icons/apple-touch-icon.png'))) {
 const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1]?.replaceAll('&#39;', "'");
 check(!!csp, 'index.html: CSP meta tag missing');
 if (csp) {
-  for (const directive of ["default-src 'self'", "script-src 'self'", "connect-src 'self'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'"]) {
+  for (const directive of ["default-src 'self'", "script-src 'self' https://static.cloudflareinsights.com;", "connect-src 'self'", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'"]) {
     check(csp.includes(directive), `CSP: expected "${directive}"`);
   }
   check(!/unsafe-eval|script-src[^;]*unsafe-inline/.test(csp), 'CSP: scripts must not allow unsafe-eval or unsafe-inline');
