@@ -45,7 +45,7 @@ test('the manifest, icons and iOS tags are served', async ({ page, request }) =>
   expect((await request.get('/icons/apple-touch-icon.png')).ok()).toBe(true);
   // The CSP from FC1.3 is still the first thing in <head>.
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
-  expect(csp).toContain("script-src 'self'");
+  expect(csp).toContain("script-src 'self' https://static.cloudflareinsights.com;");
   expect(csp).toContain("worker-src 'self' blob:");
 });
 
