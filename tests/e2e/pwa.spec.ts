@@ -109,6 +109,57 @@ test('API and gallery responses are never cached or served by the service worker
   }
 });
 
+test.describe('visit statistics', () => {
+  // The public address is answered with the local build, so no test reaches the real site.
+  test.use({ serviceWorkers: 'block' });
+  const beacon = 'https://static.cloudflareinsights.com/beacon.min.js';
+  const tags = (page: Page) => page.locator('script[data-cf-beacon]');
+
+  /** Opens the public address; `inserted` goes into the page as Cloudflare's own script would. */
+  async function openPublicSite(page: Page, baseURL: string, inserted = '') {
+    const requests: string[] = [];
+    await page.route('https://static.cloudflareinsights.com/**', async (route) => {
+      requests.push(route.request().url());
+      await route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: '' });
+    });
+    await page.route('https://flow.orangely.xyz/**', async (route) => {
+      const { pathname, search } = new URL(route.request().url());
+      const response = await route.fetch({ url: new URL(pathname + search, baseURL).href });
+      if (route.request().resourceType() !== 'document') return route.fulfill({ response });
+      await route.fulfill({ response, body: (await response.text()).replace('</body>', `${inserted}</body>`) });
+    });
+    await page.goto('https://flow.orangely.xyz/');
+    await expect(image(page)).toBeVisible();
+    return requests;
+  }
+
+  test('a page without the script of Cloudflare, such as the cached one, adds it once', async ({ page, baseURL }) => {
+    const requests = await openPublicSite(page, baseURL!);
+    await expect(tags(page)).toHaveCount(1);
+    await expect(tags(page)).toHaveAttribute(
+      'data-cf-beacon',
+      /^\{"token":"[0-9a-f]{32}","send":\{"to":"\/cdn-cgi\/rum"\}\}$/,
+    );
+    // The CSP lets it load.
+    await expect.poll(() => requests).toEqual([beacon]);
+  });
+
+  test('a page where Cloudflare added the script is not counted twice', async ({ page, baseURL }) => {
+    const inserted = `<script type="module" src="${beacon}/v1" data-cf-beacon='{"version":"1","token":"x"}' crossorigin="anonymous"></script>`;
+    const requests = await openPublicSite(page, baseURL!, inserted);
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    await expect(tags(page)).toHaveCount(1);
+    expect(requests).toEqual([`${beacon}/v1`]);
+  });
+
+  test('other addresses, such as previews, are not counted', async ({ page }) => {
+    await page.goto('/');
+    await expect(image(page)).toBeVisible();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    await expect(tags(page)).toHaveCount(0);
+  });
+});
+
 test.describe('updates', () => {
   // Changes dist/sw.js on disk to stand in for a new deployment.
   test.describe.configure({ mode: 'serial' });

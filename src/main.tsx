@@ -1,6 +1,7 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import {setupAnalytics} from './analytics';
 import {UpdatePrompt} from './components/UpdatePrompt';
 import './index.css';
 
@@ -17,4 +18,10 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const register = () => { void import('./pwa/register').then((module) => module.registerServiceWorker()); };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, { once: true });
+}
+
+// Visits to the public site are counted after load too (see analytics.ts).
+if (import.meta.env.PROD) {
+  if (document.readyState === 'complete') setupAnalytics();
+  else window.addEventListener('load', setupAnalytics, { once: true });
 }
