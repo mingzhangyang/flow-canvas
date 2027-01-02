@@ -21,7 +21,7 @@ function productionContentSecurityPolicy(): Plugin {
             'http-equiv': 'Content-Security-Policy',
             content: [
               "default-src 'self'",
-              // Cloudflare Web Analytics: Cloudflare adds this script, which reports to /cdn-cgi/rum on this origin.
+              // Cloudflare Web Analytics: added by Cloudflare or by src/analytics.ts, reports to /cdn-cgi/rum on this origin.
               "script-src 'self' https://static.cloudflareinsights.com",
               "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
               "font-src 'self' data:", "connect-src 'self'",
